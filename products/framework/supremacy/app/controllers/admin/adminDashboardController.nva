@@ -2,6 +2,7 @@ import "../../../engine/auth.nva" as auth
 import "../../../engine/bone.nva" as bone
 import "../../../engine/query.nva" as queryEngine
 import "../../../engine/queue.nva" as queue
+import "../../../engine/scheduler.nva" as scheduler
 import "../../../engine/security.nva" as sec
 import "../../models/article.nva" as articleModel
 import "../../models/catalog.nva" as catalog
@@ -100,6 +101,7 @@ function renderSection(activePage: string, hasNotice: bool, notice: string, draf
     productsAll = catalog.allProducts()
     servicesAll = catalog.allServices()
     qStats = queue.queueStats("../storage/data/jobs.json")
+    schedAll = scheduler.loadSchedules("../storage/data/schedules.json")
     html: string = bone.renderIf(vr.html, "hasNotice", hasNotice)
     html = bone.renderIf(html, "isEditing", isEditing)
     html = bone.renderIf(html, "isEditingProduct", isEditingProduct)
@@ -118,6 +120,9 @@ function renderSection(activePage: string, hasNotice: bool, notice: string, draf
     html = bone.renderVar(html, "countProducts", str(len(productsAll)))
     html = bone.renderVar(html, "countServices", str(len(servicesAll)))
     html = bone.renderVar(html, "countJobs", str(qStats["total"]))
+    html = bone.renderVar(html, "countPending", str(qStats["pending"]))
+    html = bone.renderVar(html, "countFailed", str(qStats["failed"]))
+    html = bone.renderVar(html, "countSchedules", str(len(schedAll)))
     html = bone.renderVar(html, "notice", notice)
     html = bone.renderVar(html, "currentUser", actor)
     html = bone.renderVar(html, "currentRole", role)
@@ -151,6 +156,8 @@ function renderSection(activePage: string, hasNotice: bool, notice: string, draf
     html = bone.renderRaw(html, "productsHtml", cards.renderProductCards(productsAll, csrf))
     html = bone.renderRaw(html, "servicesHtml", cards.renderServiceCards(servicesAll, csrf))
     html = bone.renderRaw(html, "opsSummaryHtml", cards.renderOpsSummary())
+    html = bone.renderRaw(html, "recentArticlesHtml", cards.renderRecentArticlesList(articlesAll))
+    html = bone.renderRaw(html, "recentActivityHtml", cards.renderRecentActivityList())
     html = bone.renderRaw(html, "usersHtml", cards.renderUserRows(csrf))
     return shared.htmlResp(200, html)
 }

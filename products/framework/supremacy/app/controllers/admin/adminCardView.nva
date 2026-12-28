@@ -106,6 +106,44 @@ function renderOpsSummary(): string {
     return html
 }
 
+function renderRecentArticlesList(items: any): string {
+    if (len(items) == 0) {
+        return "<div class=\"kv-empty\">No articles published yet.</div>"
+    }
+    html: string = "<div class=\"overview-list\">"
+    limit: int = len(items)
+    if (limit > 5) { limit = 5 }
+    i: int = 0
+    while (i < limit) {
+        item = items[i]
+        slugEsc: string = bone.escapeHtml(str(item["slug"]))
+        html = html + "<div class=\"overview-row\">"
+        html = html + "<div class=\"overview-row-main\"><div class=\"overview-row-title\">" + bone.escapeHtml(str(item["title"])) + "</div>"
+        html = html + "<div class=\"overview-row-meta\"><span class=\"pill\">" + bone.escapeHtml(str(item["category"])) + "</span><span>" + bone.escapeHtml(str(item["publishedAt"])) + "</span></div></div>"
+        html = html + "<div class=\"overview-row-actions\"><a class=\"btn btn-sm\" href=\"/blog/" + slugEsc + "\">View</a><a class=\"btn btn-sm\" href=\"/admin/articles?edit=" + slugEsc + "\">Edit</a></div>"
+        html = html + "</div>"
+        i = i + 1
+    }
+    return html + "</div>"
+}
+
+function renderRecentActivityList(): string {
+    evts = events.listEvents("../storage/data/events.json")
+    if (len(evts) == 0) {
+        return "<div class=\"kv-empty\">No audit events recorded yet.</div>"
+    }
+    html: string = "<div class=\"kv-list\">"
+    startIdx: int = 0
+    if (len(evts) > 6) { startIdx = len(evts) - 6 }
+    j: int = len(evts) - 1
+    while (j >= startIdx) {
+        ev = evts[j]
+        html = html + "<div class=\"kv-row\"><span class=\"activity-event\"><span class=\"activity-dot\" aria-hidden=\"true\"></span>" + bone.escapeHtml(str(ev["event"])) + "</span><strong>" + bone.escapeHtml(str(ev["actor"])) + "</strong></div>"
+        j = j - 1
+    }
+    return html + "</div>"
+}
+
 function renderUserRows(csrf: string): string {
     users = userModel.all()
     html: string = ""

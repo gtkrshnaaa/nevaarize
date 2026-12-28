@@ -1,46 +1,116 @@
 @section(title)Overview@endsection
 @section(content)
-<div class="eyebrow">CMS Studio</div>
-<h1>Dashboard Overview</h1>
-<p class="lead">Manage published articles, product catalog, advisory services, background jobs, and team access from one place.</p>
-<div class="kpi-grid">
-    <div class="metric">
-        <div class="metric-val">{{ countArticles }}</div>
-        <div class="metric-label">Published Articles</div>
+<div class="overview-head">
+    <div>
+        <div class="eyebrow">CMS Studio</div>
+        <h1>Dashboard Overview</h1>
+        <p class="lead">Live summary of published content, catalog items, background workers, and recent account activity.</p>
     </div>
-    <div class="metric">
-        <div class="metric-val">{{ countProducts }}</div>
-        <div class="metric-label">Products</div>
-    </div>
-    <div class="metric">
-        <div class="metric-val">{{ countServices }}</div>
-        <div class="metric-label">Services</div>
-    </div>
-    <div class="metric">
-        <div class="metric-val">{{ countJobs }}</div>
-        <div class="metric-label">Queued Jobs</div>
+    <div class="toolbar-actions">
+        <a class="btn btn-primary" href="/admin/articles">New Article</a>
+        <a class="btn" href="/admin/products">Add Product</a>
     </div>
 </div>
-<div class="grid admin-quick-grid">
-    <article class="card">
-        <h3>Articles &amp; AI Drafts</h3>
-        <p>Generate structured drafts, publish new entries, edit existing posts, and search the editorial archive.</p>
-        <a class="card-link" href="/admin/articles">Open Articles</a>
-    </article>
-    <article class="card">
-        <h3>Products Catalog</h3>
-        <p>Add new Linux infrastructure products, update pricing tiers, or refine summaries.</p>
-        <a class="card-link" href="/admin/products">Manage Products</a>
-    </article>
-    <article class="card">
-        <h3>Engineering Services</h3>
-        <p>Maintain advisory offerings, lead times, and engagement descriptions.</p>
-        <a class="card-link" href="/admin/services">Manage Services</a>
-    </article>
-    <article class="card">
-        <h3>Account Settings</h3>
-        <p>Inspect your active session identity, assigned role, and security defaults.</p>
-        <a class="card-link" href="/admin/settings">Open Settings</a>
-    </article>
+
+<div class="kpi-grid">
+    <a class="kpi-card" href="/admin/articles">
+        <div class="kpi-top">
+            <span class="kpi-label">Articles</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+        </div>
+        <div class="kpi-val">{{ countArticles }}</div>
+        <div class="kpi-sub">Published journal posts</div>
+    </a>
+    <a class="kpi-card" href="/admin/products">
+        <div class="kpi-top">
+            <span class="kpi-label">Products</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>
+        </div>
+        <div class="kpi-val">{{ countProducts }}</div>
+        <div class="kpi-sub">Active catalog SKUs</div>
+    </a>
+    <a class="kpi-card" href="/admin/services">
+        <div class="kpi-top">
+            <span class="kpi-label">Services</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path></svg>
+        </div>
+        <div class="kpi-val">{{ countServices }}</div>
+        <div class="kpi-sub">Advisory offerings</div>
+    </a>
+    <a class="kpi-card" href="/admin/ops">
+        <div class="kpi-top">
+            <span class="kpi-label">Queued Jobs</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+        </div>
+        <div class="kpi-val">{{ countJobs }}</div>
+        <div class="kpi-sub">Pending: {{ countPending }} | Failed: {{ countFailed }}</div>
+    </a>
+</div>
+
+<div class="overview-grid">
+    <div class="overview-col">
+        <section class="panel">
+            <div class="panel-head-row">
+                <div>
+                    <h2>Recent Articles</h2>
+                    <p>Latest entries published to the engineering journal.</p>
+                </div>
+                <a class="btn btn-sm" href="/admin/articles">Manage all</a>
+            </div>
+            {{{ recentArticlesHtml }}}
+        </section>
+
+        <section class="panel-plain" style="margin-top:0">
+            <div class="panel-head">
+                <h2>Quick Actions</h2>
+                <p>Jump straight into common studio workflows.</p>
+            </div>
+            <div class="quick-tiles">
+                <a class="quick-tile" href="/admin/articles">
+                    <strong>AI Draft Studio</strong>
+                    <span>Generate and edit article drafts</span>
+                </a>
+                <a class="quick-tile" href="/admin/products">
+                    <strong>Catalog Manager</strong>
+                    <span>Update product tiers and pricing</span>
+                </a>
+                <a class="quick-tile" href="/admin/ops">
+                    <strong>Operations &amp; Queue</strong>
+                    <span>Run workers and recurring tasks</span>
+                </a>
+                <a class="quick-tile" href="/admin/users">
+                    <strong>Team &amp; RBAC</strong>
+                    <span>Manage users and access roles</span>
+                </a>
+            </div>
+        </section>
+    </div>
+
+    <div class="overview-col">
+        <section class="panel">
+            <div class="panel-head-row">
+                <div>
+                    <h2>Recent Activity</h2>
+                    <p>Latest security and content events.</p>
+                </div>
+                <a class="btn btn-sm" href="/admin/ops">View log</a>
+            </div>
+            {{{ recentActivityHtml }}}
+        </section>
+
+        <section class="panel">
+            <div class="panel-head">
+                <h2>System Status</h2>
+                <p>Runtime configuration for this workspace.</p>
+            </div>
+            <div class="kv-list">
+                <div class="kv-row"><span>Engine</span><strong>Supremacy v0.3.0</strong></div>
+                <div class="kv-row"><span>Storage</span><strong>Atomic JSON</strong></div>
+                <div class="kv-row"><span>Auth</span><strong>PBKDF2-HMAC</strong></div>
+                <div class="kv-row"><span>Active Role</span><strong><span class="pill">{{ currentRole }}</span></strong></div>
+                <div class="kv-row"><span>Scheduled Tasks</span><strong>{{ countSchedules }}</strong></div>
+            </div>
+        </section>
+    </div>
 </div>
 @endsection
