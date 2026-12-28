@@ -1,0 +1,117 @@
+import "../../../engine/bone.nva" as bone
+import "../../../engine/events.nva" as events
+import "../../../engine/queue.nva" as queue
+import "../../../engine/scheduler.nva" as scheduler
+import "../../models/user.nva" as userModel
+
+function renderArticleCards(items: any, csrf: string): string {
+    html: string = ""
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        slugEsc: string = bone.escapeHtml(item["slug"])
+        html = html + "<article class=\"card\"><div class=\"meta\">" + bone.escapeHtml(item["category"]) + " | " + bone.escapeHtml(item["publishedAt"]) + "</div>"
+        html = html + "<h3>" + bone.escapeHtml(item["title"]) + "</h3>"
+        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p>"
+        html = html + "<div style=\"display:flex;gap:10px;align-items:center;margin-top:12px\">"
+        html = html + "<a class=\"card-link\" style=\"margin-top:0\" href=\"/blog/" + slugEsc + "\">View</a>"
+        html = html + "<a class=\"card-link\" style=\"margin-top:0\" href=\"/admin?edit=" + slugEsc + "\">Edit</a>"
+        html = html + "<form method=\"POST\" action=\"/admin/articles/delete\">"
+        html = html + "<input type=\"hidden\" name=\"csrf\" value=\"" + bone.escapeHtml(csrf) + "\">"
+        html = html + "<input type=\"hidden\" name=\"slug\" value=\"" + slugEsc + "\">"
+        html = html + "<button class=\"btn\" type=\"submit\">Delete</button></form></div></article>"
+        i = i + 1
+    }
+    return html
+}
+
+function renderProductCards(items: any, csrf: string): string {
+    html: string = ""
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        slugEsc: string = bone.escapeHtml(item["slug"])
+        html = html + "<article class=\"card\"><div class=\"meta\">" + bone.escapeHtml(item["tier"]) + " | " + bone.escapeHtml(item["price"]) + "</div>"
+        html = html + "<h3>" + bone.escapeHtml(item["name"]) + "</h3>"
+        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p>"
+        html = html + "<div style=\"display:flex;gap:10px;align-items:center;margin-top:12px\">"
+        html = html + "<a class=\"card-link\" style=\"margin-top:0\" href=\"/admin?editProduct=" + slugEsc + "\">Edit</a>"
+        html = html + "<form method=\"POST\" action=\"/admin/products/delete\">"
+        html = html + "<input type=\"hidden\" name=\"csrf\" value=\"" + bone.escapeHtml(csrf) + "\">"
+        html = html + "<input type=\"hidden\" name=\"slug\" value=\"" + slugEsc + "\">"
+        html = html + "<button class=\"btn\" type=\"submit\">Delete</button></form></div></article>"
+        i = i + 1
+    }
+    return html
+}
+
+function renderServiceCards(items: any, csrf: string): string {
+    html: string = ""
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        slugEsc: string = bone.escapeHtml(item["slug"])
+        html = html + "<article class=\"card\"><div class=\"meta\">Lead time: " + bone.escapeHtml(item["leadTime"]) + "</div>"
+        html = html + "<h3>" + bone.escapeHtml(item["name"]) + "</h3>"
+        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p>"
+        html = html + "<div style=\"display:flex;gap:10px;align-items:center;margin-top:12px\">"
+        html = html + "<a class=\"card-link\" style=\"margin-top:0\" href=\"/admin?editService=" + slugEsc + "\">Edit</a>"
+        html = html + "<form method=\"POST\" action=\"/admin/services/delete\">"
+        html = html + "<input type=\"hidden\" name=\"csrf\" value=\"" + bone.escapeHtml(csrf) + "\">"
+        html = html + "<input type=\"hidden\" name=\"slug\" value=\"" + slugEsc + "\">"
+        html = html + "<button class=\"btn\" type=\"submit\">Delete</button></form></div></article>"
+        i = i + 1
+    }
+    return html
+}
+
+function renderOpsSummary(): string {
+    stats = queue.queueStats("../storage/data/jobs.json")
+    tasks = scheduler.loadSchedules("../storage/data/schedules.json")
+    evts = events.listEvents("../storage/data/events.json")
+    html: string = "<div class=\"card\"><div class=\"meta\">Queue</div><h3>Total: " + str(stats["total"]) + "</h3>"
+    html = html + "<p>Pending: " + str(stats["pending"]) + " | Processing: " + str(stats["processing"]) + " | Done: " + str(stats["done"]) + " | Failed: " + str(stats["failed"]) + "</p></div>"
+    html = html + "<div class=\"card\"><div class=\"meta\">Scheduler</div><h3>Tasks: " + str(len(tasks)) + "</h3><p>"
+    i: int = 0
+    while (i < len(tasks) && i < 5) {
+        row = tasks[i]
+        html = html + bone.escapeHtml(str(row["slug"])) + " (" + str(row["intervalSec"]) + "s)<br>"
+        i = i + 1
+    }
+    html = html + "</p></div>"
+    html = html + "<div class=\"card\"><div class=\"meta\">Audit Events</div><h3>Recorded: " + str(len(evts)) + "</h3><p>"
+    startIdx: int = 0
+    if (len(evts) > 5) { startIdx = len(evts) - 5 }
+    j: int = startIdx
+    while (j < len(evts)) {
+        ev = evts[j]
+        html = html + bone.escapeHtml(str(ev["event"])) + " by " + bone.escapeHtml(str(ev["actor"])) + "<br>"
+        j = j + 1
+    }
+    html = html + "</p></div>"
+    return html
+}
+
+function renderUserRows(csrf: string): string {
+    users = userModel.all()
+    html: string = ""
+    i: int = 0
+    while (i < len(users)) {
+        u = users[i]
+        uEsc: string = bone.escapeHtml(str(u["username"]))
+        uRole: string = bone.escapeHtml(str(u["role"]))
+        html = html + "<article class=\"card\"><div class=\"meta\">Role: " + uRole + "</div><h3>" + uEsc + "</h3>"
+        html = html + "<div style=\"display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px\">"
+        html = html + "<form method=\"POST\" action=\"/admin/users/role\" style=\"display:flex;gap:6px;align-items:center\">"
+        html = html + "<input type=\"hidden\" name=\"csrf\" value=\"" + bone.escapeHtml(csrf) + "\">"
+        html = html + "<input type=\"hidden\" name=\"username\" value=\"" + uEsc + "\">"
+        html = html + "<select name=\"role\"><option value=\"admin\">admin</option><option value=\"editor\">editor</option><option value=\"viewer\">viewer</option></select>"
+        html = html + "<button class=\"btn\" type=\"submit\">Set Role</button></form>"
+        html = html + "<form method=\"POST\" action=\"/admin/users/delete\">"
+        html = html + "<input type=\"hidden\" name=\"csrf\" value=\"" + bone.escapeHtml(csrf) + "\">"
+        html = html + "<input type=\"hidden\" name=\"username\" value=\"" + uEsc + "\">"
+        html = html + "<button class=\"btn\" type=\"submit\">Delete</button></form></div></article>"
+        i = i + 1
+    }
+    return html
+}

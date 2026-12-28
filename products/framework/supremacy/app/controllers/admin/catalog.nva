@@ -1,0 +1,110 @@
+import "../../../engine/ai.nva" as ai
+import "../../../engine/auth.nva" as auth
+import "../../../engine/events.nva" as events
+import "../../../engine/form.nva" as form
+import "../../../engine/security.nva" as sec
+import "../../models/catalog.nva" as catalog
+import "../../models/user.nva" as userModel
+import "../authController.nva" as authCtrl
+import "../shared.nva" as shared
+import "./view.nva" as adminView
+
+function requireCatalogGuard(req: any, fields: any) {
+    guard = authCtrl.requireAdminPost(req, fields)
+    if (type(guard) != 4) { return guard }
+    role: string = auth.currentRole(userModel.usersPath(), req, authCtrl.getSecret())
+    if (!sec.canManageCatalog(role)) {
+        return shared.errorPage(403, "Forbidden", "Admin role is required to manage catalog items.", req, "Sign in with an admin account.")
+    }
+    return ""
+}
+
+function createProduct(req: any) {
+    fields = form.parseFormBody(req["body"])
+    guard = requireCatalogGuard(req, fields)
+    if (type(guard) != 4) { return guard }
+    name: string = shared.fieldStr(fields, "name", "")
+    summary: string = shared.fieldStr(fields, "summary", "")
+    if (!sec.isNonEmpty(name) || !sec.isNonEmpty(summary)) {
+        return shared.errorPage(400, "Validation Error", "Product name and summary are required.", req, "Fill in all required fields.")
+    }
+    slug: string = ai.slugify(name)
+    if (catalog.productExists(slug)) {
+        return shared.errorPage(409, "Duplicate Slug", "Product already exists: " + slug, req, "Use a distinct product name.")
+    }
+    catalog.createProduct({"slug": slug, "name": name, "tier": shared.fieldStr(fields, "tier", "Infrastructure"), "price": shared.fieldStr(fields, "price", "$199/mo"), "summary": summary})
+    return adminView.renderWithNotice("Product added: " + slug, req)
+}
+
+function updateProduct(req: any) {
+    fields = form.parseFormBody(req["body"])
+    guard = requireCatalogGuard(req, fields)
+    if (type(guard) != 4) { return guard }
+    slug: string = shared.fieldStr(fields, "slug", "")
+    existing = catalog.findProduct(slug)
+    if (type(existing) != 6 || len(existing) == 0) {
+        return shared.errorPage(404, "Product Not Found", "Cannot update missing slug: " + slug, req, "Verify the product slug.")
+    }
+    name: string = shared.fieldStr(fields, "name", "")
+    summary: string = shared.fieldStr(fields, "summary", "")
+    if (!sec.isNonEmpty(name) || !sec.isNonEmpty(summary)) {
+        return shared.errorPage(400, "Validation Error", "Product name and summary are required.", req, "Fill in all required fields.")
+    }
+    catalog.updateProduct(slug, {"slug": slug, "name": name, "tier": shared.fieldStr(fields, "tier", existing["tier"]), "price": shared.fieldStr(fields, "price", existing["price"]), "summary": summary})
+    events.emitEvent("../storage/data/events.json", "productUpdated", auth.currentUsername(req, authCtrl.getSecret()), slug)
+    return adminView.renderWithNotice("Product updated: " + slug, req)
+}
+
+function deleteProduct(req: any) {
+    fields = form.parseFormBody(req["body"])
+    guard = requireCatalogGuard(req, fields)
+    if (type(guard) != 4) { return guard }
+    slug: string = shared.fieldStr(fields, "slug", "")
+    catalog.removeProduct(slug)
+    return adminView.renderWithNotice("Product deleted: " + slug, req)
+}
+
+function createService(req: any) {
+    fields = form.parseFormBody(req["body"])
+    guard = requireCatalogGuard(req, fields)
+    if (type(guard) != 4) { return guard }
+    name: string = shared.fieldStr(fields, "name", "")
+    summary: string = shared.fieldStr(fields, "summary", "")
+    if (!sec.isNonEmpty(name) || !sec.isNonEmpty(summary)) {
+        return shared.errorPage(400, "Validation Error", "Service name and summary are required.", req, "Fill in all required fields.")
+    }
+    slug: string = ai.slugify(name)
+    if (catalog.serviceExists(slug)) {
+        return shared.errorPage(409, "Duplicate Slug", "Service already exists: " + slug, req, "Use a distinct service name.")
+    }
+    catalog.createService({"slug": slug, "name": name, "leadTime": shared.fieldStr(fields, "leadTime", "2 weeks"), "summary": summary})
+    return adminView.renderWithNotice("Service added: " + slug, req)
+}
+
+function updateService(req: any) {
+    fields = form.parseFormBody(req["body"])
+    guard = requireCatalogGuard(req, fields)
+    if (type(guard) != 4) { return guard }
+    slug: string = shared.fieldStr(fields, "slug", "")
+    existing = catalog.findService(slug)
+    if (type(existing) != 6 || len(existing) == 0) {
+        return shared.errorPage(404, "Service Not Found", "Cannot update missing slug: " + slug, req, "Verify the service slug.")
+    }
+    name: string = shared.fieldStr(fields, "name", "")
+    summary: string = shared.fieldStr(fields, "summary", "")
+    if (!sec.isNonEmpty(name) || !sec.isNonEmpty(summary)) {
+        return shared.errorPage(400, "Validation Error", "Service name and summary are required.", req, "Fill in all required fields.")
+    }
+    catalog.updateService(slug, {"slug": slug, "name": name, "leadTime": shared.fieldStr(fields, "leadTime", existing["leadTime"]), "summary": summary})
+    events.emitEvent("../storage/data/events.json", "serviceUpdated", auth.currentUsername(req, authCtrl.getSecret()), slug)
+    return adminView.renderWithNotice("Service updated: " + slug, req)
+}
+
+function deleteService(req: any) {
+    fields = form.parseFormBody(req["body"])
+    guard = requireCatalogGuard(req, fields)
+    if (type(guard) != 4) { return guard }
+    slug: string = shared.fieldStr(fields, "slug", "")
+    catalog.removeService(slug)
+    return adminView.renderWithNotice("Service deleted: " + slug, req)
+}

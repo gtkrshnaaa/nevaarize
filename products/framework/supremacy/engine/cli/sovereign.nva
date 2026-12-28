@@ -2,10 +2,12 @@ import stdlib system as sys
 import "./commands/info.nva" as infoCmd
 import "./commands/ops.nva" as opsCmd
 import "./commands/make.nva" as makeCmd
+import "./commands/docs.nva" as docsCmd
 
 function commandSpecs(): map<string, string> {
     return {
         "version": "Print framework version",
+        "docs": "Show Supremacy developer docs ([topic] [--json])",
         "routes": "List registered web and api routes",
         "migrate": "Run pending collection migrations",
         "migrateStatus": "Show applied migration history",
@@ -46,6 +48,10 @@ function stripPrefix(rawArgs: any, prefix: string) {
 function main(): void {
     specs: map<string, string> = commandSpecs()
     rawArgs = stripPrefix(sys.args(), "sovereign")
+    if (len(rawArgs) > 0 && rawArgs[0] == "docs") {
+        docsCmd.showDocs(stripPrefix(rawArgs, "docs"))
+        return
+    }
     parsed = sys.parseCommand(rawArgs, specs)
     if (parsed["help"] || parsed["command"] == "" || parsed["command"] == "help") {
         print(sys.formatHelp("supremacy sovereign", "Supremacy CLI (pure Nevaarize web framework)", specs))
@@ -59,6 +65,7 @@ function main(): void {
     cmd: string = parsed["command"]
     args = parsed["args"]
     if (cmd == "version") { infoCmd.printVersion(); return }
+    if (cmd == "docs") { docsCmd.showDocs(args); return }
     if (cmd == "routes") { infoCmd.printRoutes(); return }
     if (cmd == "serve") { infoCmd.printServeHint(); return }
     if (cmd == "test") { infoCmd.printTestHint(); return }
