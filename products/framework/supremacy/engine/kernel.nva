@@ -1,0 +1,3 @@
+function boot(config: map<string, string>): void {
+    print(config["name"], "booted in", config["mode"], "mode (db:", config["dbDriver"] + ")")
+}

@@ -1,0 +1,14 @@
+import "../engine/bone.nva" as bone
+
+function main(): void {
+    tpl: string = "<h1>{{ title }}</h1>"
+    got: string = bone.renderVar(tpl, "title", "Supremacy <v0.1>")
+    expected: string = "<h1>Supremacy &lt;v0.1&gt;</h1>"
+    if (got != expected) {
+        print("FAIL:", got)
+        return
+    }
+    print("PASS: bone.renderVar escapes HTML")
+}
+
+main()

@@ -1,0 +1,7 @@
+function appConfig(): map<string, string> {
+    return {
+        "name": "Supremacy",
+        "mode": "fullstack",
+        "dbDriver": "sqlite"
+    }
+}

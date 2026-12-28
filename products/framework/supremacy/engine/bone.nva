@@ -13,11 +13,3 @@ function renderVar(tpl: string, key: string, value: string): string {
     token: string = "{{ " + key + " }}"
     return s.replace(tpl, token, escapeHtml(value))
 }
-
-function main(): void {
-    tpl: string = "<h1>{{ title }}</h1>"
-    rendered: string = renderVar(tpl, "title", "Supremacy <v0.1>")
-    print(rendered)
-}
-
-main()

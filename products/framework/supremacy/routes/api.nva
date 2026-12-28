@@ -1,0 +1,3 @@
+function apiRoutes(): array<string> {
+    return ["GET /api/health"]
+}

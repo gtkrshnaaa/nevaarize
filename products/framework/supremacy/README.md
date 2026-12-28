@@ -2,16 +2,46 @@
 
 Full-stack and backend-only web framework written in pure Nevaarize (`.nva`).
 
-## Design Goals
+## Architecture
 
-- Choose full-stack mode (HTTP server + `.bone.nva` templates + assets) or API-only backend mode.
-- Template engine (`.bone.nva`) compiles to cached pure `.nva` code with automatic HTML escaping by default.
-- SQLite-first pure `.nva` database layer planned under `products/driver/`, expandable to PostgreSQL and other protocols.
-- Single-command project scaffolding and CLI tooling (replacing Laravel Artisan style commands).
-- Zero external dependencies and zero changes required to Nevaarize core grammar.
+The project root exposes a clean MVC surface for application code, while all framework internals, rules, compilers, and CLI tooling live inside `engine/`.
 
-## Layout
+```text
+supremacy/
+|-- public/
+|   |-- main.nva               # Application entry point
+|   `-- assets/                # Static assets (fullstack mode)
+|-- routes/
+|   |-- web.nva                # HTML routes (.bone.nva)
+|   `-- api.nva                # JSON / API-only routes
+|-- app/
+|   |-- controllers/           # Request handlers
+|   |-- models/                # Entity definitions
+|   `-- middleware/            # Application middleware
+|-- views/
+|   |-- layouts/               # Base .bone.nva layouts
+|   `-- welcome.bone.nva       # Default view template
+|-- database/
+|   |-- migrations/            # Schema migrations
+|   `-- seeders/               # Database seeders
+|-- config/
+|   `-- app.nva                # Mode (fullstack / api) and DB settings
+|-- storage/
+|   |-- cache/                 # Compiled .bone.nva cache
+|   `-- logs/                  # Runtime logs
+|-- engine/                    # Untouched framework core
+|   |-- kernel.nva             # Bootstrap and lifecycle
+|   |-- router.nva             # Route rules and dispatch
+|   |-- orm.nva                # Model rules and query builder (SQLite-first)
+|   |-- bone.nva               # .bone.nva HTML escaping and compiler
+|   |-- http.nva               # Request, response, middleware pipeline
+|   |-- security.nva           # Session, cookie, CSRF, validator
+|   |-- errors.nva             # Dev/prod error formatter
+|   `-- cli/
+|       |-- sovereign.nva      # CLI runner (creator/controller commands)
+|       `-- commands/          # serve, make, migrate, newApp
+`-- tests/
+    `-- runSupremacyTests.nva
+```
 
-- `src/bone.nva`: Minimal starter for `.bone.nva` HTML escaping and template rendering.
-- `cli/supremacy.nva`: Starter CLI entry point using `system.parseArgs`.
-- `templates/welcome.bone.nva`: Sample `.bone.nva` template.
+Pure `.nva` database drivers live under `products/driver/` so they can be shared across frameworks.

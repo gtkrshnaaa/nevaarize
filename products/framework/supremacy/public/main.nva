@@ -1,0 +1,9 @@
+import "../config/app.nva" as cfg
+import "../engine/kernel.nva" as kernel
+
+function main(): void {
+    config: map<string, string> = cfg.appConfig()
+    kernel.boot(config)
+}
+
+main()

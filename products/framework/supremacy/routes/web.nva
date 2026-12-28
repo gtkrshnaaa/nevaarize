@@ -1,0 +1,3 @@
+function webRoutes(): array<string> {
+    return ["GET /"]
+}

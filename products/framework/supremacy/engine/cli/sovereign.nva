@@ -1,8 +1,8 @@
 import stdlib system as sys
 
 function showHelp(): void {
-    print("Supremacy CLI (pure Nevaarize web framework)")
-    print("Usage: nevaarize products/framework/supremacy/cli/supremacy.nva [command]")
+    print("Sovereign CLI for Supremacy (pure Nevaarize web framework)")
+    print("Usage: nevaarize products/framework/supremacy/engine/cli/sovereign.nva [command]")
     print("Commands:")
     print("  version   Print framework version")
     print("  help      Show this help message")
@@ -15,7 +15,7 @@ function main(): void {
         cmd = args[0]
     }
     if (cmd == "version") {
-        print("supremacy 0.1.0-dev")
+        print("supremacy 0.1.0-dev (sovereign cli)")
         return
     }
     showHelp()
