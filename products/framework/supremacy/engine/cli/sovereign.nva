@@ -1,9 +1,29 @@
 import stdlib system as sys
+import "../../routes/web.nva" as web
+import "../../routes/api.nva" as api
 
 function commandSpecs(): map<string, string> {
     return {
         "version": "Print framework version",
+        "routes": "List registered web and api routes",
         "help": "Show this help message"
+    }
+}
+
+function printRoutes(): void {
+    wr = web.webRoutes()
+    ar = api.apiRoutes()
+    i: int = 0
+    while (i < len(wr)) {
+        r = wr[i]
+        print("[web]", r["method"], r["pattern"], "->", r["handler"])
+        i = i + 1
+    }
+    j: int = 0
+    while (j < len(ar)) {
+        r = ar[j]
+        print("[api]", r["method"], r["pattern"], "->", r["handler"])
+        j = j + 1
     }
 }
 
@@ -21,6 +41,10 @@ function main(): void {
     }
     if (parsed["command"] == "version") {
         print("supremacy 0.1.0-dev (sovereign cli)")
+        return
+    }
+    if (parsed["command"] == "routes") {
+        printRoutes()
         return
     }
 }

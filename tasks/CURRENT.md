@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 293-stdlib-system-cli-command-builder.md
-- ID: 293
+- Task: 294-supremacy-core-engine-v01.md
+- ID: 294
 - Status: done
 - Goal: none

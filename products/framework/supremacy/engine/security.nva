@@ -1,0 +1,20 @@
+import stdlib string as s
+
+function isNonEmpty(value: string): bool {
+    return len(s.trim(value)) > 0
+}
+
+function hasMinLength(value: string, minLen: int): bool {
+    return len(value) >= minLen
+}
+
+function hasMaxLength(value: string, maxLen: int): bool {
+    return len(value) <= maxLen
+}
+
+function validateRequiredField(value: string, fieldName: string): map<string, any> {
+    if (!isNonEmpty(value)) {
+        return {"ok": false, "error": fieldName + " is required"}
+    }
+    return {"ok": true, "error": ""}
+}

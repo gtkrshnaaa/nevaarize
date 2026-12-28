@@ -1,14 +1,75 @@
 import "../engine/bone.nva" as bone
+import "../engine/router.nva" as router
+import "../engine/http.nva" as http
+import "../engine/errors.nva" as errors
+import "../engine/security.nva" as sec
+import "../engine/orm.nva" as orm
+import "../engine/kernel.nva" as kernel
+
+function assertEqStr(label: string, got: string, expected: string): int {
+    if (got != expected) {
+        print("FAIL:", label, "got=", got, "expected=", expected)
+        return 1
+    }
+    print("PASS:", label)
+    return 0
+}
 
 function main(): void {
-    tpl: string = "<h1>{{ title }}</h1>"
-    got: string = bone.renderVar(tpl, "title", "Supremacy <v0.1>")
-    expected: string = "<h1>Supremacy &lt;v0.1&gt;</h1>"
-    if (got != expected) {
-        print("FAIL:", got)
+    fails: int = 0
+
+    // bone escaping, raw, and @if
+    fails = fails + assertEqStr("bone.renderVar", bone.renderVar("<h1>{{ t }}</h1>", "t", "A <B>"), "<h1>A &lt;B&gt;</h1>")
+    fails = fails + assertEqStr("bone.renderRaw", bone.renderRaw("<div>{{{ h }}}</div>", "h", "<b>ok</b>"), "<div><b>ok</b></div>")
+    fails = fails + assertEqStr("bone.renderIf(true)", bone.renderIf("a@if(show)b@endifc", "show", true), "abc")
+    fails = fails + assertEqStr("bone.renderIf(false)", bone.renderIf("a@if(show)b@endifc", "show", false), "ac")
+
+    // router exact, :param, wildcard, miss
+    routes = [
+        router.makeRoute("GET", "/", "home"),
+        router.makeRoute("GET", "/users/:id", "userShow"),
+        router.makeRoute("GET", "/assets/*", "assetServe")
+    ]
+    r1 = router.matchRoute(routes, "GET", "/")
+    fails = fails + assertEqStr("router.exact", r1["handler"], "home")
+    r2 = router.matchRoute(routes, "get", "/users/42")
+    fails = fails + assertEqStr("router.param", r2["params"]["id"], "42")
+    r3 = router.matchRoute(routes, "GET", "/assets/app.css")
+    fails = fails + assertEqStr("router.wildcard", r3["params"]["wildcard"], "app.css")
+    r4 = router.matchRoute(routes, "POST", "/missing")
+    fails = fails + assertEqStr("router.miss", str(r4["found"]), "false")
+
+    // kernel dispatch fullstack and api + 404
+    d1 = kernel.dispatch(routes, "GET", "/", "fullstack")
+    fails = fails + assertEqStr("kernel.fullstack.status", str(d1["status"]), "200")
+    d2 = kernel.dispatch(routes, "GET", "/users/7", "api")
+    fails = fails + assertEqStr("kernel.api.body", d2["body"], "{\"handler\":\"userShow\",\"path\":\"/users/7\"}")
+    d3 = kernel.dispatch(routes, "GET", "/nope", "api")
+    fails = fails + assertEqStr("kernel.404.status", str(d3["status"]), "404")
+
+    // http & errors
+    h1 = http.redirectResponse("/login", 302)
+    fails = fails + assertEqStr("http.redirect", h1["location"], "/login")
+    e1 = errors.formatError(500, "<boom>", "fullstack")
+    fails = fails + assertEqStr("errors.html.status", str(e1["status"]), "500")
+
+    // security validation
+    v1 = sec.validateRequiredField("   ", "email")
+    fails = fails + assertEqStr("sec.required.fail", v1["error"], "email is required")
+    v2 = sec.validateRequiredField("ok@example.com", "email")
+    fails = fails + assertEqStr("sec.required.ok", str(v2["ok"]), "true")
+
+    // orm query builder
+    q1 = orm.selectQuery("users", "id, name", "id", "7", 1)
+    fails = fails + assertEqStr("orm.select", q1["sql"], "SELECT id, name FROM users WHERE id = ? LIMIT 1")
+    q2 = orm.deleteByIdQuery("users", "7")
+    fails = fails + assertEqStr("orm.delete", q2["sql"], "DELETE FROM users WHERE id = ?")
+
+    if (fails > 0) {
+        print("TOTAL_FAILS:", fails)
         return
     }
-    print("PASS: bone.renderVar escapes HTML")
+    print("ALL_SUPREMACY_TESTS_PASSED")
 }
 
 main()

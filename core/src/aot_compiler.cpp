@@ -17,6 +17,7 @@
 #include "g006_lowering.hpp"
 #include "lexer.hpp"
 #include "parser.hpp"
+#include "path_util.hpp"
 #include "stdio_io.hpp"
 #include "type_checker.hpp"
 
@@ -93,7 +94,7 @@ NodeIndex cloneSubtreeInto(AST& dst, const AST& src, NodeIndex srcIdx) {
 }
 
 bool inlineImportedModules(AST& rootAst, const std::string& filePath,
-                           std::unordered_set<std::string>& visited,
+                           std::unordered_map<std::string, std::string>& visited,
                            int& modCounter, std::string& err) {
     if (rootAst.root() == INVALID_NODE || rootAst.root() >= rootAst.size()) return true;
     std::string dir = parentDir(filePath);
@@ -110,11 +111,17 @@ bool inlineImportedModules(AST& rootAst, const std::string& filePath,
             continue;
         }
         std::string alias = n.paramNames.empty() ? "mod" : n.paramNames[0];
-        std::string modPath = joinRelPath(dir, n.name);
+        std::string modPath = path_util::lexicalNormalize(joinRelPath(dir, n.name));
+        auto seenIt = visited.find(modPath);
+        if (seenIt != visited.end()) {
+            if (!seenIt->second.empty()) {
+                aliasPrefix[alias] = seenIt->second;
+            }
+            continue;
+        }
         std::string prefix = "m" + std::to_string(modCounter++) + "_" + alias;
         aliasPrefix[alias] = prefix;
-        if (visited.count(modPath) > 0) continue;
-        visited.insert(modPath);
+        visited[modPath] = prefix;
 
         std::string modSrc;
         if (!readFileText(modPath, modSrc)) {
@@ -134,8 +141,6 @@ bool inlineImportedModules(AST& rootAst, const std::string& filePath,
             return false;
         }
         AST modAst = std::move(par.getAST());
-        if (!inlineImportedModules(modAst, modPath, visited, modCounter, err)) return false;
-
         std::unordered_set<std::string> localDecls;
         for (NodeIndex mc : modAst.get(modAst.root()).children) {
             if (mc == INVALID_NODE) continue;
@@ -145,6 +150,8 @@ bool inlineImportedModules(AST& rootAst, const std::string& filePath,
                 localDecls.insert(mn.name);
             }
         }
+        if (!inlineImportedModules(modAst, modPath, visited, modCounter, err)) return false;
+
         std::unordered_map<std::string, std::string> emptyAliases;
         rewriteModuleRefs(modAst, modAst.root(), emptyAliases, localDecls, prefix);
         for (NodeIndex mc : modAst.get(modAst.root()).children) {
@@ -154,8 +161,9 @@ bool inlineImportedModules(AST& rootAst, const std::string& filePath,
                 mt == NodeType::STRUCT_DECL || mt == NodeType::ENUM_DECL ||
                 mt == NodeType::IMPORT_STDLIB) {
                 NodeIndex cloned = cloneSubtreeInto(rootAst, modAst, mc);
-                if (mt == NodeType::FUNC_DECL || mt == NodeType::ASYNC_FUNC_DECL ||
-                    mt == NodeType::STRUCT_DECL) {
+                if ((mt == NodeType::FUNC_DECL || mt == NodeType::ASYNC_FUNC_DECL ||
+                     mt == NodeType::STRUCT_DECL) &&
+                    localDecls.count(modAst.get(mc).name) > 0) {
                     rootAst.get(cloned).name = prefix + "$" + rootAst.get(cloned).name;
                 }
                 addedDecls.push_back(cloned);
@@ -4545,8 +4553,8 @@ int runBuildCli(const std::vector<std::string>& args, const char* exePath) {
         AST ast = std::move(parser.getAST());
         currentPhase = "module-inline";
         {
-            std::unordered_set<std::string> visitedModules;
-            visitedModules.insert(inputPath);
+            std::unordered_map<std::string, std::string> visitedModules;
+            visitedModules[path_util::lexicalNormalize(inputPath)] = "";
             int modCounter = 0;
             std::string modErr;
             if (!inlineImportedModules(ast, inputPath, visitedModules, modCounter, modErr)) {

@@ -1,0 +1,28 @@
+function makeResponse(status: int, contentType: string, body: string): map<string, any> {
+    return {
+        "status": status,
+        "contentType": contentType,
+        "body": body
+    }
+}
+
+function textResponse(status: int, body: string): map<string, any> {
+    return makeResponse(status, "text/plain; charset=utf-8", body)
+}
+
+function htmlResponse(status: int, body: string): map<string, any> {
+    return makeResponse(status, "text/html; charset=utf-8", body)
+}
+
+function jsonResponse(status: int, body: string): map<string, any> {
+    return makeResponse(status, "application/json; charset=utf-8", body)
+}
+
+function redirectResponse(location: string, status: int): map<string, any> {
+    return {
+        "status": status,
+        "contentType": "text/plain; charset=utf-8",
+        "location": location,
+        "body": ""
+    }
+}

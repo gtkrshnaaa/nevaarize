@@ -1,9 +1,18 @@
 import "../config/app.nva" as cfg
 import "../engine/kernel.nva" as kernel
+import "../routes/web.nva" as web
+import "../routes/api.nva" as api
 
 function main(): void {
     config: map<string, string> = cfg.appConfig()
     kernel.boot(config)
+    mode: string = config["mode"]
+    routes = web.webRoutes()
+    if (mode == "api") {
+        routes = api.apiRoutes()
+    }
+    res = kernel.dispatch(routes, "GET", "/", mode)
+    print("status:", res["status"], "type:", res["contentType"])
 }
 
 main()

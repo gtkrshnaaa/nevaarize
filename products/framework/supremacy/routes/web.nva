@@ -1,3 +1,9 @@
-function webRoutes(): array<string> {
-    return ["GET /"]
+import "../engine/router.nva" as router
+
+function webRoutes(): array<any> {
+    return [
+        router.makeRoute("GET", "/", "homeController"),
+        router.makeRoute("GET", "/users/:id", "userController"),
+        router.makeRoute("GET", "/assets/*", "assetController")
+    ]
 }

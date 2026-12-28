@@ -1,0 +1,71 @@
+import stdlib string as s
+
+function makeRoute(method: string, pattern: string, handlerName: string): map<string, string> {
+    return {
+        "method": s.toUpperCase(method),
+        "pattern": pattern,
+        "handler": handlerName
+    }
+}
+
+function matchPattern(pattern: string, path: string): map<string, any> {
+    if (pattern == path) {
+        return {"matched": true, "params": {}}
+    }
+    pLen: int = len(pattern)
+    if (pLen > 0 && s.endsWith(pattern, "*")) {
+        prefix: string = s.substring(pattern, 0, pLen - 1)
+        if (s.startsWith(path, prefix)) {
+            return {"matched": true, "params": {"wildcard": s.substring(path, len(prefix), len(path) - len(prefix))}}
+        }
+        return {"matched": false, "params": {}}
+    }
+    pParts = s.split(pattern, "/")
+    uParts = s.split(path, "/")
+    if (len(pParts) != len(uParts)) {
+        return {"matched": false, "params": {}}
+    }
+    params = {}
+    i: int = 0
+    while (i < len(pParts)) {
+        seg: string = pParts[i]
+        val: string = uParts[i]
+        if (len(seg) > 1 && s.startsWith(seg, ":")) {
+            if (val == "") {
+                return {"matched": false, "params": {}}
+            }
+            key: string = s.substring(seg, 1, len(seg) - 1)
+            params[key] = val
+        } elif (seg != val) {
+            return {"matched": false, "params": {}}
+        }
+        i = i + 1
+    }
+    return {"matched": true, "params": params}
+}
+
+function matchRoute(routes: array<any>, method: string, path: string): map<string, any> {
+    upperMethod: string = s.toUpperCase(method)
+    i: int = 0
+    while (i < len(routes)) {
+        r = routes[i]
+        if (r["method"] == upperMethod) {
+            res = matchPattern(r["pattern"], path)
+            if (res["matched"]) {
+                return {
+                    "found": true,
+                    "handler": r["handler"],
+                    "pattern": r["pattern"],
+                    "params": res["params"]
+                }
+            }
+        }
+        i = i + 1
+    }
+    return {
+        "found": false,
+        "handler": "",
+        "pattern": "",
+        "params": {}
+    }
+}

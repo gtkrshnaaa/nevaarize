@@ -1,0 +1,22 @@
+function selectQuery(table: string, columns: string, whereCol: string, whereVal: string, limitCount: int): map<string, any> {
+    sql: string = "SELECT " + columns + " FROM " + table
+    params = []
+    if (whereCol != "") {
+        sql = sql + " WHERE " + whereCol + " = ?"
+        params = [whereVal]
+    }
+    if (limitCount > 0) {
+        sql = sql + " LIMIT " + str(limitCount)
+    }
+    return {
+        "sql": sql,
+        "params": params
+    }
+}
+
+function deleteByIdQuery(table: string, idVal: string): map<string, any> {
+    return {
+        "sql": "DELETE FROM " + table + " WHERE id = ?",
+        "params": [idVal]
+    }
+}

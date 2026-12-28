@@ -1,3 +1,8 @@
-function apiRoutes(): array<string> {
-    return ["GET /api/health"]
+import "../engine/router.nva" as router
+
+function apiRoutes(): array<any> {
+    return [
+        router.makeRoute("GET", "/api/health", "healthController"),
+        router.makeRoute("GET", "/api/items/:id", "itemController")
+    ]
 }
