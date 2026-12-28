@@ -38,6 +38,7 @@ constexpr uint64_t kExcTopAddr = kElfBssAddr + 0x1000ULL;    // uint64_t depth
 constexpr uint64_t kExcValAddr = kElfBssAddr + 0x1008ULL;    // uint64_t thrown value
 constexpr uint64_t kExcKindAddr = kElfBssAddr + 0x1010ULL;   // uint64_t thrown ValKind
 constexpr uint64_t kExcFramesAddr = kElfBssAddr + 0x1020ULL; // 32 * 64 bytes frame buffer
+constexpr uint64_t kBmActiveRegionsAddr = kElfBssAddr + 0x2000ULL; // uint64_t active mmap regions
 
 enum class ValKind : uint8_t {
     INT = 0,
@@ -96,7 +97,8 @@ public:
             if (ch == INVALID_NODE || ch >= ast.size()) continue;
             const ASTNode& n = ast.get(ch);
             if (n.type == NodeType::IMPORT_STDLIB) {
-                if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io") {
+                if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
+                    n.name == "baremetal") {
                     std::string alias = n.paramNames.empty() ? n.name : n.paramNames[0];
                     stdlibAliases[alias] = n.name;
                 }
@@ -170,7 +172,8 @@ private:
             case NodeType::ENUM_DECL:
                 return true;
             case NodeType::IMPORT_STDLIB:
-                if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io") {
+                if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
+                    n.name == "baremetal") {
                     return true;
                 }
                 return fail(n, "stdlib module '" + n.name + "' is not yet lowered in true AOT");
@@ -319,7 +322,8 @@ public:
             if (ch == INVALID_NODE) continue;
             const ASTNode& node = ast.get(ch);
             if (node.type == NodeType::IMPORT_STDLIB) {
-                if (node.name == "time" || node.name == "math" || node.name == "string" || node.name == "io") {
+                if (node.name == "time" || node.name == "math" || node.name == "string" || node.name == "io" ||
+                    node.name == "baremetal") {
                     std::string alias = node.paramNames.empty() ? node.name : node.paramNames[0];
                     stdlibAliases_[alias] = node.name;
                 }
@@ -789,6 +793,11 @@ private:
                             const std::string& mod = mit->second;
                             const std::string& fn = c.name;
                             if (mod == "math") return ValKind::FLOAT;
+                            if (mod == "baremetal") {
+                                if (fn == "readF64" || fn == "readF32") return ValKind::FLOAT;
+                                if (fn == "epollWait") return ValKind::ARRAY;
+                                return ValKind::INT;
+                            }
                             if (mod == "string") {
                                 if (fn == "charAt" || fn == "substring" || fn == "slice" ||
                                     fn == "toUpperCase" || fn == "toUpper" || fn == "upper" ||
@@ -1651,6 +1660,275 @@ private:
                 return true;
             }
             err = "unsupported io." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "baremetal") {
+            if (fn == "pageSize" && args.empty()) {
+                emitMovRaxImm64(4096);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "numaNodes" && args.empty()) {
+                emitMovRaxImm64(1);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "monotonicNs" && args.empty()) {
+                code.emitRel32Call(stubs.timeNowNs);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "activeRegions" && args.empty()) {
+                code.emit8(0x49); code.emit8(0xBB); code.emit64(kBmActiveRegionsAddr);
+                code.emit8(0x49); code.emit8(0x8B); code.emit8(0x03);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "cpuCount" && args.empty()) {
+                // SYS_sched_getaffinity(0, 128, rsp) -> popcnt over 16 qwords
+                code.emit8(0x48); code.emit8(0x81); code.emit8(0xEC); code.emit32(128);
+                code.emit8(0x31); code.emit8(0xFF);
+                code.emit8(0xBE); code.emit32(128);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xE2);
+                code.emit8(0xB8); code.emit32(204); // SYS_sched_getaffinity
+                code.emit8(0x0F); code.emit8(0x05);
+                code.emit8(0x31); code.emit8(0xC0); // total = 0
+                code.emit8(0xB9); code.emit32(16);  // 16 qwords
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xE6); // rsi = rsp
+                size_t popLoop = code.offset();
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x16); // rdx = [rsi]
+                code.emit8(0xF3); code.emit8(0x48); code.emit8(0x0F); code.emit8(0xB8); code.emit8(0xD2); // popcnt rdx, rdx
+                code.emit8(0x48); code.emit8(0x01); code.emit8(0xD0); // add rax, rdx
+                code.emit8(0x48); code.emit8(0x83); code.emit8(0xC6); code.emit8(8);
+                code.emit8(0xFF); code.emit8(0xC9);
+                code.emit8(0x0F); code.emit8(0x85); size_t jPB = code.offset(); code.emit32(0);
+                code.patchRel32(jPB, popLoop);
+                code.emit8(0x48); code.emit8(0x81); code.emit8(0xC4); code.emit32(128);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "mmap" && args.size() == 2) {
+                ValKind lk = ValKind::INT, pk = ValKind::INT;
+                if (!emitExpr(ast, args[0], lk, err)) return false;
+                code.emit8(0x50); // push len
+                if (!emitExpr(ast, args[1], pk, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2); // rdx = prot
+                code.emit8(0x5E);                                     // rsi = len
+                code.emit8(0x56);                                     // save len
+                code.emit8(0x31); code.emit8(0xFF);                   // addr = 0
+                code.emit8(0x41); code.emit8(0xBA); code.emit32(0x22); // MAP_PRIVATE|MAP_ANON
+                code.emit8(0x49); code.emit8(0xC7); code.emit8(0xC0); code.emit32(0xFFFFFFFFu); // fd = -1
+                code.emit8(0x45); code.emit8(0x31); code.emit8(0xC9); // off = 0
+                code.emit8(0xB8); code.emit32(9);                     // SYS_mmap
+                code.emit8(0x0F); code.emit8(0x05);
+                code.emit8(0x5E);                                     // pop len
+                code.emit8(0x50);                                     // push addr
+                code.emit8(0x56);                                     // push len
+                // Allocate 16-byte descriptor {addr, len} on bump heap
+                code.emit8(0xBF); code.emit32(16);
+                code.emitRel32Call(stubs.allocBytes);
+                code.emit8(0x5E);                                     // pop len
+                code.emit8(0x59);                                     // pop addr
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0x08); // [desc+0] = addr
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0x70); code.emit8(8); // [desc+8] = len
+                code.emit8(0x49); code.emit8(0xBB); code.emit64(kBmActiveRegionsAddr);
+                code.emit8(0x49); code.emit8(0xFF); code.emit8(0x03); // activeRegions++
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "munmap" && args.size() == 1) {
+                ValKind hk = ValKind::INT;
+                if (!emitExpr(ast, args[0], hk, err)) return false;
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x38); // rdi = addr
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x70); code.emit8(8); // rsi = len
+                code.emit8(0xB8); code.emit32(11);                    // SYS_munmap
+                code.emit8(0x0F); code.emit8(0x05);
+                code.emit8(0x49); code.emit8(0xBB); code.emit64(kBmActiveRegionsAddr);
+                code.emit8(0x49); code.emit8(0xFF); code.emit8(0x0B); // activeRegions--
+                code.emit8(0xB8); code.emit32(1);                     // return true
+                outKind = ValKind::BOOL;
+                return true;
+            }
+            if ((fn == "writeI64" || fn == "writeU64" || fn == "writeF64" ||
+                 fn == "writeI32" || fn == "writeU32" || fn == "writeF32" || fn == "writeByte") && args.size() == 3) {
+                ValKind hk = ValKind::INT, ok = ValKind::INT, vk = ValKind::INT;
+                if (!emitExpr(ast, args[0], hk, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], ok, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[2], vk, err)) return false;
+                if (fn == "writeF64") {
+                    emitRaxToXmm0(vk);
+                    emitXmm0ToRax();
+                } else if (fn == "writeF32") {
+                    emitRaxToXmm0(vk);
+                    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x5A); code.emit8(0xC0); // cvtsd2ss xmm0, xmm0
+                    code.emit8(0x66); code.emit8(0x0F); code.emit8(0x7E); code.emit8(0xC0); // movd eax, xmm0
+                }
+                code.emit8(0x59);                                     // rcx = offset
+                code.emit8(0x5A);                                     // rdx = desc
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x12); // rdx = addr
+                if (fn == "writeI64" || fn == "writeU64" || fn == "writeF64") {
+                    code.emit8(0x48); code.emit8(0x89); code.emit8(0x04); code.emit8(0x0A);
+                } else if (fn == "writeI32" || fn == "writeU32" || fn == "writeF32") {
+                    code.emit8(0x89); code.emit8(0x04); code.emit8(0x0A);
+                } else {
+                    code.emit8(0x88); code.emit8(0x04); code.emit8(0x0A);
+                }
+                code.emit8(0xB8); code.emit32(1);
+                outKind = ValKind::BOOL;
+                return true;
+            }
+            if ((fn == "readI64" || fn == "readU64" || fn == "readF64" ||
+                 fn == "readI32" || fn == "readU32" || fn == "readF32" || fn == "readByte") && args.size() == 2) {
+                ValKind hk = ValKind::INT, ok = ValKind::INT;
+                if (!emitExpr(ast, args[0], hk, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], ok, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC1); // rcx = offset
+                code.emit8(0x5A);                                     // rdx = desc
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x12); // rdx = addr
+                if (fn == "readI64" || fn == "readU64" || fn == "readF64") {
+                    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x04); code.emit8(0x0A);
+                    outKind = (fn == "readF64") ? ValKind::FLOAT : ValKind::INT;
+                } else if (fn == "readI32") {
+                    code.emit8(0x48); code.emit8(0x63); code.emit8(0x04); code.emit8(0x0A); // movsxd rax, [rdx+rcx]
+                    outKind = ValKind::INT;
+                } else if (fn == "readU32") {
+                    code.emit8(0x8B); code.emit8(0x04); code.emit8(0x0A); // mov eax, [rdx+rcx]
+                    outKind = ValKind::INT;
+                } else if (fn == "readF32") {
+                    code.emit8(0xF3); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x04); code.emit8(0x0A); // movss xmm0, [rdx+rcx]
+                    code.emit8(0xF3); code.emit8(0x0F); code.emit8(0x5A); code.emit8(0xC0); // cvtss2sd xmm0, xmm0
+                    emitXmm0ToRax();
+                    outKind = ValKind::FLOAT;
+                } else {
+                    code.emit8(0x0F); code.emit8(0xB6); code.emit8(0x04); code.emit8(0x0A);
+                    outKind = ValKind::INT;
+                }
+                return true;
+            }
+            if (fn == "eventfd" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6); // rsi = flags
+                code.emit8(0x5F);                                     // rdi = initval
+                // Guard initval > UINT32_MAX -> return -1 (matches regression 004!)
+                code.emit8(0x48); code.emit8(0xB9); code.emit64(0xFFFFFFFFULL);
+                code.emit8(0x48); code.emit8(0x39); code.emit8(0xCF);
+                code.emit8(0x0F); code.emit8(0x86); size_t jEvOk = code.offset(); code.emit32(0);
+                code.emit8(0x48); code.emit8(0xC7); code.emit8(0xC0); code.emit32(0xFFFFFFFFu);
+                code.emit8(0xE9); size_t jEvDone = code.offset(); code.emit32(0);
+                code.patchRel32(jEvOk, code.offset());
+                code.emit8(0xB8); code.emit32(290);                   // SYS_eventfd2
+                code.emit8(0x0F); code.emit8(0x05);
+                code.patchRel32(jEvDone, code.offset());
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "eventfdWrite" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x50);                                     // push val (8 bytes)
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x7C); code.emit8(0x24); code.emit8(8); // rdi = fd
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xE6); // rsi = rsp
+                code.emit8(0xBA); code.emit32(8);                     // rdx = 8
+                code.emit8(0xB8); code.emit32(1);                     // SYS_write
+                code.emit8(0x0F); code.emit8(0x05);
+                code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(16);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "eventfdRead" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x83); code.emit8(0xEC); code.emit8(8);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7); // rdi = fd
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xE6); // rsi = rsp
+                code.emit8(0xBA); code.emit32(8);                     // rdx = 8
+                code.emit8(0x31); code.emit8(0xC0);                   // SYS_read = 0
+                code.emit8(0x0F); code.emit8(0x05);
+                code.emit8(0x58);                                     // pop val
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "epollCreate" && args.empty()) {
+                code.emit8(0x31); code.emit8(0xFF);
+                code.emit8(0xB8); code.emit32(291);                   // SYS_epoll_create1
+                code.emit8(0x0F); code.emit8(0x05);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "epollCtl" && args.size() == 4) {
+                ValKind k = ValKind::INT;
+                if (!emitExpr(ast, args[0], k, err)) return false; code.emit8(0x50); // ep
+                if (!emitExpr(ast, args[1], k, err)) return false; code.emit8(0x50); // op
+                if (!emitExpr(ast, args[2], k, err)) return false; code.emit8(0x50); // fd
+                if (!emitExpr(ast, args[3], k, err)) return false;                   // events
+                // struct epoll_event { uint32_t events; uint64_t data; } (12 bytes packed on x86-64)
+                code.emit8(0x48); code.emit8(0x83); code.emit8(0xEC); code.emit8(16);
+                code.emit8(0x89); code.emit8(0x04); code.emit8(0x24); // [rsp] = events
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x54); code.emit8(0x24); code.emit8(16); // rdx = fd
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0x54); code.emit8(0x24); code.emit8(4);  // [rsp+4] = fd
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x74); code.emit8(0x24); code.emit8(24); // rsi = op
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x7C); code.emit8(0x24); code.emit8(32); // rdi = ep
+                code.emit8(0x49); code.emit8(0x89); code.emit8(0xE2); // r10 = rsp (&ev)
+                code.emit8(0xB8); code.emit32(233);                   // SYS_epoll_ctl
+                code.emit8(0x0F); code.emit8(0x05);
+                code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(40);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "epollWait" && args.size() == 2) {
+                ValKind k = ValKind::INT;
+                if (!emitExpr(ast, args[0], k, err)) return false; code.emit8(0x50); // ep
+                if (!emitExpr(ast, args[1], k, err)) return false;                   // timeoutMs
+                // evs[16] = 16 * 12 = 192 bytes on stack
+                code.emit8(0x48); code.emit8(0x81); code.emit8(0xEC); code.emit32(208);
+                code.emit8(0x49); code.emit8(0x89); code.emit8(0xC2); // r10 = timeoutMs
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0xBC); code.emit8(0x24); code.emit32(208); // rdi = ep
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xE6); // rsi = evs
+                code.emit8(0xBA); code.emit32(16);                    // rdx = maxevents
+                code.emit8(0xB8); code.emit32(232);                   // SYS_epoll_wait
+                code.emit8(0x0F); code.emit8(0x05);
+                code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+                code.emit8(0x0F); code.emit8(0x89); size_t jEwOk = code.offset(); code.emit32(0);
+                code.emit8(0x31); code.emit8(0xC0);
+                code.patchRel32(jEwOk, code.offset());
+                code.emit8(0x50); // push count
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7); // rdi = count
+                code.emitRel32Call(stubs.arrAlloc);
+                code.emit8(0x59);                                     // rcx = count
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x50); code.emit8(16); // rdx = dataPtr
+                code.emit8(0x31); code.emit8(0xF6);                   // rsi = i = 0
+                size_t ewL = code.offset();
+                code.emit8(0x48); code.emit8(0x39); code.emit8(0xCE);
+                code.emit8(0x0F); code.emit8(0x83); size_t jEwD = code.offset(); code.emit32(0);
+                code.emit8(0x48); code.emit8(0x6B); code.emit8(0xFE); code.emit8(12);
+                code.emit8(0x4C); code.emit8(0x8B); code.emit8(0x44); code.emit8(0x3C); code.emit8(12); // evs[i].data.u64 (+8 for pushed count, +4 for field)
+                code.emit8(0x4C); code.emit8(0x89); code.emit8(0x04); code.emit8(0xF2);
+                code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC6);
+                code.emit8(0xE9); size_t jEwB = code.offset(); code.emit32(0);
+                code.patchRel32(jEwB, ewL);
+                code.patchRel32(jEwD, code.offset());
+                code.emit8(0x48); code.emit8(0x81); code.emit8(0xC4); code.emit32(216);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "closeFd" && args.size() == 1) {
+                ValKind k = ValKind::INT;
+                if (!emitExpr(ast, args[0], k, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emit8(0xB8); code.emit32(3); // SYS_close
+                code.emit8(0x0F); code.emit8(0x05);
+                outKind = ValKind::INT;
+                return true;
+            }
+            err = "unsupported baremetal." + fn + " in true AOT build";
             return false;
         }
         if (mod == "math") {
