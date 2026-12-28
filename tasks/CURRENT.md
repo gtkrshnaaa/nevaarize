@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 299-supremacy-middleware-auth-migrations.md
-- ID: 299
+- Task: 300-aot-lower-io-file-primitives.md
+- ID: 300
 - Status: done
 - Goal: none

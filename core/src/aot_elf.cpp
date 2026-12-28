@@ -1827,6 +1827,19 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x0F); code.emit8(0xB6); code.emit8(0xC0);
     code.emit8(0x5D); code.emit8(0xC3);
 
+    // fileExists(rdi=path(StrObj*)) -> rax=1/0 via SYS_access(path, F_OK=0)
+    stubs.fileExists = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emitRel32Call(stubs.toCStr);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+    code.emit8(0x31); code.emit8(0xF6); // xor esi, esi (F_OK = 0)
+    code.emit8(0xB8); code.emit32(21); // SYS_access
+    code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x94); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0xB6); code.emit8(0xC0);
+    code.emit8(0x5D); code.emit8(0xC3);
+
     // mathRoot(rdi=xs, rsi=ys) -> rax=IEEE754 double (linear interpolation of first sign change)
     stubs.mathRoot = code.offset();
     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x0F);                   // rcx = len

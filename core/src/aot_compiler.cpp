@@ -2194,6 +2194,34 @@ private:
                 outKind = ValKind::INT;
                 return true;
             }
+            if ((fn == "FileExists" || fn == "fileExists") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.fileExists);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "ReadFile" || fn == "readFile") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.fileRead);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if ((fn == "WriteFile" || fn == "writeFile" ||
+                 fn == "WriteFileAtomic" || fn == "writeFileAtomic") && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.fileWrite);
+                outKind = ValKind::INT;
+                return true;
+            }
             err = "unsupported io." + fn + " in true AOT build";
             return false;
         }
@@ -2603,6 +2631,14 @@ private:
                 if (!emitExpr(ast, args[0], a, err)) return false;
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
                 code.emitRel32Call(stubs.fileUnlink);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "exists" || fn == "fileExists") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.fileExists);
                 outKind = ValKind::INT;
                 return true;
             }

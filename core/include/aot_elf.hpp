@@ -136,6 +136,7 @@ struct RuntimeStubs {
     size_t fileWrite = 0;     // rdi=path(StrObj*), rsi=body(StrObj*) -> rax=1/0
     size_t fileRead = 0;      // rdi=path(StrObj*) -> rax=StrObj*
     size_t fileUnlink = 0;    // rdi=path(StrObj*) -> rax=1/0
+    size_t fileExists = 0;    // rdi=path(StrObj*) -> rax=1/0 (SYS_access F_OK)
     size_t mathRoot = 0;      // rdi=xs, rsi=ys -> xmm0 (bits in rax)
     size_t mathDft = 0;       // rdi=re, rsi=im, rdx=inverse(0/1) -> rax=MapObj* {"re","im"}
     size_t sysCapture = 0;      // rdi=cmd, rsi=argsArr -> rax=MapObj* {"exitCode","stdout","stderr"}
