@@ -1,0 +1,17 @@
+@if(isEditing)
+<h2>Edit Article: {{ editSlug }}</h2>
+<form class="form-grid" method="POST" action="/admin/articles/update">
+    @csrf
+    <input type="hidden" name="slug" value="{{ editSlug }}">
+    <div><label for="eTitle">Title</label><input id="eTitle" name="title" type="text" value="{{ editTitle }}" required></div>
+    <div><label for="eCategory">Category</label><input id="eCategory" name="category" type="text" value="{{ editCategory }}"></div>
+    <div><label for="eAuthor">Author</label><input id="eAuthor" name="author" type="text" value="{{ editAuthor }}"></div>
+    <div><label for="eTags">Tags</label><input id="eTags" name="tags" type="text" value="{{ editTags }}"></div>
+    <div><label for="eSummary">Summary</label><input id="eSummary" name="summary" type="text" value="{{ editSummary }}"></div>
+    <div><label for="eBody">Body</label><textarea id="eBody" name="body" required>{{ editBody }}</textarea></div>
+    <div style="display:flex;gap:10px">
+        <button class="btn btn-primary" type="submit">Save Changes</button>
+        <a class="btn" href="/admin">Cancel</a>
+    </div>
+</form>
+@endif

@@ -1,0 +1,9 @@
+<h2>5. Add Service</h2>
+<form class="form-grid" method="POST" action="/admin/services">
+    @csrf
+    <div><label for="sName">Name</label><input id="sName" name="name" type="text" required></div>
+    <div><label for="sLead">Lead Time</label><input id="sLead" name="leadTime" type="text" value="2 weeks"></div>
+    <div><label for="sSummary">Summary</label><input id="sSummary" name="summary" type="text" required></div>
+    <div><button class="btn btn-primary" type="submit">Add Service</button></div>
+</form>
+<div class="grid">{{{ servicesHtml }}}</div>

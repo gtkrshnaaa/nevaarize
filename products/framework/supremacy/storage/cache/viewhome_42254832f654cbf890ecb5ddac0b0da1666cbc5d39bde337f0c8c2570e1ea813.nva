@@ -1,3 +1,0 @@
-function viewhome(): string {
-    return "@section(title)Home@endsection\n@section(content)\n<section class=\"hero\">\n    <div class=\"eyebrow\">Linux x86-64 Systems Engineering</div>\n    <h1>{{ headline }}</h1>\n    <p class=\"lead\">{{ subheadline }}</p>\n    <a class=\"btn btn-primary\" href=\"/products\">Explore Products</a>\n    <a class=\"btn\" href=\"/admin\">Open CMS &amp; AI Studio</a>\n</section>\n<h2>Featured Products</h2>\n<div class=\"grid\">{{{ productsHtml }}}</div>\n<h2>Engineering Services</h2>\n<div class=\"grid\">{{{ servicesHtml }}}</div>\n<h2>Latest Engineering Articles</h2>\n<div class=\"grid\">{{{ articlesHtml }}}</div>\n@endsection\n"
-}

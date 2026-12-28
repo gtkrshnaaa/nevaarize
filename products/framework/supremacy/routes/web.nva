@@ -2,8 +2,31 @@ import "../engine/router.nva" as router
 
 function webRoutes(): array<map<string, string>> {
     return [
-        router.makeRoute("GET", "/", "homeController"),
-        router.makeRoute("GET", "/users/:id", "userController"),
-        router.makeRoute("GET", "/assets/*", "assetController")
+        router.makeRoute("GET", "/", "siteCtrl.home"),
+        router.makeRoute("GET", "/products", "siteCtrl.products"),
+        router.makeRoute("GET", "/services", "siteCtrl.services"),
+        router.makeRoute("GET", "/blog", "siteCtrl.blog"),
+        router.makeRoute("GET", "/blog/:slug", "siteCtrl.showArticle"),
+        router.makeRoute("GET", "/login", "authCtrl.showLogin"),
+        router.makeRoute("POST", "/login", "authCtrl.submitLogin"),
+        router.makeRoute("POST", "/logout", "authCtrl.logout"),
+        router.makeRoute("GET", "/admin", "adminCtrl.dashboard"),
+        router.makeRoute("POST", "/admin/ai-draft", "adminCtrl.generateDraft"),
+        router.makeRoute("POST", "/admin/articles", "adminCtrl.createArticle"),
+        router.makeRoute("POST", "/admin/articles/update", "adminCtrl.updateArticle"),
+        router.makeRoute("POST", "/admin/articles/delete", "adminCtrl.deleteArticle"),
+        router.makeRoute("POST", "/admin/products", "adminCtrl.createProduct"),
+        router.makeRoute("POST", "/admin/products/update", "adminCtrl.updateProduct"),
+        router.makeRoute("POST", "/admin/products/delete", "adminCtrl.deleteProduct"),
+        router.makeRoute("POST", "/admin/services", "adminCtrl.createService"),
+        router.makeRoute("POST", "/admin/services/update", "adminCtrl.updateService"),
+        router.makeRoute("POST", "/admin/services/delete", "adminCtrl.deleteService"),
+        router.makeRoute("POST", "/admin/queue/work", "opsCtrl.runQueue"),
+        router.makeRoute("POST", "/admin/queue/retry", "opsCtrl.retryQueue"),
+        router.makeRoute("POST", "/admin/schedule/run", "opsCtrl.runSchedule"),
+        router.makeRoute("POST", "/admin/users", "opsCtrl.createUser"),
+        router.makeRoute("POST", "/admin/users/role", "opsCtrl.updateUserRole"),
+        router.makeRoute("POST", "/admin/users/delete", "opsCtrl.deleteUser"),
+        router.makeRoute("GET", "/assets/*", "siteCtrl.asset")
     ]
 }

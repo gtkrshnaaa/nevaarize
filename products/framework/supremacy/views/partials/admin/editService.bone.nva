@@ -1,0 +1,14 @@
+@if(isEditingService)
+<h2>Edit Service: {{ editServiceSlug }}</h2>
+<form class="form-grid" method="POST" action="/admin/services/update">
+    @csrf
+    <input type="hidden" name="slug" value="{{ editServiceSlug }}">
+    <div><label for="esName">Name</label><input id="esName" name="name" type="text" value="{{ editServiceName }}" required></div>
+    <div><label for="esLead">Lead Time</label><input id="esLead" name="leadTime" type="text" value="{{ editServiceLead }}"></div>
+    <div><label for="esSummary">Summary</label><input id="esSummary" name="summary" type="text" value="{{ editServiceSummary }}" required></div>
+    <div style="display:flex;gap:10px">
+        <button class="btn btn-primary" type="submit">Save Service</button>
+        <a class="btn" href="/admin">Cancel</a>
+    </div>
+</form>
+@endif

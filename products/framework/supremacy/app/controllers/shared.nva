@@ -1,4 +1,5 @@
 import stdlib http as srv
+import stdlib string as s
 import "../../engine/bone.nva" as bone
 import "../../engine/cache.nva" as cache
 import "../../engine/errors.nva" as errors
@@ -28,6 +29,32 @@ function fieldStr(fields: any, key: string, fallback: string): string {
     return fallback
 }
 
+function resolveIncludes(html: string): string {
+    out: string = html
+    openTag: string = "@include("
+    closeTag: string = ")"
+    while (true) {
+        startIdx: int = s.indexOf(out, openTag)
+        if (startIdx < 0) {
+            return out
+        }
+        nameStart: int = startIdx + len(openTag)
+        tail: string = s.substring(out, nameStart, len(out) - nameStart)
+        relEnd: int = s.indexOf(tail, closeTag)
+        if (relEnd < 0) {
+            return out
+        }
+        partialName: string = s.substring(tail, 0, relEnd)
+        cacheKeyName: string = "partial_" + s.replace(partialName, "/", "_")
+        loaded = view.loadCompiledTemplate("../storage/cache", cacheKeyName, "../views/partials/" + partialName + ".bone.nva")
+        if (!loaded.ok) {
+            return out
+        }
+        out = bone.renderInclude(out, partialName, loaded.html)
+    }
+    return out
+}
+
 function renderSite(pageName: string) {
     layout = view.loadCompiledTemplate("../storage/cache", "layoutSite", "../views/layouts/site.bone.nva")
     if (!layout.ok) {
@@ -39,6 +66,7 @@ function renderSite(pageName: string) {
     }
     out: string = bone.renderLayout(layout.html, page.html, "title")
     out = bone.renderLayout(out, page.html, "content")
+    out = resolveIncludes(out)
     return view.makeViewResult(true, out, "")
 }
 

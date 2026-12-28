@@ -1,0 +1,10 @@
+<h2>4. Add Product</h2>
+<form class="form-grid" method="POST" action="/admin/products">
+    @csrf
+    <div><label for="pName">Name</label><input id="pName" name="name" type="text" required></div>
+    <div><label for="pTier">Tier</label><input id="pTier" name="tier" type="text" value="Infrastructure"></div>
+    <div><label for="pPrice">Price</label><input id="pPrice" name="price" type="text" value="$199/mo"></div>
+    <div><label for="pSummary">Summary</label><input id="pSummary" name="summary" type="text" required></div>
+    <div><button class="btn btn-primary" type="submit">Add Product</button></div>
+</form>
+<div class="grid">{{{ productsHtml }}}</div>

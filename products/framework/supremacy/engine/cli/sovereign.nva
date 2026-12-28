@@ -1,13 +1,7 @@
-import stdlib io as io
 import stdlib system as sys
-import stdlib time as t
-import "../migrate.nva" as migrate
-import "../cache.nva" as cache
-import "../queue.nva" as queue
-import "../scheduler.nva" as scheduler
-import "../events.nva" as events
-import "../../routes/web.nva" as web
-import "../../routes/api.nva" as api
+import "./commands/info.nva" as infoCmd
+import "./commands/ops.nva" as opsCmd
+import "./commands/make.nva" as makeCmd
 
 function commandSpecs(): map<string, string> {
     return {
@@ -25,7 +19,7 @@ function commandSpecs(): map<string, string> {
         "scheduleList": "List registered recurring scheduled tasks",
         "scheduleRun": "Enqueue due recurring scheduled tasks",
         "events": "Show recorded application audit events",
-        "new": "Scaffold a new minimal project from skeleton/",
+        "new": "Scaffold a new minimal project",
         "makeController": "Scaffold a controller under app/controllers/",
         "makeModel": "Scaffold a model under app/models/",
         "makeView": "Scaffold a .bone.nva view under views/",
@@ -34,35 +28,6 @@ function commandSpecs(): map<string, string> {
         "test": "Show command to run the Supremacy test suite",
         "help": "Show this help message"
     }
-}
-
-function printRoutes(): void {
-    wr = web.webRoutes()
-    ar = api.apiRoutes()
-    i: int = 0
-    while (i < len(wr)) {
-        r = wr[i]
-        print("[web]", r["method"], r["pattern"], "->", r["handler"])
-        i = i + 1
-    }
-    j: int = 0
-    while (j < len(ar)) {
-        r = ar[j]
-        print("[api]", r["method"], r["pattern"], "->", r["handler"])
-        j = j + 1
-    }
-}
-
-function writeScaffold(targetPath: string, content: string): void {
-    if (io.FileExists(targetPath) == 1) {
-        print("Error: File already exists:", targetPath)
-        sys.exit(1)
-    }
-    if (io.WriteFileAtomic(targetPath, content) != 1) {
-        print("Error: Failed to write file:", targetPath)
-        sys.exit(1)
-    }
-    print("Created:", targetPath)
 }
 
 function stripPrefix(rawArgs: any, prefix: string) {
@@ -76,29 +41,6 @@ function stripPrefix(rawArgs: any, prefix: string) {
         return out
     }
     return rawArgs
-}
-
-function scaffoldProject(appName: string): void {
-    if (sys.isDir(appName) || io.FileExists(appName) == 1) {
-        print("Error: Target already exists:", appName)
-        sys.exit(1)
-    }
-    res = sys.capture("/bin/mkdir", ["-p", appName + "/config", appName + "/public", appName + "/routes", appName + "/views"], 2000)
-    if (res["exitCode"] != 0) {
-        print("Error: Failed to create project directories:", appName)
-        sys.exit(1)
-    }
-    appCfg: string = "function appName(): string {\n    return \"" + appName + "\"\n}\n"
-    mainSrc: string = "import \"../config/app.nva\" as cfg\n\nfunction main(): void {\n    print(\"Supremacy app ready:\", cfg.appName())\n}\n\nmain()\n"
-    routesSrc: string = "function webRoutes() {\n    return [\n        {\"method\": \"GET\", \"pattern\": \"/\", \"handler\": \"home\"}\n    ]\n}\n"
-    viewSrc: string = "@section(title)Welcome@endsection\n@section(content)\n<h1>{{ title }}</h1>\n<p>Built with Supremacy.</p>\n@endsection\n"
-    readmeSrc: string = "# " + appName + "\n\nRun:\n\n```bash\nnevaarize public/main.nva\n```\n"
-    writeScaffold(appName + "/config/app.nva", appCfg)
-    writeScaffold(appName + "/public/main.nva", mainSrc)
-    writeScaffold(appName + "/routes/web.nva", routesSrc)
-    writeScaffold(appName + "/views/welcome.bone.nva", viewSrc)
-    writeScaffold(appName + "/README.md", readmeSrc)
-    print("Scaffold complete:", appName)
 }
 
 function main(): void {
@@ -116,150 +58,31 @@ function main(): void {
     }
     cmd: string = parsed["command"]
     args = parsed["args"]
-    if (cmd == "version") {
-        print("supremacy 0.3.0 (sovereign cli)")
-        return
+    if (cmd == "version") { infoCmd.printVersion(); return }
+    if (cmd == "routes") { infoCmd.printRoutes(); return }
+    if (cmd == "serve") { infoCmd.printServeHint(); return }
+    if (cmd == "test") { infoCmd.printTestHint(); return }
+    if (cmd == "migrate") { opsCmd.runMigrate(); return }
+    if (cmd == "migrateRollback") { opsCmd.runMigrateRollback(); return }
+    if (cmd == "migrateStatus") { opsCmd.showMigrateStatus(); return }
+    if (cmd == "seed") { opsCmd.runSeed(); return }
+    if (cmd == "cacheStats") { opsCmd.showCacheStats(); return }
+    if (cmd == "cacheClear") { opsCmd.runCacheClear(); return }
+    if (cmd == "queueStatus") { opsCmd.showQueueStatus(); return }
+    if (cmd == "queueWork") { opsCmd.runQueueWork(); return }
+    if (cmd == "queueRetry") { opsCmd.runQueueRetry(); return }
+    if (cmd == "scheduleList") { opsCmd.showScheduleList(); return }
+    if (cmd == "scheduleRun") { opsCmd.runScheduleDue(); return }
+    if (cmd == "events") { opsCmd.showEvents(); return }
+    if (len(args) == 0) {
+        print("Usage: supremacy sovereign", cmd, "<name>")
+        sys.exit(1)
     }
-    if (cmd == "routes") {
-        printRoutes()
-        return
-    }
-    if (cmd == "migrate") {
-        rep = migrate.runMigrations("../../storage/data")
-        if (!rep.ok) {
-            print("Error:", rep.error)
-            sys.exit(1)
-        }
-        print("Migrations ok: applied=" + str(rep.appliedCount) + " total=" + str(rep.totalCount))
-        return
-    }
-    if (cmd == "migrateRollback") {
-        rep = migrate.rollbackLast("../../storage/data")
-        if (!rep.ok) {
-            print("Error:", rep.error)
-            sys.exit(1)
-        }
-        print("Rollback ok: removed=" + str(rep.appliedCount) + " remaining=" + str(rep.totalCount))
-        return
-    }
-    if (cmd == "migrateStatus") {
-        applied = migrate.migrationStatus("../../storage/data")
-        print("Applied migrations:", len(applied))
-        i: int = 0
-        while (i < len(applied)) {
-            row = applied[i]
-            print("  -", row["slug"], "(" + row["table"] + ")")
-            i = i + 1
-        }
-        return
-    }
-    if (cmd == "seed") {
-        rep = migrate.seedAll("../../storage/data")
-        print("Seed ok: seeded=" + str(rep.appliedCount))
-        return
-    }
-    if (cmd == "cacheStats") {
-        print("Cached template files:", cache.cacheCount("../../storage/cache"))
-        return
-    }
-    if (cmd == "cacheClear") {
-        removed: int = cache.clearCache("../../storage/cache")
-        print("Cleared cache files:", removed)
-        return
-    }
-    if (cmd == "queueStatus") {
-        stats = queue.queueStats("../../storage/data/jobs.json")
-        print("Queued jobs: total=" + str(stats["total"]) + " pending=" + str(stats["pending"]) + " processing=" + str(stats["processing"]) + " done=" + str(stats["done"]) + " failed=" + str(stats["failed"]))
-        return
-    }
-    if (cmd == "queueWork") {
-        rep = queue.processPendingJobs("../../storage/data/jobs.json", 25, 3, "../../storage/data/events.json")
-        print("Queue work: processed=" + str(rep["processed"]) + " succeeded=" + str(rep["succeeded"]) + " requeued=" + str(rep["requeued"]) + " failed=" + str(rep["failed"]))
-        return
-    }
-    if (cmd == "queueRetry") {
-        count: int = queue.retryFailedJobs("../../storage/data/jobs.json")
-        print("Retried failed jobs:", count)
-        return
-    }
-    if (cmd == "scheduleList") {
-        tasks = scheduler.loadSchedules("../../storage/data/schedules.json")
-        print("Scheduled tasks:", len(tasks))
-        i: int = 0
-        while (i < len(tasks)) {
-            row = tasks[i]
-            print("  -", row["slug"], "every", str(row["intervalSec"]) + "s", "->", row["jobType"])
-            i = i + 1
-        }
-        return
-    }
-    if (cmd == "scheduleRun") {
-        nowSec: int = t.millis() / 1000
-        rep = scheduler.runDueTasks("../../storage/data/schedules.json", "../../storage/data/jobs.json", "../../storage/data/events.json", nowSec)
-        print("Schedule run: checked=" + str(rep["checked"]) + " enqueued=" + str(rep["enqueued"]))
-        return
-    }
-    if (cmd == "events") {
-        items = events.listEvents("../../storage/data/events.json")
-        print("Audit events:", len(items))
-        return
-    }
-    if (cmd == "new") {
-        if (len(args) == 0) {
-            print("Usage: supremacy sovereign new <appName>")
-            sys.exit(1)
-        }
-        scaffoldProject(args[0])
-        return
-    }
-    if (cmd == "makeController") {
-        if (len(args) == 0) {
-            print("Usage: supremacy sovereign makeController <Name>")
-            sys.exit(1)
-        }
-        name: string = args[0]
-        src: string = "function " + name + "Index(req: any): string {\n    return \"" + name + " controller ready\"\n}\n"
-        writeScaffold("../../app/controllers/" + name + ".nva", src)
-        return
-    }
-    if (cmd == "makeModel") {
-        if (len(args) == 0) {
-            print("Usage: supremacy sovereign makeModel <Name>")
-            sys.exit(1)
-        }
-        name: string = args[0]
-        src: string = "struct " + name + " {\n    slug: string,\n    name: string\n}\n"
-        writeScaffold("../../app/models/" + name + ".nva", src)
-        return
-    }
-    if (cmd == "makeView") {
-        if (len(args) == 0) {
-            print("Usage: supremacy sovereign makeView <name>")
-            sys.exit(1)
-        }
-        name: string = args[0]
-        src: string = "@section(title)" + name + "@endsection\n@section(content)\n<h1>{{ title }}</h1>\n@endsection\n"
-        writeScaffold("../../views/" + name + ".bone.nva", src)
-        return
-    }
-    if (cmd == "makeMigration") {
-        if (len(args) == 0) {
-            print("Usage: supremacy sovereign makeMigration <name>")
-            sys.exit(1)
-        }
-        name: string = args[0]
-        src: string = "function migrationName(): string {\n    return \"" + name + "\"\n}\n"
-        writeScaffold("../../database/migrations/" + name + ".nva", src)
-        return
-    }
-    if (cmd == "serve") {
-        print("Run: nevaarize products/framework/supremacy/public/serve.nva 8088")
-        return
-    }
-    if (cmd == "test") {
-        print("Run: nevaarize products/framework/supremacy/tests/runSupremacyTests.nva")
-        return
-    }
+    if (cmd == "new") { makeCmd.scaffoldProject(args[0]); return }
+    if (cmd == "makeController") { makeCmd.makeController(args[0]); return }
+    if (cmd == "makeModel") { makeCmd.makeModel(args[0]); return }
+    if (cmd == "makeView") { makeCmd.makeView(args[0]); return }
+    if (cmd == "makeMigration") { makeCmd.makeMigration(args[0]); return }
 }
 
 main()

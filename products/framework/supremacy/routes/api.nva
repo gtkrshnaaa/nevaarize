@@ -2,7 +2,11 @@ import "../engine/router.nva" as router
 
 function apiRoutes(): array<map<string, string>> {
     return [
-        router.makeRoute("GET", "/api/health", "healthController"),
-        router.makeRoute("GET", "/api/items/:id", "itemController")
+        router.makeRoute("GET", "/api/health", "apiCtrl.health"),
+        router.makeRoute("GET", "/api/products", "apiCtrl.products"),
+        router.makeRoute("GET", "/api/services", "apiCtrl.services"),
+        router.makeRoute("GET", "/api/articles", "apiCtrl.articles"),
+        router.makeRoute("GET", "/api/articles/query", "apiCtrl.articlesQuery"),
+        router.makeRoute("POST", "/api/ai/draft", "apiCtrl.aiDraft")
     ]
 }

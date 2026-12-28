@@ -1,0 +1,15 @@
+@if(isEditingProduct)
+<h2>Edit Product: {{ editProductSlug }}</h2>
+<form class="form-grid" method="POST" action="/admin/products/update">
+    @csrf
+    <input type="hidden" name="slug" value="{{ editProductSlug }}">
+    <div><label for="epName">Name</label><input id="epName" name="name" type="text" value="{{ editProductName }}" required></div>
+    <div><label for="epTier">Tier</label><input id="epTier" name="tier" type="text" value="{{ editProductTier }}"></div>
+    <div><label for="epPrice">Price</label><input id="epPrice" name="price" type="text" value="{{ editProductPrice }}"></div>
+    <div><label for="epSummary">Summary</label><input id="epSummary" name="summary" type="text" value="{{ editProductSummary }}" required></div>
+    <div style="display:flex;gap:10px">
+        <button class="btn btn-primary" type="submit">Save Product</button>
+        <a class="btn" href="/admin">Cancel</a>
+    </div>
+</form>
+@endif

@@ -1,0 +1,11 @@
+@if(isAdminUser)
+<h2>7. Users &amp; Roles</h2>
+<form class="form-grid" method="POST" action="/admin/users">
+    @csrf
+    <div><label for="uName">Username</label><input id="uName" name="username" type="text" placeholder="editor-one" required></div>
+    <div><label for="uPass">Password</label><input id="uPass" name="password" type="password" required></div>
+    <div><label for="uRole">Role</label><select id="uRole" name="role"><option value="editor">editor</option><option value="viewer">viewer</option><option value="admin">admin</option></select></div>
+    <div><button class="btn btn-primary" type="submit">Create User</button></div>
+</form>
+<div class="grid">{{{ usersHtml }}}</div>
+@endif

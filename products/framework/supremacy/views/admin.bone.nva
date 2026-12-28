@@ -14,125 +14,14 @@
 @if(hasNotice)
 <div class="notice">{{ notice }}</div>
 @endif
-
-@if(isEditing)
-<h2>Edit Article: {{ editSlug }}</h2>
-<form class="form-grid" method="POST" action="/admin/articles/update">
-    @csrf
-    <input type="hidden" name="slug" value="{{ editSlug }}">
-    <div><label for="eTitle">Title</label><input id="eTitle" name="title" type="text" value="{{ editTitle }}" required></div>
-    <div><label for="eCategory">Category</label><input id="eCategory" name="category" type="text" value="{{ editCategory }}"></div>
-    <div><label for="eAuthor">Author</label><input id="eAuthor" name="author" type="text" value="{{ editAuthor }}"></div>
-    <div><label for="eTags">Tags</label><input id="eTags" name="tags" type="text" value="{{ editTags }}"></div>
-    <div><label for="eSummary">Summary</label><input id="eSummary" name="summary" type="text" value="{{ editSummary }}"></div>
-    <div><label for="eBody">Body</label><textarea id="eBody" name="body" required>{{ editBody }}</textarea></div>
-    <div style="display:flex;gap:10px">
-        <button class="btn btn-primary" type="submit">Save Changes</button>
-        <a class="btn" href="/admin">Cancel</a>
-    </div>
-</form>
-@endif
-
-@if(isEditingProduct)
-<h2>Edit Product: {{ editProductSlug }}</h2>
-<form class="form-grid" method="POST" action="/admin/products/update">
-    @csrf
-    <input type="hidden" name="slug" value="{{ editProductSlug }}">
-    <div><label for="epName">Name</label><input id="epName" name="name" type="text" value="{{ editProductName }}" required></div>
-    <div><label for="epTier">Tier</label><input id="epTier" name="tier" type="text" value="{{ editProductTier }}"></div>
-    <div><label for="epPrice">Price</label><input id="epPrice" name="price" type="text" value="{{ editProductPrice }}"></div>
-    <div><label for="epSummary">Summary</label><input id="epSummary" name="summary" type="text" value="{{ editProductSummary }}" required></div>
-    <div style="display:flex;gap:10px">
-        <button class="btn btn-primary" type="submit">Save Product</button>
-        <a class="btn" href="/admin">Cancel</a>
-    </div>
-</form>
-@endif
-
-@if(isEditingService)
-<h2>Edit Service: {{ editServiceSlug }}</h2>
-<form class="form-grid" method="POST" action="/admin/services/update">
-    @csrf
-    <input type="hidden" name="slug" value="{{ editServiceSlug }}">
-    <div><label for="esName">Name</label><input id="esName" name="name" type="text" value="{{ editServiceName }}" required></div>
-    <div><label for="esLead">Lead Time</label><input id="esLead" name="leadTime" type="text" value="{{ editServiceLead }}"></div>
-    <div><label for="esSummary">Summary</label><input id="esSummary" name="summary" type="text" value="{{ editServiceSummary }}" required></div>
-    <div style="display:flex;gap:10px">
-        <button class="btn btn-primary" type="submit">Save Service</button>
-        <a class="btn" href="/admin">Cancel</a>
-    </div>
-</form>
-@endif
-
-<h2>1. AI Draft Automation</h2>
-<form class="form-grid" method="POST" action="/admin/ai-draft">
-    @csrf
-    <div><label for="aiTopic">Topic</label><input id="aiTopic" name="topic" type="text" placeholder="Zero-copy epoll gateways" required></div>
-    <div><label for="aiCategory">Category</label><input id="aiCategory" name="category" type="text" value="Systems"></div>
-    <div><label for="aiTone">Tone</label><input id="aiTone" name="tone" type="text" value="technical"></div>
-    <div><button class="btn btn-primary" type="submit">Generate Draft</button></div>
-</form>
-
-<h2>2. Publish Article</h2>
-<form class="form-grid" method="POST" action="/admin/articles">
-    @csrf
-    <div><label for="title">Title</label><input id="title" name="title" type="text" value="{{ draftTitle }}" required></div>
-    <div><label for="slug">Slug</label><input id="slug" name="slug" type="text" value="{{ draftSlug }}"></div>
-    <div><label for="category">Category</label><input id="category" name="category" type="text" value="{{ draftCategory }}"></div>
-    <div><label for="author">Author</label><input id="author" name="author" type="text" value="Kestrel Editorial"></div>
-    <div><label for="tags">Tags</label><input id="tags" name="tags" type="text" value="{{ draftTags }}"></div>
-    <div><label for="summary">Summary</label><input id="summary" name="summary" type="text" value="{{ draftSummary }}"></div>
-    <div><label for="body">Body</label><textarea id="body" name="body" required>{{ draftBody }}</textarea></div>
-    <div><button class="btn btn-primary" type="submit">Publish Article</button></div>
-</form>
-
-<h2>3. Manage Articles</h2>
-<form method="GET" action="/admin" style="display:flex;gap:10px;margin:10px 0 18px;flex-wrap:wrap">
-    <input name="q" type="text" value="{{ searchQuery }}" placeholder="Search articles by title..." style="max-width:320px">
-    <button class="btn btn-primary" type="submit">Search</button>
-    <a class="btn" href="/admin">Reset</a>
-</form>
-<div class="grid">{{{ articlesHtml }}}</div>
-{{{ articlesPaginationHtml }}}
-
-<h2>4. Add Product</h2>
-<form class="form-grid" method="POST" action="/admin/products">
-    @csrf
-    <div><label for="pName">Name</label><input id="pName" name="name" type="text" required></div>
-    <div><label for="pTier">Tier</label><input id="pTier" name="tier" type="text" value="Infrastructure"></div>
-    <div><label for="pPrice">Price</label><input id="pPrice" name="price" type="text" value="$199/mo"></div>
-    <div><label for="pSummary">Summary</label><input id="pSummary" name="summary" type="text" required></div>
-    <div><button class="btn btn-primary" type="submit">Add Product</button></div>
-</form>
-<div class="grid">{{{ productsHtml }}}</div>
-
-<h2>5. Add Service</h2>
-<form class="form-grid" method="POST" action="/admin/services">
-    @csrf
-    <div><label for="sName">Name</label><input id="sName" name="name" type="text" required></div>
-    <div><label for="sLead">Lead Time</label><input id="sLead" name="leadTime" type="text" value="2 weeks"></div>
-    <div><label for="sSummary">Summary</label><input id="sSummary" name="summary" type="text" required></div>
-    <div><button class="btn btn-primary" type="submit">Add Service</button></div>
-</form>
-<div class="grid">{{{ servicesHtml }}}</div>
-
-@if(isAdminUser)
-<h2>6. Queue, Scheduler &amp; Audit Events</h2>
-<div class="grid">{{{ opsSummaryHtml }}}</div>
-<div style="display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 24px">
-    <form method="POST" action="/admin/queue/work">@csrf<button class="btn btn-primary" type="submit">Run Queue Worker</button></form>
-    <form method="POST" action="/admin/queue/retry">@csrf<button class="btn" type="submit">Retry Failed Jobs</button></form>
-    <form method="POST" action="/admin/schedule/run">@csrf<button class="btn" type="submit">Run Scheduler</button></form>
-</div>
-
-<h2>7. Users &amp; Roles</h2>
-<form class="form-grid" method="POST" action="/admin/users">
-    @csrf
-    <div><label for="uName">Username</label><input id="uName" name="username" type="text" placeholder="editor-one" required></div>
-    <div><label for="uPass">Password</label><input id="uPass" name="password" type="password" required></div>
-    <div><label for="uRole">Role</label><select id="uRole" name="role"><option value="editor">editor</option><option value="viewer">viewer</option><option value="admin">admin</option></select></div>
-    <div><button class="btn btn-primary" type="submit">Create User</button></div>
-</form>
-<div class="grid">{{{ usersHtml }}}</div>
-@endif
+@include(admin/editArticle)
+@include(admin/editProduct)
+@include(admin/editService)
+@include(admin/aiDraftForm)
+@include(admin/articleForm)
+@include(admin/articlesList)
+@include(admin/productSection)
+@include(admin/serviceSection)
+@include(admin/opsPanel)
+@include(admin/usersPanel)
 @endsection
