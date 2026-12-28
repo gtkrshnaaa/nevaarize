@@ -16,6 +16,7 @@ import "../engine/validator.nva" as validator
 import "../engine/scheduler.nva" as sched
 import "../engine/query.nva" as queryEngine
 import "../engine/tx.nva" as tx
+import "../engine/queue.nva" as queueEngine
 
 function assertEqStr(label: string, got: string, expected: string): int {
     if (got != expected) {
@@ -197,6 +198,30 @@ function main(): void {
     fails = fails + assertEqStr("tx.batch.conflict", str(txFail.ok), "false")
     txAfter = queryEngine.paginate(queryEngine.queryCollection(txPath, "", "", "", "", "slug", "asc", 1, 10)["items"], 1, 10)
     fails = fails + assertEqStr("tx.batch.rollbackCount", str(txAfter["total"]), "2")
+
+    // queue worker + retry + scheduler runner
+    qPath: string = "/tmp/supremacy_queue_test.json"
+    sPath: string = "/tmp/supremacy_sched_test.json"
+    queueEngine.enqueueJob(qPath, "job-ok", "indexArticle", "demo-slug")
+    queueEngine.enqueueJob(qPath, "job-bad", "unknownType", "x")
+    w1 = queueEngine.processPendingJobs(qPath, 10, 2, "")
+    fails = fails + assertEqStr("queue.worker.processed", str(w1["processed"]), "2")
+    fails = fails + assertEqStr("queue.worker.succeeded", str(w1["succeeded"]), "1")
+    fails = fails + assertEqStr("queue.worker.requeued", str(w1["requeued"]), "1")
+    w2 = queueEngine.processPendingJobs(qPath, 10, 2, "")
+    fails = fails + assertEqStr("queue.worker.failedCap", str(w2["failed"]), "1")
+    statsAfter = queueEngine.queueStats(qPath)
+    fails = fails + assertEqStr("queue.stats.done", str(statsAfter["done"]), "1")
+    fails = fails + assertEqStr("queue.stats.failed", str(statsAfter["failed"]), "1")
+    retried: int = queueEngine.retryFailedJobs(qPath)
+    fails = fails + assertEqStr("queue.retry.count", str(retried), "1")
+    sched.registerTask(sPath, "warm-cache", 60, "cacheWarm", "all")
+    sr1 = sched.runDueTasks(sPath, qPath, "", 200)
+    fails = fails + assertEqStr("scheduler.run.first", str(sr1["enqueued"]), "1")
+    sr2 = sched.runDueTasks(sPath, qPath, "", 220)
+    fails = fails + assertEqStr("scheduler.run.skip", str(sr2["enqueued"]), "0")
+    sr3 = sched.runDueTasks(sPath, qPath, "", 260)
+    fails = fails + assertEqStr("scheduler.run.next", str(sr3["enqueued"]), "1")
 
     if (fails > 0) {
         print("TOTAL_FAILS:", fails)

@@ -1,8 +1,10 @@
 import stdlib io as io
 import stdlib system as sys
+import stdlib time as t
 import "../migrate.nva" as migrate
 import "../cache.nva" as cache
 import "../queue.nva" as queue
+import "../scheduler.nva" as scheduler
 import "../events.nva" as events
 import "../../routes/web.nva" as web
 import "../../routes/api.nva" as api
@@ -17,7 +19,11 @@ function commandSpecs(): map<string, string> {
         "seed": "Seed initial catalog records idempotently",
         "cacheStats": "Show compiled .bone.nva cache file count",
         "cacheClear": "Clear compiled .bone.nva cache files",
-        "queueStatus": "List queued background jobs and status",
+        "queueStatus": "List queued background jobs and status counts",
+        "queueWork": "Process pending background queue jobs",
+        "queueRetry": "Reset failed background jobs back to pending",
+        "scheduleList": "List registered recurring scheduled tasks",
+        "scheduleRun": "Enqueue due recurring scheduled tasks",
         "events": "Show recorded application audit events",
         "new": "Scaffold a new minimal project from skeleton/",
         "makeController": "Scaffold a controller under app/controllers/",
@@ -162,8 +168,35 @@ function main(): void {
         return
     }
     if (cmd == "queueStatus") {
-        jobs = queue.listJobs("../../storage/data/jobs.json")
-        print("Queued jobs:", len(jobs))
+        stats = queue.queueStats("../../storage/data/jobs.json")
+        print("Queued jobs: total=" + str(stats["total"]) + " pending=" + str(stats["pending"]) + " processing=" + str(stats["processing"]) + " done=" + str(stats["done"]) + " failed=" + str(stats["failed"]))
+        return
+    }
+    if (cmd == "queueWork") {
+        rep = queue.processPendingJobs("../../storage/data/jobs.json", 25, 3, "../../storage/data/events.json")
+        print("Queue work: processed=" + str(rep["processed"]) + " succeeded=" + str(rep["succeeded"]) + " requeued=" + str(rep["requeued"]) + " failed=" + str(rep["failed"]))
+        return
+    }
+    if (cmd == "queueRetry") {
+        count: int = queue.retryFailedJobs("../../storage/data/jobs.json")
+        print("Retried failed jobs:", count)
+        return
+    }
+    if (cmd == "scheduleList") {
+        tasks = scheduler.loadSchedules("../../storage/data/schedules.json")
+        print("Scheduled tasks:", len(tasks))
+        i: int = 0
+        while (i < len(tasks)) {
+            row = tasks[i]
+            print("  -", row["slug"], "every", str(row["intervalSec"]) + "s", "->", row["jobType"])
+            i = i + 1
+        }
+        return
+    }
+    if (cmd == "scheduleRun") {
+        nowSec: int = t.millis() / 1000
+        rep = scheduler.runDueTasks("../../storage/data/schedules.json", "../../storage/data/jobs.json", "../../storage/data/events.json", nowSec)
+        print("Schedule run: checked=" + str(rep["checked"]) + " enqueued=" + str(rep["enqueued"]))
         return
     }
     if (cmd == "events") {

@@ -1,5 +1,6 @@
 import stdlib time as t
 import "./store.nva" as store
+import "./events.nva" as events
 
 function enqueueJob(path: string, jobId: string, jobType: string, payload: string) {
     rec = {
@@ -36,4 +37,147 @@ function markJobStatus(path: string, jobId: string, newStatus: string, bumpAttem
         "createdAt": existing["createdAt"]
     }
     return store.updateBySlug(path, jobId, updated)
+}
+
+function queueStats(path: string) {
+    items = store.loadCollection(path)
+    pending: int = 0
+    processing: int = 0
+    done: int = 0
+    failed: int = 0
+    i: int = 0
+    while (i < len(items)) {
+        st: string = str(items[i]["status"])
+        if (st == "pending") {
+            pending = pending + 1
+        } else {
+            if (st == "processing") {
+                processing = processing + 1
+            } else {
+                if (st == "done") {
+                    done = done + 1
+                } else {
+                    if (st == "failed") {
+                        failed = failed + 1
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+    return {
+        "total": len(items),
+        "pending": pending,
+        "processing": processing,
+        "done": done,
+        "failed": failed
+    }
+}
+
+function claimNextPending(path: string) {
+    items = store.loadCollection(path)
+    i: int = 0
+    while (i < len(items)) {
+        job = items[i]
+        if (str(job["status"]) == "pending") {
+            res = markJobStatus(path, str(job["slug"]), "processing", true)
+            if (res.ok) {
+                return {
+                    "slug": job["slug"],
+                    "type": job["type"],
+                    "payload": job["payload"],
+                    "status": "processing",
+                    "attempts": job["attempts"] + 1,
+                    "createdAt": job["createdAt"]
+                }
+            }
+            return {}
+        }
+        i = i + 1
+    }
+    return {}
+}
+
+function executeJobType(jobType: string, payload: string): bool {
+    if (jobType == "indexArticle" || jobType == "notify" || jobType == "cacheWarm" || jobType == "echo") {
+        if (len(payload) >= 0) {
+            return true
+        }
+        return false
+    }
+    return false
+}
+
+function processPendingJobs(path: string, maxJobs: int, maxAttempts: int, eventsPath: string) {
+    limit: int = maxJobs
+    if (limit <= 0) {
+        limit = 10
+    }
+    retries: int = maxAttempts
+    if (retries <= 0) {
+        retries = 3
+    }
+    processed: int = 0
+    succeeded: int = 0
+    failed: int = 0
+    requeued: int = 0
+    while (processed < limit) {
+        job = claimNextPending(path)
+        if (type(job) != 6 || len(job) == 0) {
+            return {"processed": processed, "succeeded": succeeded, "failed": failed, "requeued": requeued}
+        }
+        processed = processed + 1
+        jobId: string = str(job["slug"])
+        jobType: string = str(job["type"])
+        payload: string = str(job["payload"])
+        ok: bool = executeJobType(jobType, payload)
+        if (ok) {
+            markJobStatus(path, jobId, "done", false)
+            succeeded = succeeded + 1
+            if (len(eventsPath) > 0) {
+                events.emitEvent(eventsPath, "jobDone", "worker", jobId + ":" + jobType)
+            }
+        } else {
+            attempts: int = job["attempts"]
+            if (attempts >= retries) {
+                markJobStatus(path, jobId, "failed", false)
+                failed = failed + 1
+                if (len(eventsPath) > 0) {
+                    events.emitEvent(eventsPath, "jobFailed", "worker", jobId + ":" + jobType)
+                }
+            } else {
+                markJobStatus(path, jobId, "pending", false)
+                requeued = requeued + 1
+            }
+        }
+    }
+    return {"processed": processed, "succeeded": succeeded, "failed": failed, "requeued": requeued}
+}
+
+function retryFailedJobs(path: string): int {
+    items = store.loadCollection(path)
+    out = []
+    resetCount: int = 0
+    i: int = 0
+    while (i < len(items)) {
+        job = items[i]
+        if (str(job["status"]) == "failed") {
+            out.push({
+                "slug": job["slug"],
+                "type": job["type"],
+                "payload": job["payload"],
+                "status": "pending",
+                "attempts": 0,
+                "createdAt": job["createdAt"]
+            })
+            resetCount = resetCount + 1
+        } else {
+            out.push(job)
+        }
+        i = i + 1
+    }
+    if (resetCount > 0) {
+        store.saveCollection(path, out)
+    }
+    return resetCount
 }
