@@ -183,6 +183,7 @@ struct RuntimeStubs {
     size_t httpRouteRegister = 0;   // rdi=method, rsi=path, rdx=fnPtr -> rax=1/0
     size_t httpRouteDispatch = 0;   // rdi=reqMap -> rax=handlerResult
     size_t aiSilu = 0;              // rdi=ArrObj* -> rax=ArrObj* (x / (1 + exp(-x)))
+    size_t aiGelu = 0;              // rdi=ArrObj* -> rax=ArrObj* (tanh approx via x87 exp)
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

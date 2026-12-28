@@ -933,7 +933,7 @@ private:
                     if (n.right != INVALID_NODE && ast.get(n.right).type == NodeType::LITERAL_STRING) {
                         const std::string& key = std::get<std::string>(ast.get(n.right).literal.data);
                         if (key == "stdout" || key == "stderr" || key == "body" ||
-                            key == "method" || key == "path") return ValKind::STRING;
+                            key == "method" || key == "path" || key == "text" || key == "tag") return ValKind::STRING;
                         if (key == "positionals") return ValKind::ARRAY;
                         if (key == "flags" || key == "headers") return ValKind::MAP;
                     }
@@ -1105,6 +1105,9 @@ private:
                 }
                 if (mit != stdlibAliases_.end() && mit->second == "ai") {
                     return ValKind::FLOAT;
+                }
+                if (mit != stdlibAliases_.end() && mit->second == "claw") {
+                    return ValKind::MAP;
                 }
                 if (mit != stdlibAliases_.end() && mit->second == "csv" &&
                     (c.name == "ParseCSV" || c.name == "ParseCSVString")) {
@@ -1364,7 +1367,7 @@ private:
                     if (n.right != INVALID_NODE && ast.get(n.right).type == NodeType::LITERAL_STRING) {
                         const std::string& key = std::get<std::string>(ast.get(n.right).literal.data);
                         if (key == "stdout" || key == "stderr" || key == "body" ||
-                            key == "method" || key == "path") outKind = ValKind::STRING;
+                            key == "method" || key == "path" || key == "text" || key == "tag") outKind = ValKind::STRING;
                         else if (key == "positionals") outKind = ValKind::ARRAY;
                         else if (key == "flags" || key == "headers") outKind = ValKind::MAP;
                     }
@@ -2405,6 +2408,19 @@ private:
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
                 code.emit8(0xB8); code.emit32(3); // SYS_close
                 code.emit8(0x0F); code.emit8(0x05);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "arenaMark" && args.empty()) {
+                code.emitRel32Call(stubs.arenaMark);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "arenaReset" && args.size() == 1) {
+                ValKind k = ValKind::INT;
+                if (!emitExpr(ast, args[0], k, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.arenaReset);
                 outKind = ValKind::INT;
                 return true;
             }
@@ -3656,7 +3672,15 @@ private:
                 outKind = ValKind::ARRAY;
                 return true;
             }
-            if ((fn == "ReLU" || fn == "GELU") && args.size() == 1) {
+            if (fn == "GELU" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.aiGelu);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "ReLU" && args.size() == 1) {
                 ValKind a = ValKind::INT;
                 if (!emitExpr(ast, args[0], a, err)) return false;
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);

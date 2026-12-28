@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 282-g013-p3-silu-and-final-audit.md
-- ID: 282
+- Task: 283-g014-arena-wire-gelu-and-claw-text.md
+- ID: 283
 - Status: done
-- Goal: G013
+- Goal: G014
