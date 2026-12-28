@@ -171,6 +171,9 @@ struct RuntimeStubs {
     size_t aiSoftmax = 0;           // rdi=ArrObj* -> rax=ArrObj* (stable exp/sum)
     size_t clawCrawlFile = 0;       // rdi=path -> rax=ArrObj* of MapObj* {"tag","text","attrs"}
     size_t clawSelect = 0;          // rdi=ArrObj*, rsi=selector -> rax=ArrObj*
+    size_t httpListenTcp = 0;       // rdi=port(0=ephemeral) -> rax=boundPort (AF_INET 127.0.0.1)
+    size_t httpStopTcp = 0;         // no args -> rax=1 (SYS_close)
+    size_t harnessLogEvent = 0;     // rdi=level, rsi=event, rdx=fieldsMap -> rax=1
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

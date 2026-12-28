@@ -3798,7 +3798,21 @@ private:
                 outKind = ValKind::INT;
                 return true;
             }
-            if (fn == "jobCancel" || fn == "jobIsCancelled" || fn == "logEvent") {
+            if (fn == "logEvent" && args.size() == 3) {
+                ValKind a = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[2], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2);
+                code.emit8(0x5E);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.harnessLogEvent);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "jobCancel" || fn == "jobIsCancelled") {
                 ValKind a = ValKind::INT;
                 for (NodeIndex arg : args) if (!emitExpr(ast, arg, a, err)) return false;
                 code.emit8(0xB8); code.emit32((fn == "jobIsCancelled" || fn == "jobCancel") ? 0u : 1u);
@@ -3809,10 +3823,24 @@ private:
             return false;
         }
         if (mod == "http") {
-            if ((fn == "Server" || fn == "ListenAsync" || fn == "Stop") && args.size() == 1) {
+            if (fn == "Server" && args.size() == 1) {
                 ValKind a = ValKind::INT;
                 if (!emitExpr(ast, args[0], a, err)) return false;
-                code.emit8(0xB8); code.emit32(fn == "Stop" ? 1u : 8080u);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "ListenAsync" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.httpListenTcp);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "Stop" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emitRel32Call(stubs.httpStopTcp);
                 outKind = ValKind::INT;
                 return true;
             }

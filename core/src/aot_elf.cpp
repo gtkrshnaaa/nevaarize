@@ -3927,6 +3927,128 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF0);
     code.emit8(0x41); code.emit8(0x5F); code.emit8(0x41); code.emit8(0x5E); code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
     code.emit8(0x5D); code.emit8(0xC3);
+
+    // -------------------------------------------------------------------------
+    // G012 Phase 7-8: Real AF_INET TCP loopback socket + harness.logEvent JSON
+    // BSS: 0x602078 = httpListenFd
+    // -------------------------------------------------------------------------
+    stubs.httpListenTcp = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55);
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xEC); code.emit8(32); // sockaddr_in(16) + addrlen(4) + opt(4)
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xFC); // r12 = port
+    // fd = SYS_socket(AF_INET=2, SOCK_STREAM=1, 0)
+    code.emit8(0xBF); code.emit32(2);
+    code.emit8(0xBE); code.emit32(1);
+    code.emit8(0x31); code.emit8(0xD2);
+    code.emit8(0xB8); code.emit32(41); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x88); size_t jHtFail = code.offset(); code.emit32(0);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC5); // r13 = fd
+    // SO_REUSEADDR = 1 (SYS_setsockopt=54, SOL_SOCKET=1, SO_REUSEADDR=2)
+    code.emit8(0xC7); code.emit8(0x44); code.emit8(0x24); code.emit8(20); code.emit32(1);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
+    code.emit8(0xBE); code.emit32(1);
+    code.emit8(0xBA); code.emit32(2);
+    code.emit8(0x4C); code.emit8(0x8D); code.emit8(0x54); code.emit8(0x24); code.emit8(20);
+    code.emit8(0x41); code.emit8(0xB8); code.emit32(4);
+    code.emit8(0xB8); code.emit32(54); code.emit8(0x0F); code.emit8(0x05);
+    // Build sockaddr_in {family=2, port=htons(r12), addr=127.0.0.1 (0x0100007F), zero}
+    code.emit8(0x48); code.emit8(0xC7); code.emit8(0x04); code.emit8(0x24); code.emit32(0);
+    code.emit8(0x48); code.emit8(0xC7); code.emit8(0x44); code.emit8(0x24); code.emit8(8); code.emit32(0);
+    code.emit8(0x66); code.emit8(0xC7); code.emit8(0x04); code.emit8(0x24); code.emit8(2); code.emit8(0);
+    code.emit8(0x44); code.emit8(0x89); code.emit8(0xE0); // eax = port
+    code.emit8(0x86); code.emit8(0xC4);                   // xchg al, ah (htons)
+    code.emit8(0x66); code.emit8(0x89); code.emit8(0x44); code.emit8(0x24); code.emit8(2);
+    code.emit8(0xC7); code.emit8(0x44); code.emit8(0x24); code.emit8(4); code.emit32(0x0100007Fu);
+    // SYS_bind(fd, &sockaddr_in, 16)
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xE6);
+    code.emit8(0xBA); code.emit32(16);
+    code.emit8(0xB8); code.emit32(49); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x88); size_t jHtClose = code.offset(); code.emit32(0);
+    // SYS_listen(fd, 16)
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
+    code.emit8(0xBE); code.emit32(16);
+    code.emit8(0xB8); code.emit32(50); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x88); size_t jHtClose2 = code.offset(); code.emit32(0);
+    // Save fd at 0x602078
+    code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2078ULL);
+    code.emit8(0x4D); code.emit8(0x89); code.emit8(0x2B);
+    // SYS_getsockname(fd, &sockaddr_in, &addrlen)
+    code.emit8(0xC7); code.emit8(0x44); code.emit8(0x24); code.emit8(16); code.emit32(16);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xE6);
+    code.emit8(0x48); code.emit8(0x8D); code.emit8(0x54); code.emit8(0x24); code.emit8(16);
+    code.emit8(0xB8); code.emit32(51); code.emit8(0x0F); code.emit8(0x05);
+    // return ntohs(sin_port)
+    code.emit8(0x0F); code.emit8(0xB7); code.emit8(0x44); code.emit8(0x24); code.emit8(2);
+    code.emit8(0x86); code.emit8(0xC4);
+    code.emit8(0xE9); size_t jHtDone = code.offset(); code.emit32(0);
+    code.patchRel32(jHtClose, code.offset());
+    code.patchRel32(jHtClose2, code.offset());
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
+    code.emit8(0xB8); code.emit32(3); code.emit8(0x0F); code.emit8(0x05);
+    code.patchRel32(jHtFail, code.offset());
+    code.emit8(0x31); code.emit8(0xC0);
+    code.patchRel32(jHtDone, code.offset());
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(32);
+    code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x5D); code.emit8(0xC3);
+
+    stubs.httpStopTcp = code.offset();
+    code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2078ULL);
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x3B);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xFF);
+    code.emit8(0x0F); code.emit8(0x8E); size_t jHsDone = code.offset(); code.emit32(0);
+    code.emit8(0xB8); code.emit32(3); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2078ULL);
+    code.emit8(0x49); code.emit8(0xC7); code.emit8(0x03); code.emit32(0);
+    code.patchRel32(jHsDone, code.offset());
+    code.emit8(0xB8); code.emit32(1); code.emit8(0xC3);
+
+    // harnessLogEvent(rdi=level, rsi=event, rdx=fieldsMap) -> writes JSON line + returns 1
+    stubs.harnessLogEvent = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55); code.emit8(0x41); code.emit8(0x56);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xFC); // r12 = level
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xF5); // r13 = event
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xD6); // r14 = fieldsMap
+    emitHeapConstStr("{\"level\":\"", 10);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE6);
+    code.emitRel32Call(stubs.strConcat);
+    code.emit8(0x50);
+    emitHeapConstStr("\",\"event\":\"", 11);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emit8(0x5F);
+    code.emitRel32Call(stubs.strConcat);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEE);
+    code.emitRel32Call(stubs.strConcat);
+    code.emit8(0x50);
+    emitHeapConstStr("\",\"fields\":", 11);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emit8(0x5F);
+    code.emitRel32Call(stubs.strConcat);
+    code.emit8(0x50);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF7);
+    code.emitRel32Call(stubs.jsonMapStringify);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emit8(0x5F);
+    code.emitRel32Call(stubs.strConcat);
+    code.emit8(0x50);
+    emitHeapConstStr("}", 1);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emit8(0x5F);
+    code.emitRel32Call(stubs.strConcat);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+    code.emitRel32Call(stubs.harnessWriteLine);
+    code.emit8(0xB8); code.emit32(1);
+    code.emit8(0x41); code.emit8(0x5E); code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x5D); code.emit8(0xC3);
     return stubs;
 }
 

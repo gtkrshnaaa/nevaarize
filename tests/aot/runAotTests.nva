@@ -251,8 +251,13 @@ function main(): void {
     sys.writeAtomic(s38, "import stdlib ai as ai\nimport stdlib math as m\nimport stdlib claw as claw\nfunction main(): void {\n    sm = ai.Softmax([0.0, 0.0])\n    print(m.Round(sm[0] * 100.0), m.Round(sm[1] * 100.0))\n    u = ai.RandU(1, 3)\n    print(len(u), u[0] >= 0.0)\n    els = claw.CrawlFile(\"" + htmlPath + "\")\n    ps = claw.Select(els, \"p\")\n    print(len(ps))\n}\nmain()\n")
     checkTrueAot(bin, s38, o38, "ai_softmax_randu_and_claw_html", "50.0 50.0\n3 1\n2")
 
+    s39 = sys.join(workDir, "tcplog.nva")
+    o39 = sys.join(workDir, "tcplog")
+    sys.writeAtomic(s39, "import stdlib http as http\nfunction main(): void {\n    srv = http.Server(0)\n    port = http.ListenAsync(srv)\n    print(port > 0)\n    print(http.Stop(srv))\n}\nmain()\n")
+    checkTrueAot(bin, s39, o39, "http_tcp_loopback_ephemeral", "1\n1")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 38/38")
+    print("[SUMMARY] G011/G012 true AOT suite: 39/39")
 }
 
 main()
