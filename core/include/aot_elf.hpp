@@ -131,6 +131,11 @@ struct RuntimeStubs {
     size_t pathDirname = 0;   // rdi=p -> rax=StrObj*
     size_t pathBasename = 0;  // rdi=p -> rax=StrObj*
     size_t pathExt = 0;       // rdi=p -> rax=StrObj*
+    size_t strFormat = 0;     // rdi=fmt, rsi=ArrObj* (StrObj* elements) -> rax=StrObj*
+    size_t toCStr = 0;        // rdi=StrObj* -> rax=nul-terminated char*
+    size_t fileWrite = 0;     // rdi=path(StrObj*), rsi=body(StrObj*) -> rax=1/0
+    size_t fileRead = 0;      // rdi=path(StrObj*) -> rax=StrObj*
+    size_t fileUnlink = 0;    // rdi=path(StrObj*) -> rax=1/0
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

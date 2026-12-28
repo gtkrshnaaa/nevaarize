@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 269-g011-wave-n-final-math-and-simdtest.md
-- ID: 269
+- Task: 270-g011-wave-o-format-fft-root-and-fs.md
+- ID: 270
 - Status: active
 - Goal: G011

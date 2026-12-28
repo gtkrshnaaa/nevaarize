@@ -204,8 +204,13 @@ function main(): void {
     sys.writeAtomic(s29, "import stdlib math as m\nfunction main(): void {\n    print(m.Gamma(5.0))\n    print(m.Det([[2.0, 1.0], [1.0, 3.0]]))\n    sol = m.Solve([[2.0, 1.0], [1.0, 3.0]], [5.0, 5.0])\n    print(sol[0], sol[1])\n    a = [1, 2, 3, 4]\n    b = [5, 6, 7, 8]\n    print(a.dot(b))\n    print(m.Integrate([0.0, 2.0, 4.0], 0.0, 2.0))\n}\nmain()\n")
     checkTrueAot(bin, s29, o29, "math_gamma_det_solve_dot_integrate", "24.0\n5.0\n2.0 1.0\n70.0\n4.0")
 
+    s30 = sys.join(workDir, "fsformat.nva")
+    o30 = sys.join(workDir, "fsformat")
+    sys.writeAtomic(s30, "import stdlib system as sys\nimport stdlib string as s\nfunction main(): void {\n    p = sys.tempFile(\"nvaaot\")\n    print(sys.writeAtomic(p, \"alpha\\nbeta\\ngamma\"))\n    lines = sys.readLines(p)\n    print(len(lines))\n    print(sys.remove(p))\n    print(s.format(\"[{}] {}\", [\"OK\", \"done\"]))\n}\nmain()\n")
+    checkTrueAot(bin, s30, o30, "system_fs_syscalls_and_str_format", "1\n3\n1\n[OK] done")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 true AOT suite: 29/29")
+    print("[SUMMARY] G011 true AOT suite: 30/30")
 }
 
 main()

@@ -951,7 +951,8 @@ private:
                             if (mod == "time" && fn == "format") return ValKind::STRING;
                             if (mod == "system") {
                                 if (fn == "join" || fn == "dirname" || fn == "basename" || fn == "ext" ||
-                                    fn == "normalize" || fn == "tempDir") return ValKind::STRING;
+                                    fn == "normalize" || fn == "tempDir" || fn == "tempFile") return ValKind::STRING;
+                                if (fn == "readLines") return ValKind::ARRAY;
                                 return ValKind::INT;
                             }
                             if (mod == "baremetal") {
@@ -2258,6 +2259,60 @@ private:
                 outKind = ValKind::STRING;
                 return true;
             }
+            if (fn == "tempFile" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                size_t preOff = addStrObjLiteral("/tmp/");
+                code.emit8(0x48); code.emit8(0xB8);
+                rodataFixups.push_back({code.offset(), preOff});
+                code.emit64(0);
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.strConcat);
+                code.emit8(0x50);
+                code.emitRel32Call(stubs.timeNowNs);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.intToStr);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.strConcat);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "writeAtomic" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.fileWrite);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "readLines" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.fileRead);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                size_t nlOff = addStrObjLiteral("\n");
+                code.emit8(0x48); code.emit8(0xBE);
+                rodataFixups.push_back({code.offset(), nlOff});
+                code.emit64(0);
+                code.emitRel32Call(stubs.strSplit);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "remove" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.fileUnlink);
+                outKind = ValKind::INT;
+                return true;
+            }
             if (fn == "exit" && args.size() == 1) {
                 ValKind a = ValKind::INT;
                 if (!emitExpr(ast, args[0], a, err)) return false;
@@ -2300,6 +2355,60 @@ private:
                 rodataFixups.push_back({code.offset(), hdrOff});
                 code.emit64(0);
                 outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "tempFile" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                size_t preOff = addStrObjLiteral("/tmp/");
+                code.emit8(0x48); code.emit8(0xB8);
+                rodataFixups.push_back({code.offset(), preOff});
+                code.emit64(0);
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.strConcat);
+                code.emit8(0x50);
+                code.emitRel32Call(stubs.timeNowNs);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.intToStr);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.strConcat);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "writeAtomic" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.fileWrite);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "readLines" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.fileRead);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                size_t nlOff = addStrObjLiteral("\n");
+                code.emit8(0x48); code.emit8(0xBE);
+                rodataFixups.push_back({code.offset(), nlOff});
+                code.emit64(0);
+                code.emitRel32Call(stubs.strSplit);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "remove" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.fileUnlink);
+                outKind = ValKind::INT;
                 return true;
             }
             if (fn == "exit" && args.size() == 1) {
@@ -3132,6 +3241,17 @@ private:
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
                 code.emit8(0x5F);
                 code.emitRel32Call(stubs.strTemplate);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "format" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.strFormat);
                 outKind = ValKind::STRING;
                 return true;
             }
