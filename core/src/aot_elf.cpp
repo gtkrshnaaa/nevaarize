@@ -123,14 +123,14 @@ bool writeStaticElf64Image(const std::string& outputPath,
     appendU64(img, totalSize); // p_memsz
     appendU64(img, 0x1000ULL); // p_align
 
-    // PT_LOAD program header 2 (56 bytes): 4 KB zero-initialized RW BSS (0 bytes on disk)
+    // PT_LOAD program header 2 (56 bytes): 16 KB zero-initialized RW BSS (0 bytes on disk)
     appendU32(img, 1); // PT_LOAD
     appendU32(img, 6); // PF_R | PF_W
     appendU64(img, 0); // p_offset
     appendU64(img, kElfBssAddr); // p_vaddr
     appendU64(img, kElfBssAddr); // p_paddr
     appendU64(img, 0); // p_filesz
-    appendU64(img, 0x1000ULL); // p_memsz
+    appendU64(img, 0x4000ULL); // p_memsz
     appendU64(img, 0x1000ULL); // p_align
 
     // Pad to page-aligned code start

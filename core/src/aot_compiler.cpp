@@ -34,6 +34,11 @@ bool readFileText(const std::string& path, std::string& out) {
     return nevaarize::stdio_io::readFile(path, out);
 }
 
+constexpr uint64_t kExcTopAddr = kElfBssAddr + 0x1000ULL;    // uint64_t depth
+constexpr uint64_t kExcValAddr = kElfBssAddr + 0x1008ULL;    // uint64_t thrown value
+constexpr uint64_t kExcKindAddr = kElfBssAddr + 0x1010ULL;   // uint64_t thrown ValKind
+constexpr uint64_t kExcFramesAddr = kElfBssAddr + 0x1020ULL; // 32 * 64 bytes frame buffer
+
 enum class ValKind : uint8_t {
     INT = 0,
     FLOAT = 1,
@@ -140,6 +145,7 @@ private:
                 }
                 return true;
             case NodeType::FUNC_DECL:
+            case NodeType::ASYNC_FUNC_DECL:
                 if (n.hasTypeAnnotations) {
                     if (!isSupportedType(n.declaredType)) {
                         return fail(n, "unsupported return type annotation in true AOT yet");
@@ -184,6 +190,16 @@ private:
                 return checkNode(ast, n.left);
             case NodeType::MEMBER_ASSIGN:
                 return checkNode(ast, n.left) && checkNode(ast, n.right);
+            case NodeType::AWAIT_EXPR:
+            case NodeType::THROW_STMT:
+                return checkNode(ast, n.left);
+            case NodeType::TRY_STMT:
+                if (!checkNode(ast, n.left)) return false;
+                if (n.right != INVALID_NODE && !checkNode(ast, n.right)) return false;
+                for (NodeIndex ch : n.children) {
+                    if (!checkNode(ast, ch)) return false;
+                }
+                return true;
             case NodeType::VAR_ASSIGN:
                 if (n.hasTypeAnnotations && !isSupportedType(n.declaredType)) {
                     return fail(n, "unsupported variable type annotation in true AOT yet");
@@ -319,7 +335,7 @@ public:
             if (node.type == NodeType::ENUM_DECL) {
                 continue;
             }
-            if (node.type == NodeType::FUNC_DECL) {
+            if (node.type == NodeType::FUNC_DECL || node.type == NodeType::ASYNC_FUNC_DECL) {
                 const ASTNode& fn = node;
                 FnSig sig;
                 for (size_t i = 0; i < fn.paramNames.size(); ++i) {
@@ -677,6 +693,10 @@ private:
             out[n.name] = nextSlot;
             nextSlot -= 8;
         }
+        if (n.type == NodeType::TRY_STMT && !n.name.empty() && out.count(n.name) == 0) {
+            out[n.name] = nextSlot;
+            nextSlot -= 8;
+        }
         if (n.type == NodeType::FOR_STMT) {
             std::string limName = "$forLim" + std::to_string(tempCounter_++);
             out[limName] = nextSlot;
@@ -728,6 +748,8 @@ private:
             }
             case NodeType::UNARY_OP:
                 return n.unaryOp == UnaryOp::NOT ? ValKind::BOOL : exprKind(ast, n.left, kmap, emap);
+            case NodeType::AWAIT_EXPR:
+                return exprKind(ast, n.left, kmap, emap);
             case NodeType::BINARY_OP: {
                 if (n.binaryOp == BinaryOp::EQ || n.binaryOp == BinaryOp::NEQ ||
                     n.binaryOp == BinaryOp::LT || n.binaryOp == BinaryOp::LTE ||
@@ -908,6 +930,8 @@ private:
                 emitMovRaxImm64(0);
                 outKind = ValKind::INT;
                 return true;
+            case NodeType::AWAIT_EXPR:
+                return emitExpr(ast, n.left, outKind, err);
             case NodeType::MAP_LITERAL: {
                 code.emitRel32Call(stubs.mapAlloc);
                 code.emit8(0x50); // push MapObj*
@@ -1799,6 +1823,22 @@ private:
                 outKind = ValKind::BOOL;
                 return true;
             }
+            if ((fn == "IsInf" || fn == "IsFinite") && args.size() == 1) {
+                ValKind ak = ValKind::INT;
+                if (!emitExpr(ast, args[0], ak, err)) return false;
+                emitRaxToXmm0(ak);
+                emitXmm0ToRax();
+                // absBits = rax & 0x7FFFFFFFFFFFFFFF
+                code.emit8(0x48); code.emit8(0xB9); code.emit64(0x7FFFFFFFFFFFFFFFULL);
+                code.emit8(0x48); code.emit8(0x21); code.emit8(0xC8);
+                code.emit8(0x48); code.emit8(0xB9); code.emit64(0x7FF0000000000000ULL);
+                code.emit8(0x48); code.emit8(0x39); code.emit8(0xC8);
+                uint8_t setcc = (fn == "IsInf") ? 0x94 : 0x92; // sete (== inf) vs setb (< inf)
+                code.emit8(0x0F); code.emit8(setcc); code.emit8(0xC0);
+                code.emit8(0x0F); code.emit8(0xB6); code.emit8(0xC0);
+                outKind = ValKind::BOOL;
+                return true;
+            }
             if (fn == "Random" && args.empty()) {
                 // SYS_getrandom(buf, 8, 0) -> uint64 >> 11 * (1/2^53)
                 code.emit8(0x48); code.emit8(0x83); code.emit8(0xEC); code.emit8(8);
@@ -2180,6 +2220,90 @@ private:
                     code.patchRel32(jc, continueTargets_.back());
                 }
                 return true;
+            case NodeType::THROW_STMT: {
+                ValKind tk = ValKind::INT;
+                if (!emitExpr(ast, n.left, tk, err)) return false;
+                // Store thrown val & kind into BSS
+                code.emit8(0x49); code.emit8(0xBB); code.emit64(kExcValAddr);
+                code.emit8(0x49); code.emit8(0x89); code.emit8(0x03);
+                code.emit8(0x49); code.emit8(0xBB); code.emit64(kExcKindAddr);
+                code.emit8(0x49); code.emit8(0xC7); code.emit8(0x03); code.emit32(static_cast<uint32_t>(tk));
+                // Check excTop > 0; if 0 exit(1)
+                code.emit8(0x49); code.emit8(0xBB); code.emit64(kExcTopAddr);
+                code.emit8(0x49); code.emit8(0x8B); code.emit8(0x0B); // rcx = depth
+                code.emit8(0x48); code.emit8(0x85); code.emit8(0xC9);
+                code.emit8(0x0F); code.emit8(0x85); size_t jHasHandler = code.offset(); code.emit32(0);
+                code.emit8(0xBF); code.emit32(1);
+                code.emit8(0xB8); code.emit32(60);
+                code.emit8(0x0F); code.emit8(0x05);
+                code.patchRel32(jHasHandler, code.offset());
+                // Pop frame: rcx--; [kExcTopAddr] = rcx; r10 = frames + rcx * 64
+                code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC9);
+                code.emit8(0x49); code.emit8(0x89); code.emit8(0x0B);
+                code.emit8(0x48); code.emit8(0xC1); code.emit8(0xE1); code.emit8(6); // rcx *= 64
+                code.emit8(0x49); code.emit8(0xBA); code.emit64(kExcFramesAddr);
+                code.emit8(0x49); code.emit8(0x01); code.emit8(0xCA); // r10 = framePtr
+                // Restore rsp, rbp, rbx, r12, r13, r14, r15, jmp rip
+                code.emit8(0x49); code.emit8(0x8B); code.emit8(0x22);                   // mov rsp, [r10+0]
+                code.emit8(0x49); code.emit8(0x8B); code.emit8(0x6A); code.emit8(8);    // mov rbp, [r10+8]
+                code.emit8(0x49); code.emit8(0x8B); code.emit8(0x5A); code.emit8(16);   // mov rbx, [r10+16]
+                code.emit8(0x4D); code.emit8(0x8B); code.emit8(0x62); code.emit8(24);   // mov r12, [r10+24]
+                code.emit8(0x4D); code.emit8(0x8B); code.emit8(0x6A); code.emit8(32);   // mov r13, [r10+32]
+                code.emit8(0x4D); code.emit8(0x8B); code.emit8(0x72); code.emit8(40);   // mov r14, [r10+40]
+                code.emit8(0x4D); code.emit8(0x8B); code.emit8(0x7A); code.emit8(48);   // mov r15, [r10+48]
+                code.emit8(0x41); code.emit8(0xFF); code.emit8(0x62); code.emit8(56);   // jmp [r10+56]
+                return true;
+            }
+            case NodeType::TRY_STMT: {
+                // Push exception frame
+                code.emit8(0x49); code.emit8(0xBB); code.emit64(kExcTopAddr);
+                code.emit8(0x49); code.emit8(0x8B); code.emit8(0x0B); // rcx = depth
+                code.emit8(0x48); code.emit8(0x8D); code.emit8(0x51); code.emit8(1);
+                code.emit8(0x49); code.emit8(0x89); code.emit8(0x13); // depth++
+                code.emit8(0x48); code.emit8(0xC1); code.emit8(0xE1); code.emit8(6);
+                code.emit8(0x49); code.emit8(0xBA); code.emit64(kExcFramesAddr);
+                code.emit8(0x49); code.emit8(0x01); code.emit8(0xCA); // r10 = framePtr
+                code.emit8(0x49); code.emit8(0x89); code.emit8(0x22);                   // [r10+0] = rsp
+                code.emit8(0x49); code.emit8(0x89); code.emit8(0x6A); code.emit8(8);    // [r10+8] = rbp
+                code.emit8(0x49); code.emit8(0x89); code.emit8(0x5A); code.emit8(16);   // [r10+16] = rbx
+                code.emit8(0x4D); code.emit8(0x89); code.emit8(0x62); code.emit8(24);   // [r10+24] = r12
+                code.emit8(0x4D); code.emit8(0x89); code.emit8(0x6A); code.emit8(32);   // [r10+32] = r13
+                code.emit8(0x4D); code.emit8(0x89); code.emit8(0x72); code.emit8(40);   // [r10+40] = r14
+                code.emit8(0x4D); code.emit8(0x89); code.emit8(0x7A); code.emit8(48);   // [r10+48] = r15
+                // Save catch target RIP into [r10+56]
+                code.emit8(0x48); code.emit8(0xB8);
+                size_t catchRipImm = code.offset(); code.emit64(0);
+                code.emit8(0x49); code.emit8(0x89); code.emit8(0x42); code.emit8(56);
+
+                // Emit try block
+                if (!emitStmt(ast, n.left, err)) return false;
+
+                // Normal completion: pop exception frame
+                code.emit8(0x49); code.emit8(0xBB); code.emit64(kExcTopAddr);
+                code.emit8(0x49); code.emit8(0xFF); code.emit8(0x0B); // dec qword [r11]
+                code.emit8(0xE9); size_t jAfterCatch = code.offset(); code.emit32(0);
+
+                // Catch landing pad
+                uint64_t catchVaddr = kElfBaseAddr + kElfCodeOffset + code.offset();
+                code.patch64(catchRipImm, catchVaddr);
+                if (n.right != INVALID_NODE) {
+                    if (!n.name.empty()) {
+                        code.emit8(0x49); code.emit8(0xBB); code.emit64(kExcValAddr);
+                        code.emit8(0x49); code.emit8(0x8B); code.emit8(0x03);
+                        emitStoreSlot((*locals_)[n.name]);
+                        // Default thrown value kind to STRING if last throw was string (runtime safe fallback: INT)
+                        if (kinds_->count(n.name) == 0) (*kinds_)[n.name] = ValKind::INT;
+                    }
+                    if (!emitStmt(ast, n.right, err)) return false;
+                }
+                code.patchRel32(jAfterCatch, code.offset());
+
+                // Optional finally block
+                for (NodeIndex finIdx : n.children) {
+                    if (!emitStmt(ast, finIdx, err)) return false;
+                }
+                return true;
+            }
             default:
                 err = std::string("unsupported statement in true AOT build: ") + nodeTypeToString(n.type);
                 return false;

@@ -152,8 +152,18 @@ function main(): void {
     sys.writeAtomic(s19, "import stdlib math as m\nfunction main(): void {\n    mp = {\"a\": 5, \"b\": 7}\n    vs = mp.values()\n    print(vs.size())\n    print(str(12345))\n    print(m.Hypot(3.0, 4.0))\n    print(m.IsNaN(m.NaN))\n}\nmain()\n")
     checkTrueAot(bin, s19, o19, "map_values_str_hypot_nan", "2\n12345\n5.0\n1")
 
+    s20 = sys.join(workDir, "trycatch.nva")
+    o20 = sys.join(workDir, "trycatch")
+    sys.writeAtomic(s20, "function boom(x: int): int {\n    if (x < 0) {\n        throw 99\n    }\n    return x\n}\nfunction main(): void {\n    try {\n        print(boom(-1))\n    } catch (e) {\n        print(e)\n    } finally {\n        print(7)\n    }\n}\nmain()\n")
+    checkTrueAot(bin, s20, o20, "try_catch_finally_throw", "99\n7")
+
+    s21 = sys.join(workDir, "asyncawait.nva")
+    o21 = sys.join(workDir, "asyncawait")
+    sys.writeAtomic(s21, "async function compute(n: int): int {\n    return n * 2\n}\nfunction main(): void {\n    task = compute(21)\n    print(await task)\n}\nmain()\n")
+    checkTrueAot(bin, s21, o21, "async_await_sync_lowering", "42")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 true AOT suite: 19/19")
+    print("[SUMMARY] G011 true AOT suite: 21/21")
 }
 
 main()
