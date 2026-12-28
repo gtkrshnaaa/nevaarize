@@ -23,6 +23,7 @@
 #include <cstring>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace nevaarize {
@@ -32,6 +33,148 @@ namespace {
 
 bool readFileText(const std::string& path, std::string& out) {
     return nevaarize::stdio_io::readFile(path, out);
+}
+
+std::string parentDir(const std::string& path) {
+    size_t pos = path.find_last_of('/');
+    if (pos == std::string::npos) return ".";
+    if (pos == 0) return "/";
+    return path.substr(0, pos);
+}
+
+std::string joinRelPath(const std::string& dir, const std::string& rel) {
+    if (!rel.empty() && rel[0] == '/') return rel;
+    if (dir == ".") return rel;
+    return dir + "/" + rel;
+}
+
+void rewriteModuleRefs(AST& ast, NodeIndex idx,
+                       const std::unordered_map<std::string, std::string>& aliasPrefix,
+                       const std::unordered_set<std::string>& localDecls,
+                       const std::string& selfPrefix) {
+    if (idx == INVALID_NODE || idx >= ast.size()) return;
+    ASTNode& n = ast.get(idx);
+    if (n.type == NodeType::CALL && n.left != INVALID_NODE) {
+        const ASTNode& callee = ast.get(n.left);
+        if (callee.type == NodeType::MEMBER_ACCESS && callee.left != INVALID_NODE &&
+            ast.get(callee.left).type == NodeType::IDENTIFIER) {
+            auto it = aliasPrefix.find(ast.get(callee.left).name);
+            if (it != aliasPrefix.end()) {
+                std::string mangled = it->second + "$" + callee.name;
+                ASTNode idNode(NodeType::IDENTIFIER, callee.line, callee.column);
+                idNode.name = std::move(mangled);
+                NodeIndex newId = ast.addNode(std::move(idNode));
+                ast.get(idx).left = newId;
+            }
+        } else if (callee.type == NodeType::IDENTIFIER && !selfPrefix.empty() &&
+                   localDecls.count(callee.name) > 0) {
+            ast.get(n.left).name = selfPrefix + "$" + callee.name;
+        }
+    }
+    ASTNode copy = ast.get(idx);
+    rewriteModuleRefs(ast, copy.left, aliasPrefix, localDecls, selfPrefix);
+    rewriteModuleRefs(ast, copy.right, aliasPrefix, localDecls, selfPrefix);
+    rewriteModuleRefs(ast, copy.extra, aliasPrefix, localDecls, selfPrefix);
+    for (NodeIndex ch : copy.children) {
+        rewriteModuleRefs(ast, ch, aliasPrefix, localDecls, selfPrefix);
+    }
+}
+
+NodeIndex cloneSubtreeInto(AST& dst, const AST& src, NodeIndex srcIdx) {
+    if (srcIdx == INVALID_NODE || srcIdx >= src.size()) return INVALID_NODE;
+    ASTNode copy = src.get(srcIdx);
+    copy.left = cloneSubtreeInto(dst, src, copy.left);
+    copy.right = cloneSubtreeInto(dst, src, copy.right);
+    copy.extra = cloneSubtreeInto(dst, src, copy.extra);
+    for (NodeIndex& ch : copy.children) {
+        ch = cloneSubtreeInto(dst, src, ch);
+    }
+    return dst.addNode(std::move(copy));
+}
+
+bool inlineImportedModules(AST& rootAst, const std::string& filePath,
+                           std::unordered_set<std::string>& visited,
+                           int& modCounter, std::string& err) {
+    if (rootAst.root() == INVALID_NODE || rootAst.root() >= rootAst.size()) return true;
+    std::string dir = parentDir(filePath);
+    std::unordered_map<std::string, std::string> aliasPrefix;
+    std::vector<NodeIndex> keptChildren;
+    std::vector<NodeIndex> addedDecls;
+    std::vector<NodeIndex> rootChildren = rootAst.get(rootAst.root()).children;
+
+    for (NodeIndex ch : rootChildren) {
+        if (ch == INVALID_NODE || ch >= rootAst.size()) continue;
+        const ASTNode& n = rootAst.get(ch);
+        if (n.type != NodeType::IMPORT_FILE) {
+            keptChildren.push_back(ch);
+            continue;
+        }
+        std::string alias = n.paramNames.empty() ? "mod" : n.paramNames[0];
+        std::string modPath = joinRelPath(dir, n.name);
+        std::string prefix = "m" + std::to_string(modCounter++) + "_" + alias;
+        aliasPrefix[alias] = prefix;
+        if (visited.count(modPath) > 0) continue;
+        visited.insert(modPath);
+
+        std::string modSrc;
+        if (!readFileText(modPath, modSrc)) {
+            err = "could not read imported module file: " + modPath;
+            return false;
+        }
+        Lexer lex(modSrc);
+        auto toks = lex.tokenize();
+        if (!lex.errors().empty()) {
+            err = "lexer error in imported module: " + modPath;
+            return false;
+        }
+        Parser par(toks, modSrc);
+        par.parse();
+        if (par.hasErrors()) {
+            err = "parser error in imported module: " + modPath;
+            return false;
+        }
+        AST modAst = std::move(par.getAST());
+        if (!inlineImportedModules(modAst, modPath, visited, modCounter, err)) return false;
+
+        std::unordered_set<std::string> localDecls;
+        for (NodeIndex mc : modAst.get(modAst.root()).children) {
+            if (mc == INVALID_NODE) continue;
+            const ASTNode& mn = modAst.get(mc);
+            if (mn.type == NodeType::FUNC_DECL || mn.type == NodeType::ASYNC_FUNC_DECL ||
+                mn.type == NodeType::STRUCT_DECL) {
+                localDecls.insert(mn.name);
+            }
+        }
+        std::unordered_map<std::string, std::string> emptyAliases;
+        rewriteModuleRefs(modAst, modAst.root(), emptyAliases, localDecls, prefix);
+        for (NodeIndex mc : modAst.get(modAst.root()).children) {
+            if (mc == INVALID_NODE) continue;
+            NodeType mt = modAst.get(mc).type;
+            if (mt == NodeType::FUNC_DECL || mt == NodeType::ASYNC_FUNC_DECL ||
+                mt == NodeType::STRUCT_DECL || mt == NodeType::ENUM_DECL ||
+                mt == NodeType::IMPORT_STDLIB) {
+                NodeIndex cloned = cloneSubtreeInto(rootAst, modAst, mc);
+                if (mt == NodeType::FUNC_DECL || mt == NodeType::ASYNC_FUNC_DECL ||
+                    mt == NodeType::STRUCT_DECL) {
+                    rootAst.get(cloned).name = prefix + "$" + rootAst.get(cloned).name;
+                }
+                addedDecls.push_back(cloned);
+            }
+        }
+    }
+
+    if (!aliasPrefix.empty()) {
+        std::unordered_set<std::string> emptyLocals;
+        for (NodeIndex ch : keptChildren) {
+            rewriteModuleRefs(rootAst, ch, aliasPrefix, emptyLocals, "");
+        }
+        std::vector<NodeIndex> finalChildren;
+        finalChildren.reserve(addedDecls.size() + keptChildren.size());
+        for (NodeIndex d : addedDecls) finalChildren.push_back(d);
+        for (NodeIndex k : keptChildren) finalChildren.push_back(k);
+        rootAst.get(rootAst.root()).children = std::move(finalChildren);
+    }
+    return true;
 }
 
 constexpr uint64_t kExcTopAddr = kElfBssAddr + 0x1000ULL;    // uint64_t depth
@@ -802,7 +945,7 @@ private:
                                 if (fn == "charAt" || fn == "substring" || fn == "slice" ||
                                     fn == "toUpperCase" || fn == "toUpper" || fn == "upper" ||
                                     fn == "toLowerCase" || fn == "toLower" || fn == "lower" ||
-                                    fn == "trim") return ValKind::STRING;
+                                    fn == "trim" || fn == "replace") return ValKind::STRING;
                                 if (fn == "contains" || fn == "startsWith" || fn == "endsWith") return ValKind::BOOL;
                                 return ValKind::INT;
                             }
@@ -2335,6 +2478,20 @@ private:
                 outKind = ValKind::STRING;
                 return true;
             }
+            if (fn == "replace" && args.size() == 3) {
+                ValKind a = ValKind::INT, b = ValKind::INT, c = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[2], c, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2);
+                code.emit8(0x5E);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.strReplace);
+                outKind = ValKind::STRING;
+                return true;
+            }
             err = "unsupported string." + fn + " in true AOT build";
             return false;
         }
@@ -2842,6 +2999,20 @@ int runBuildCli(const std::vector<std::string>& args, const char* exePath) {
             return 1;
         }
         AST ast = std::move(parser.getAST());
+        currentPhase = "module-inline";
+        {
+            std::unordered_set<std::string> visitedModules;
+            visitedModules.insert(inputPath);
+            int modCounter = 0;
+            std::string modErr;
+            if (!inlineImportedModules(ast, inputPath, visitedModules, modCounter, modErr)) {
+                BuildDiagnostic d{"error", "user", "aot.import", inputPath, 0, 0, modErr,
+                                  "verify the imported relative module path exists and parses cleanly"};
+                renderBuildDiagnostics({d}, source, jsonDiag);
+                renderBuildSummary(1, 0, inputPath, jsonDiag);
+                return 1;
+            }
+        }
         currentPhase = "type-checker";
         if (TypeChecker::astHasTypeAnnotations(ast)) {
             TypeChecker tc;

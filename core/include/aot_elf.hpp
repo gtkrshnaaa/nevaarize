@@ -123,6 +123,7 @@ struct RuntimeStubs {
     size_t mapValues = 0;     // rdi=MapObj* -> rax=ArrObj*
     size_t arrRemove = 0;     // rdi=ArrObj*, rsi=idx -> rax=1/0
     size_t intToStr = 0;      // rdi=int64 -> rax=StrObj*
+    size_t strReplace = 0;    // rdi=s, rsi=old, rdx=new -> rax=StrObj*
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

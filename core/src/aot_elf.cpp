@@ -1294,6 +1294,78 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(48);
     code.emit8(0x5D);
     code.emit8(0xC3);
+
+    // strReplace(rdi=s, rsi=old, rdx=new) -> rax=StrObj* (replaces all occurrences)
+    stubs.strReplace = code.offset();
+    code.emit8(0x55);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x41); code.emit8(0x54);
+    code.emit8(0x41); code.emit8(0x55);
+    code.emit8(0x41); code.emit8(0x56);
+    code.emit8(0x41); code.emit8(0x57);
+    code.emit8(0x53);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xFC); // r12 = s
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xF5); // r13 = old
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xD6); // r14 = new
+    // If old.len == 0 return s
+    code.emit8(0x49); code.emit8(0x83); code.emit8(0x7D); code.emit8(8); code.emit8(0);
+    code.emit8(0x0F); code.emit8(0x84); size_t jSrRetS = code.offset(); code.emit32(0);
+    // acc = empty StrObj "" (len=0)
+    code.emit8(0xBF); code.emit32(16);
+    code.emitRel32Call(stubs.allocBytes);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0x00); // [rax] = rax (non-null)
+    code.emit8(0x48); code.emit8(0xC7); code.emit8(0x40); code.emit8(8); code.emit32(0);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC7); // r15 = acc
+    code.emit8(0x31); code.emit8(0xDB);                   // rbx = pos = 0
+    size_t srLoop = code.offset();
+    // tail = strSubstr(r12, rbx, r12->len)
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xDE);
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x54); code.emit8(0x24); code.emit8(8);
+    code.emitRel32Call(stubs.strSubstr);
+    code.emit8(0x50); // push tail
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEE);
+    code.emitRel32Call(stubs.strIndexOf);
+    code.emit8(0x59); // pop tail
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x88); size_t jSrRest = code.offset(); code.emit32(0);
+    // Found at offset rax inside tail: prefix = strSubstr(tail, 0, rax)
+    code.emit8(0x50); // push matchIdx
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xCF); // rdi = tail
+    code.emit8(0x31); code.emit8(0xF6);                   // rsi = 0
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2); // rdx = matchIdx
+    code.emitRel32Call(stubs.strSubstr);
+    // acc = strConcat(acc, prefix)
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xFF);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emitRel32Call(stubs.strConcat);
+    // acc = strConcat(acc, new)
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF6);
+    code.emitRel32Call(stubs.strConcat);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC7); // r15 = new acc
+    code.emit8(0x58); // pop matchIdx
+    code.emit8(0x48); code.emit8(0x01); code.emit8(0xC3); // pos += matchIdx
+    code.emit8(0x49); code.emit8(0x03); code.emit8(0x5D); code.emit8(8); // pos += old.len
+    code.emit8(0xE9); size_t jSrBack = code.offset(); code.emit32(0);
+    code.patchRel32(jSrBack, srLoop);
+    // Append remaining tail
+    code.patchRel32(jSrRest, code.offset());
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xFF);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xCE);
+    code.emitRel32Call(stubs.strConcat);
+    code.emit8(0xE9); size_t jSrDone = code.offset(); code.emit32(0);
+    code.patchRel32(jSrRetS, code.offset());
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE0);
+    code.patchRel32(jSrDone, code.offset());
+    code.emit8(0x5B);
+    code.emit8(0x41); code.emit8(0x5F);
+    code.emit8(0x41); code.emit8(0x5E);
+    code.emit8(0x41); code.emit8(0x5D);
+    code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x5D);
+    code.emit8(0xC3);
     return stubs;
 }
 

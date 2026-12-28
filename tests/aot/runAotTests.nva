@@ -172,8 +172,20 @@ function main(): void {
     sys.writeAtomic(s23, "import stdlib baremetal as bm\nfunction main(): void {\n    p = bm.pageSize()\n    h = bm.mmap(p, 3)\n    bm.writeI32(h, 0, 2026)\n    bm.writeF64(h, 8, 3.5)\n    print(bm.readI32(h, 0))\n    print(bm.readF64(h, 8))\n    bm.munmap(h)\n    print(bm.activeRegions())\n    efd = bm.eventfd(0, 0)\n    ep = bm.epollCreate()\n    bm.epollCtl(ep, 1, efd, 1)\n    bm.eventfdWrite(efd, 42)\n    ready = bm.epollWait(ep, 50)\n    print(len(ready))\n    print(bm.eventfdRead(efd))\n    bm.closeFd(ep)\n    bm.closeFd(efd)\n}\nmain()\n")
     checkTrueAot(bin, s23, o23, "baremetal_syscalls_and_epoll", "2026\n3.5\n0\n1\n42")
 
+    s24Mod = sys.join(workDir, "helperMod.nva")
+    sys.writeAtomic(s24Mod, "function triple(x: int): int {\n    return x * 3\n}\n")
+    s24 = sys.join(workDir, "usemod.nva")
+    o24 = sys.join(workDir, "usemod")
+    sys.writeAtomic(s24, "import \"helperMod.nva\" as hm\nfunction main(): void {\n    print(hm.triple(14))\n}\nmain()\n")
+    checkTrueAot(bin, s24, o24, "import_file_multi_module", "42")
+
+    s25 = sys.join(workDir, "replace.nva")
+    o25 = sys.join(workDir, "replace")
+    sys.writeAtomic(s25, "import stdlib string as s\nfunction main(): void {\n    print(s.replace(\"a-b-c\", \"-\", \"::\"))\n}\nmain()\n")
+    checkTrueAot(bin, s25, o25, "string_replace_freestanding", "a::b::c")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 true AOT suite: 23/23")
+    print("[SUMMARY] G011 true AOT suite: 25/25")
 }
 
 main()
