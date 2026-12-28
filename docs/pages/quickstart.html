@@ -302,7 +302,7 @@ import stdlib time as t
 import stdlib json as j
 
 start = t.nanos()
-doc = j.ParseJSONString("{"value": 16}")
+doc = j.ParseJSONString("{\"value\": 16}")
 root = m.Sqrt(doc["value"])
 elapsed = t.nanos() - start
 print("sqrt:", root, "elapsedNs:", elapsed)</code></pre>
