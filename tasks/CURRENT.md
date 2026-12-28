@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 307-supremacy-queue-worker-scheduler-runner.md
-- ID: 307
-- Status: active
+- Task: 308-supremacy-bone-compiled-cache-nested-for-components.md
+- ID: 308
+- Status: done
 - Goal: none
