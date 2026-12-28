@@ -242,7 +242,7 @@ public:
             const ASTNode& n = ast.get(ch);
             if (n.type == NodeType::IMPORT_STDLIB) {
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
-                    n.name == "baremetal" || n.name == "simd") {
+                    n.name == "baremetal" || n.name == "simd" || n.name == "system") {
                     std::string alias = n.paramNames.empty() ? n.name : n.paramNames[0];
                     stdlibAliases[alias] = n.name;
                 }
@@ -317,7 +317,7 @@ private:
                 return true;
             case NodeType::IMPORT_STDLIB:
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
-                    n.name == "baremetal" || n.name == "simd") {
+                    n.name == "baremetal" || n.name == "simd" || n.name == "system") {
                     return true;
                 }
                 return fail(n, "stdlib module '" + n.name + "' is not yet lowered in true AOT");
@@ -401,7 +401,9 @@ private:
                             return true;
                         }
                     }
-                    if ((callee.name == "push" || callee.name == "Push" || callee.name == "remove") && n.children.size() == 1) {
+                    if ((callee.name == "push" || callee.name == "Push" || callee.name == "remove" ||
+                         callee.name == "add" || callee.name == "sub" || callee.name == "mul" || callee.name == "scale") &&
+                        n.children.size() == 1) {
                         return checkNode(ast, callee.left) && checkNode(ast, n.children[0]);
                     }
                     if (callee.name == "has" && n.children.size() == 1) {
@@ -409,7 +411,7 @@ private:
                     }
                     if ((callee.name == "len" || callee.name == "Len" || callee.name == "length" ||
                          callee.name == "size" || callee.name == "pop" || callee.name == "keys" ||
-                         callee.name == "values") &&
+                         callee.name == "values" || callee.name == "sum") &&
                         n.children.empty()) {
                         return checkNode(ast, callee.left);
                     }
@@ -468,7 +470,7 @@ public:
             const ASTNode& node = ast.get(ch);
             if (node.type == NodeType::IMPORT_STDLIB) {
                 if (node.name == "time" || node.name == "math" || node.name == "string" || node.name == "io" ||
-                    node.name == "baremetal" || node.name == "simd") {
+                    node.name == "baremetal" || node.name == "simd" || node.name == "system") {
                     std::string alias = node.paramNames.empty() ? node.name : node.paramNames[0];
                     stdlibAliases_[alias] = node.name;
                 }
@@ -946,6 +948,11 @@ private:
                                 return ValKind::INT;
                             }
                             if (mod == "time" && fn == "format") return ValKind::STRING;
+                            if (mod == "system") {
+                                if (fn == "join" || fn == "dirname" || fn == "basename" || fn == "ext" ||
+                                    fn == "normalize" || fn == "tempDir") return ValKind::STRING;
+                                return ValKind::INT;
+                            }
                             if (mod == "baremetal") {
                                 if (fn == "readF64" || fn == "readF32") return ValKind::FLOAT;
                                 if (fn == "epollWait") return ValKind::ARRAY;
@@ -955,7 +962,7 @@ private:
                                 if (fn == "charAt" || fn == "substring" || fn == "slice" ||
                                     fn == "toUpperCase" || fn == "toUpper" || fn == "upper" ||
                                     fn == "toLowerCase" || fn == "toLower" || fn == "lower" ||
-                                    fn == "trim" || fn == "replace") return ValKind::STRING;
+                                    fn == "trim" || fn == "replace" || fn == "template" || fn == "format") return ValKind::STRING;
                                 if (fn == "split") return ValKind::ARRAY;
                                 if (fn == "contains" || fn == "startsWith" || fn == "endsWith") return ValKind::BOOL;
                                 return ValKind::INT;
@@ -963,7 +970,8 @@ private:
                             return ValKind::INT;
                         }
                     }
-                    if (c.name == "push" || c.name == "Push" || c.name == "keys" || c.name == "values") return ValKind::ARRAY;
+                    if (c.name == "push" || c.name == "Push" || c.name == "keys" || c.name == "values" ||
+                        c.name == "add" || c.name == "sub" || c.name == "mul" || c.name == "scale") return ValKind::ARRAY;
                     if (c.name == "has") return ValKind::BOOL;
                     return ValKind::INT;
                 }
@@ -1539,6 +1547,84 @@ private:
                         outKind = ValKind::ARRAY;
                         return true;
                     }
+                    if (callee.name == "sum" && n.children.empty()) {
+                        ValKind ak = ValKind::INT;
+                        if (!emitExpr(ast, callee.left, ak, err)) return false;
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x08);
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x50); code.emit8(16);
+                        code.emit8(0x31); code.emit8(0xC0);
+                        code.emit8(0x31); code.emit8(0xF6);
+                        size_t asL = code.offset();
+                        code.emit8(0x48); code.emit8(0x39); code.emit8(0xCE);
+                        code.emit8(0x0F); code.emit8(0x83); size_t jAsD = code.offset(); code.emit32(0);
+                        code.emit8(0x48); code.emit8(0x03); code.emit8(0x04); code.emit8(0xF2);
+                        code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC6);
+                        code.emit8(0xE9); size_t jAsB = code.offset(); code.emit32(0);
+                        code.patchRel32(jAsB, asL);
+                        code.patchRel32(jAsD, code.offset());
+                        emitRaxToXmm0(ValKind::INT);
+                        emitXmm0ToRax();
+                        outKind = ValKind::FLOAT;
+                        return true;
+                    }
+                    if ((callee.name == "add" || callee.name == "sub" || callee.name == "mul") && n.children.size() == 1) {
+                        ValKind a = ValKind::INT, b = ValKind::INT;
+                        if (!emitExpr(ast, callee.left, a, err)) return false;
+                        code.emit8(0x50);
+                        if (!emitExpr(ast, n.children[0], b, err)) return false;
+                        code.emit8(0x59);
+                        code.emit8(0x50); code.emit8(0x51);
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x39);
+                        code.emitRel32Call(stubs.arrAlloc);
+                        code.emit8(0x59); code.emit8(0x5A);
+                        code.emit8(0x4C); code.emit8(0x8B); code.emit8(0x01);
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x71); code.emit8(16);
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x52); code.emit8(16);
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x78); code.emit8(16);
+                        code.emit8(0x45); code.emit8(0x31); code.emit8(0xC9);
+                        size_t amL = code.offset();
+                        code.emit8(0x4D); code.emit8(0x39); code.emit8(0xC1);
+                        code.emit8(0x0F); code.emit8(0x83); size_t jAmD = code.offset(); code.emit32(0);
+                        code.emit8(0x4E); code.emit8(0x8B); code.emit8(0x14); code.emit8(0xCE);
+                        code.emit8(0x4E); code.emit8(0x8B); code.emit8(0x1C); code.emit8(0xCA);
+                        if (callee.name == "sub") { code.emit8(0x4D); code.emit8(0x29); code.emit8(0xDA); }
+                        else if (callee.name == "mul") { code.emit8(0x4D); code.emit8(0x0F); code.emit8(0xAF); code.emit8(0xD3); }
+                        else { code.emit8(0x4D); code.emit8(0x01); code.emit8(0xDA); }
+                        code.emit8(0x4E); code.emit8(0x89); code.emit8(0x14); code.emit8(0xCF);
+                        code.emit8(0x49); code.emit8(0xFF); code.emit8(0xC1);
+                        code.emit8(0xE9); size_t jAmB = code.offset(); code.emit32(0);
+                        code.patchRel32(jAmB, amL);
+                        code.patchRel32(jAmD, code.offset());
+                        outKind = ValKind::ARRAY;
+                        return true;
+                    }
+                    if (callee.name == "scale" && n.children.size() == 1) {
+                        ValKind a = ValKind::INT, b = ValKind::INT;
+                        if (!emitExpr(ast, callee.left, a, err)) return false;
+                        code.emit8(0x50);
+                        if (!emitExpr(ast, n.children[0], b, err)) return false;
+                        code.emit8(0x59);
+                        code.emit8(0x50); code.emit8(0x51);
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x39);
+                        code.emitRel32Call(stubs.arrAlloc);
+                        code.emit8(0x59); code.emit8(0x5A);
+                        code.emit8(0x4C); code.emit8(0x8B); code.emit8(0x01);
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x71); code.emit8(16);
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x78); code.emit8(16);
+                        code.emit8(0x45); code.emit8(0x31); code.emit8(0xC9);
+                        size_t scL = code.offset();
+                        code.emit8(0x4D); code.emit8(0x39); code.emit8(0xC1);
+                        code.emit8(0x0F); code.emit8(0x83); size_t jScD = code.offset(); code.emit32(0);
+                        code.emit8(0x4E); code.emit8(0x8B); code.emit8(0x14); code.emit8(0xCE);
+                        code.emit8(0x4C); code.emit8(0x0F); code.emit8(0xAF); code.emit8(0xD2);
+                        code.emit8(0x4E); code.emit8(0x89); code.emit8(0x14); code.emit8(0xCF);
+                        code.emit8(0x49); code.emit8(0xFF); code.emit8(0xC1);
+                        code.emit8(0xE9); size_t jScB = code.offset(); code.emit32(0);
+                        code.patchRel32(jScB, scL);
+                        code.patchRel32(jScD, code.offset());
+                        outKind = ValKind::ARRAY;
+                        return true;
+                    }
                     err = "unsupported method call in true AOT build: " + callee.name;
                     return false;
                 }
@@ -2107,6 +2193,94 @@ private:
                 return true;
             }
             err = "unsupported baremetal." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "system") {
+            if (fn == "join" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.pathJoin);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if ((fn == "dirname" || fn == "basename" || fn == "ext") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(fn == "dirname" ? stubs.pathDirname :
+                                   fn == "basename" ? stubs.pathBasename : stubs.pathExt);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "normalize" && args.size() == 1) {
+                return emitExpr(ast, args[0], outKind, err);
+            }
+            if (fn == "tempDir" && args.empty()) {
+                size_t hdrOff = addStrObjLiteral("/tmp");
+                code.emit8(0x48); code.emit8(0xB8);
+                rodataFixups.push_back({code.offset(), hdrOff});
+                code.emit64(0);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "exit" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emit8(0xB8); code.emit32(60);
+                code.emit8(0x0F); code.emit8(0x05);
+                outKind = ValKind::INT;
+                return true;
+            }
+            err = "unsupported system." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "system") {
+            if (fn == "join" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.pathJoin);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if ((fn == "dirname" || fn == "basename" || fn == "ext") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(fn == "dirname" ? stubs.pathDirname :
+                                   fn == "basename" ? stubs.pathBasename : stubs.pathExt);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "normalize" && args.size() == 1) {
+                return emitExpr(ast, args[0], outKind, err);
+            }
+            if (fn == "tempDir" && args.empty()) {
+                size_t hdrOff = addStrObjLiteral("/tmp");
+                code.emit8(0x48); code.emit8(0xB8);
+                rodataFixups.push_back({code.offset(), hdrOff});
+                code.emit64(0);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "exit" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emit8(0xB8); code.emit32(60);
+                code.emit8(0x0F); code.emit8(0x05);
+                outKind = ValKind::INT;
+                return true;
+            }
+            err = "unsupported system." + fn + " in true AOT build";
             return false;
         }
         if (mod == "simd") {
@@ -2780,6 +2954,17 @@ private:
                 code.emit8(0x5E);
                 code.emit8(0x5F);
                 code.emitRel32Call(stubs.strReplace);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "template" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.strTemplate);
                 outKind = ValKind::STRING;
                 return true;
             }

@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 267-g011-wave-l-math-simd-system.md
-- ID: 267
+- Task: 268-g011-wave-m-system-template-array-ops.md
+- ID: 268
 - Status: active
 - Goal: G011

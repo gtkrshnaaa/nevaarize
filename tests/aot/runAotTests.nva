@@ -194,8 +194,13 @@ function main(): void {
     sys.writeAtomic(s27, "import stdlib simd as simd\nfunction main(): void {\n    print(simd.level() >= 1)\n    print(simd.VectorDot([1.0, 2.0, 3.0], [4.0, 5.0, 6.0]))\n    print(simd.Sum([1.5, 2.5, 4.0]))\n}\nmain()\n")
     checkTrueAot(bin, s27, o27, "simd_cpuid_and_vector_dot", "1\n32.0\n8.0")
 
+    s28 = sys.join(workDir, "syspath.nva")
+    o28 = sys.join(workDir, "syspath")
+    sys.writeAtomic(s28, "import stdlib system as sys\nimport stdlib string as s\nfunction main(): void {\n    p = sys.join(\"/tmp/dir\", \"file.nva\")\n    print(sys.dirname(p))\n    print(sys.basename(p))\n    print(sys.ext(p))\n    print(s.template(\"a={{x}} b={{y}}\", {\"x\": \"1\", \"y\": \"2\"}))\n    a = [1, 2, 3]\n    b = [4, 5, 6]\n    print(a.add(b).sum())\n    print(a.scale(3).sum())\n}\nmain()\n")
+    checkTrueAot(bin, s28, o28, "system_path_template_array_ops", "/tmp/dir\nfile.nva\n.nva\na=1 b=2\n21.0\n18.0")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 true AOT suite: 27/27")
+    print("[SUMMARY] G011 true AOT suite: 28/28")
 }
 
 main()

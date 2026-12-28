@@ -1544,6 +1544,137 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(48);
     code.emit8(0x5D);
     code.emit8(0xC3);
+
+    // Helper lambda to allocate a small constant StrObj in-line on heap
+    auto emitHeapConstStr = [&](const char* lit, size_t n) {
+        size_t sz = (16 + n + 15) & ~size_t(15);
+        code.emit8(0xBF); code.emit32(static_cast<uint32_t>(sz));
+        code.emitRel32Call(stubs.allocBytes);
+        code.emit8(0x48); code.emit8(0x8D); code.emit8(0x48); code.emit8(16);
+        code.emit8(0x48); code.emit8(0x89); code.emit8(0x08);
+        code.emit8(0x48); code.emit8(0xC7); code.emit8(0x40); code.emit8(8); code.emit32(static_cast<uint32_t>(n));
+        for (size_t i = 0; i < n; ++i) {
+            code.emit8(0xC6); code.emit8(0x40); code.emit8(static_cast<uint8_t>(16 + i));
+            code.emit8(static_cast<uint8_t>(lit[i]));
+        }
+    };
+
+    // pathJoin(rdi=a, rsi=b) -> rax=StrObj* (a + "/" + b)
+    stubs.pathJoin = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xFC); // r12 = a
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xF5); // r13 = b
+    emitHeapConstStr("/", 1);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6); // rsi = "/"
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7); // rdi = a
+    code.emitRel32Call(stubs.strConcat);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7); // rdi = a + "/"
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEE); // rsi = b
+    code.emitRel32Call(stubs.strConcat);
+    code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x5D); code.emit8(0xC3);
+
+    // pathDirname(rdi=p) -> rax=StrObj* (substring before last '/')
+    stubs.pathDirname = code.offset();
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x4F); code.emit8(8); // rcx = len
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x07);                // rax = ptr
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xCA);                // rdx = i = len
+    size_t pdL = code.offset();
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xD2);
+    code.emit8(0x0F); code.emit8(0x84); size_t jPdDot = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xCA);
+    code.emit8(0x80); code.emit8(0x3C); code.emit8(0x10); code.emit8('/');
+    code.emit8(0x0F); code.emit8(0x85); size_t jPdB = code.offset(); code.emit32(0);
+    code.patchRel32(jPdB, pdL);
+    code.emit8(0x31); code.emit8(0xF6); // rsi = 0, rdx = slashIdx
+    code.emit8(0xE9); size_t jPdTail = code.offset(); code.emit32(0);
+    code.patchRel32(jPdTail, stubs.strSubstr);
+    code.patchRel32(jPdDot, code.offset());
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    emitHeapConstStr(".", 1);
+    code.emit8(0x5D); code.emit8(0xC3);
+
+    // pathBasename(rdi=p) -> rax=StrObj* (substring after last '/')
+    stubs.pathBasename = code.offset();
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x57); code.emit8(8); // rdx = len
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x07);                // rax = ptr
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xD6);                // rsi = i = len
+    size_t pbL = code.offset();
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xF6);
+    code.emit8(0x0F); code.emit8(0x84); size_t jPbGo = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xCE);
+    code.emit8(0x80); code.emit8(0x3C); code.emit8(0x30); code.emit8('/');
+    code.emit8(0x0F); code.emit8(0x85); size_t jPbB = code.offset(); code.emit32(0);
+    code.patchRel32(jPbB, pbL);
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC6); // start = slashIdx + 1
+    code.patchRel32(jPbGo, code.offset());
+    code.emit8(0xE9); size_t jPbTail = code.offset(); code.emit32(0);
+    code.patchRel32(jPbTail, stubs.strSubstr);
+
+    // pathExt(rdi=p) -> rax=StrObj* (extension including '.' after last '/', or "")
+    stubs.pathExt = code.offset();
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x57); code.emit8(8); // rdx = len
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x07);                // rax = ptr
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xD6);                // rsi = i = len
+    size_t peL = code.offset();
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xF6);
+    code.emit8(0x0F); code.emit8(0x84); size_t jPeNone = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xCE);
+    code.emit8(0x80); code.emit8(0x3C); code.emit8(0x30); code.emit8('/');
+    code.emit8(0x0F); code.emit8(0x84); size_t jPeNone2 = code.offset(); code.emit32(0);
+    code.emit8(0x80); code.emit8(0x3C); code.emit8(0x30); code.emit8('.');
+    code.emit8(0x0F); code.emit8(0x85); size_t jPeB = code.offset(); code.emit32(0);
+    code.patchRel32(jPeB, peL);
+    code.emit8(0xE9); size_t jPeTail = code.offset(); code.emit32(0);
+    code.patchRel32(jPeTail, stubs.strSubstr);
+    code.patchRel32(jPeNone, code.offset());
+    code.patchRel32(jPeNone2, code.offset());
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    emitHeapConstStr("", 0);
+    code.emit8(0x5D); code.emit8(0xC3);
+
+    // strTemplate(rdi=tmpl, rsi=MapObj*) -> rax=StrObj* (replaces "{{key}}" with str val)
+    stubs.strTemplate = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55);
+    code.emit8(0x41); code.emit8(0x56); code.emit8(0x41); code.emit8(0x57);
+    code.emit8(0x53);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xFC); // r12 = result str
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xF5); // r13 = map
+    emitHeapConstStr("{{", 2);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC6); // r14 = "{{"
+    emitHeapConstStr("}}", 2);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC7); // r15 = "}}"
+    code.emit8(0x31); code.emit8(0xDB);                   // rbx = i = 0
+    size_t stL = code.offset();
+    code.emit8(0x49); code.emit8(0x3B); code.emit8(0x5D); code.emit8(0); // cmp i, map->len
+    code.emit8(0x0F); code.emit8(0x83); size_t jStDone = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0x6B); code.emit8(0xC3); code.emit8(24);
+    code.emit8(0x49); code.emit8(0x03); code.emit8(0x45); code.emit8(16); // rax = &entries[i]
+    code.emit8(0x50); // save entryPtr
+    // placeholder = "{{" + entry.key + "}}"
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF7);
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x30); // rsi = key
+    code.emitRel32Call(stubs.strConcat);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xFE);
+    code.emitRel32Call(stubs.strConcat);
+    code.emit8(0x59); // rcx = entryPtr
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x51); code.emit8(8); // rdx = val (assumed StrObj*)
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6); // rsi = placeholder
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7); // rdi = result
+    code.emitRel32Call(stubs.strReplace);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC4); // r12 = result
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC3);
+    code.emit8(0xE9); size_t jStB = code.offset(); code.emit32(0);
+    code.patchRel32(jStB, stL);
+    code.patchRel32(jStDone, code.offset());
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE0);
+    code.emit8(0x5B);
+    code.emit8(0x41); code.emit8(0x5F); code.emit8(0x41); code.emit8(0x5E);
+    code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x5D); code.emit8(0xC3);
     return stubs;
 }
 

@@ -126,6 +126,11 @@ struct RuntimeStubs {
     size_t strReplace = 0;    // rdi=s, rsi=old, rdx=new -> rax=StrObj*
     size_t strSplit = 0;      // rdi=s, rsi=delim -> rax=ArrObj* of StrObj*
     size_t timeFormatUtc = 0; // no args -> rax=StrObj* "YYYY-MM-DD HH:MM:SS"
+    size_t strTemplate = 0;   // rdi=tmpl, rsi=MapObj* -> rax=StrObj*
+    size_t pathJoin = 0;      // rdi=a, rsi=b -> rax=StrObj*
+    size_t pathDirname = 0;   // rdi=p -> rax=StrObj*
+    size_t pathBasename = 0;  // rdi=p -> rax=StrObj*
+    size_t pathExt = 0;       // rdi=p -> rax=StrObj*
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);
