@@ -3,5 +3,8 @@
 <div class="eyebrow">Advisory &amp; Delivery</div>
 <h1>Engineering Services</h1>
 <p class="lead">Architecture audits, zero-dependency migrations, and automated content pipelines.</p>
+<div class="banner-media">
+    <img src="/assets/hero-systems.jpg" alt="Minimalist aluminum systems architecture" loading="eager">
+</div>
 <div class="grid">{{{ itemsHtml }}}</div>
 @endsection

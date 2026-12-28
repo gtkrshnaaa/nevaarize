@@ -1,11 +1,32 @@
 @section(title)Home@endsection
 @section(content)
 <section class="hero">
-    <div class="eyebrow">Linux x86-64 Systems Engineering</div>
-    <h1>{{ headline }}</h1>
-    <p class="lead">{{ subheadline }}</p>
-    <a class="btn btn-primary" href="/products">Explore Products</a>
-    <a class="btn" href="/admin">Open CMS &amp; AI Studio</a>
+    <div>
+        <div class="eyebrow">Linux x86-64 Systems Engineering</div>
+        <h1>{{ headline }}</h1>
+        <p class="lead">{{ subheadline }}</p>
+        <div class="hero-actions">
+            <a class="btn btn-primary" href="/products">Explore Products</a>
+            <a class="btn" href="/admin">Open CMS &amp; AI Studio</a>
+        </div>
+    </div>
+    <div class="hero-media">
+        <img src="/assets/hero-systems.jpg" alt="Minimalist aluminum systems architecture" loading="eager">
+    </div>
+</section>
+<section class="metrics-strip" aria-label="Platform highlights">
+    <div class="metric">
+        <div class="metric-val">Zero Deps</div>
+        <div class="metric-label">Pure Nevaarize runtime &amp; static ELF64 CLI</div>
+    </div>
+    <div class="metric">
+        <div class="metric-val">Sub-ms</div>
+        <div class="metric-label">Atomic JSON store &amp; compiled view cache</div>
+    </div>
+    <div class="metric">
+        <div class="metric-val">RBAC + CSRF</div>
+        <div class="metric-label">PBKDF2-HMAC auth, throttling &amp; CSP headers</div>
+    </div>
 </section>
 <h2>Featured Products</h2>
 <div class="grid">{{{ productsHtml }}}</div>

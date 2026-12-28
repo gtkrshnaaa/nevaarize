@@ -9,7 +9,7 @@
 <body>
     <header class="site-header">
         <div class="wrap nav">
-            <a class="brand" href="/">Kestrel Systems</a>
+            <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">K</span>Kestrel Systems</a>
             <nav class="nav-links" aria-label="Primary navigation">
                 <a href="/products">Products</a>
                 <a href="/services">Services</a>
