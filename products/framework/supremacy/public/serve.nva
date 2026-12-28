@@ -1,0 +1,65 @@
+import stdlib http as srv
+import stdlib system as sys
+import "../engine/bone.nva" as bone
+import "../engine/errors.nva" as errors
+import "../engine/view.nva" as view
+
+function toHttpResponse(resp) {
+    return srv.Response(resp.status, {"Content-Type": resp.contentType}, resp.body)
+}
+
+function handleHome(req) {
+    layoutPath: string = "../views/layouts/base.bone.nva"
+    pagePath: string = "../views/welcome.bone.nva"
+    features: array<string> = [
+        "Native Linux x86-64 JIT & freestanding AOT",
+        "Pure .nva .bone.nva template engine (auto HTML-escaped)",
+        "Typed MVC architecture with deep engine/ core",
+        "Zero external dependencies"
+    ]
+    res = view.renderWelcomePage(
+        layoutPath,
+        pagePath,
+        "Supremacy Web Framework",
+        "Served live from localhost by pure Nevaarize and .bone.nva templates.",
+        features,
+        true
+    )
+    if (!res.ok) {
+        errResp = errors.formatErrorDetailed(500, "Template Load Error", res.error, req["method"], req["path"], "Run from repository root or verify views/ paths exist.", "fullstack")
+        return toHttpResponse(errResp)
+    }
+    return srv.Response(200, {"Content-Type": "text/html; charset=utf-8"}, res.html)
+}
+
+function handleHealth(req) {
+    body: string = "{\"status\":\"ok\",\"framework\":\"supremacy\",\"mode\":\"fullstack\",\"db\":\"sqlite\",\"path\":\"" + req["path"] + "\"}"
+    return srv.Response(200, {"Content-Type": "application/json; charset=utf-8"}, body)
+}
+
+function handleErrorDemo(req) {
+    errResp = errors.formatErrorDetailed(500, "Demo Server Error", "Simulated unhandled failure for inspecting error output.", req["method"], req["path"], "Inspect the handler function or check route configuration.", "fullstack")
+    return toHttpResponse(errResp)
+}
+
+function handleNotFound(req) {
+    errResp = errors.notFoundDetailed(req["method"], req["path"], "fullstack")
+    return toHttpResponse(errResp)
+}
+
+function main(): void {
+    port: int = 8088
+    args = sys.args()
+    if (len(args) > 0) {
+        port = int(args[0])
+    }
+    server = srv.Server(port)
+    srv.Route(server, "GET", "/", handleHome)
+    srv.Route(server, "GET", "/api/health", handleHealth)
+    srv.Route(server, "GET", "/error-demo", handleErrorDemo)
+    srv.Route(server, "GET", "/*", handleNotFound)
+    print("Supremacy listening on http://127.0.0.1:" + str(port))
+    srv.Listen(server)
+}
+
+main()

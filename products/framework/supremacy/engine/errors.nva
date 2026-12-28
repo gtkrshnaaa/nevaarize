@@ -1,16 +1,40 @@
 import "./bone.nva" as bone
 import "./http.nva" as http
 
-function formatError(status: int, message: string, mode: string) {
+function formatErrorDetailed(status: int, title: string, message: string, method: string, path: string, hint: string, mode: string) {
     if (mode == "api") {
-        body: string = "{\"status\":" + str(status) + ",\"error\":\"" + message + "\"}"
+        body: string = "{\"status\":" + str(status) + ",\"title\":\"" + title + "\",\"error\":\"" + message + "\",\"method\":\"" + method + "\",\"path\":\"" + path + "\",\"hint\":\"" + hint + "\"}"
         return http.jsonResponse(status, body)
     }
-    escaped: string = bone.escapeHtml(message)
-    html: string = "<!DOCTYPE html><html><head><title>Error " + str(status) + "</title></head><body><h1>Error " + str(status) + "</h1><p>" + escaped + "</p></body></html>"
+    safeTitle: string = bone.escapeHtml(title)
+    safeMsg: string = bone.escapeHtml(message)
+    safeMethod: string = bone.escapeHtml(method)
+    safePath: string = bone.escapeHtml(path)
+    safeHint: string = bone.escapeHtml(hint)
+    html: string = "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>" + str(status) + " " + safeTitle + "</title>"
+    html = html + "<style>body{margin:0;background:#0a0a0a;color:#e5e5e5;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;padding:40px 24px}.card{max-width:720px;margin:0 auto;border:1px solid #262626;border-radius:10px;padding:28px;background:#111}.code{color:#f87171;font-size:13px;letter-spacing:.08em;text-transform:uppercase}.title{margin:8px 0 16px;font-size:24px;color:#fff}.meta{background:#171717;border:1px solid #262626;border-radius:6px;padding:12px 14px;margin:14px 0;font-size:13px}.hint{color:#a3a3a3;font-size:13px;margin-top:16px;border-top:1px solid #262626;padding-top:12px}</style></head><body>"
+    html = html + "<div class=\"card\"><div class=\"code\">HTTP " + str(status) + "</div>"
+    html = html + "<h1 class=\"title\">" + safeTitle + "</h1>"
+    html = html + "<p>" + safeMsg + "</p>"
+    html = html + "<div class=\"meta\">" + safeMethod + " " + safePath + "</div>"
+    html = html + "<div class=\"hint\">Hint: " + safeHint + "</div></div></body></html>"
     return http.htmlResponse(status, html)
 }
 
+function formatError(status: int, message: string, mode: string) {
+    title: string = "Request Error"
+    if (status == 404) {
+        title = "Not Found"
+    } elif (status >= 500) {
+        title = "Internal Server Error"
+    }
+    return formatErrorDetailed(status, title, message, "-", "-", "Check request path and server logs.", mode)
+}
+
+function notFoundDetailed(method: string, path: string, mode: string) {
+    return formatErrorDetailed(404, "Route Not Found", "No registered handler matched this URL.", method, path, "Verify the route in routes/web.nva or routes/api.nva.", mode)
+}
+
 function notFound(path: string, mode: string) {
-    return formatError(404, "Route not found: " + path, mode)
+    return notFoundDetailed("GET", path, mode)
 }
