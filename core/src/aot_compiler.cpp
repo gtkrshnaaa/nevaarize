@@ -936,6 +936,7 @@ private:
                             const std::string& mod = mit->second;
                             const std::string& fn = c.name;
                             if (mod == "math") return ValKind::FLOAT;
+                            if (mod == "time" && fn == "format") return ValKind::STRING;
                             if (mod == "baremetal") {
                                 if (fn == "readF64" || fn == "readF32") return ValKind::FLOAT;
                                 if (fn == "epollWait") return ValKind::ARRAY;
@@ -946,6 +947,7 @@ private:
                                     fn == "toUpperCase" || fn == "toUpper" || fn == "upper" ||
                                     fn == "toLowerCase" || fn == "toLower" || fn == "lower" ||
                                     fn == "trim" || fn == "replace") return ValKind::STRING;
+                                if (fn == "split") return ValKind::ARRAY;
                                 if (fn == "contains" || fn == "startsWith" || fn == "endsWith") return ValKind::BOOL;
                                 return ValKind::INT;
                             }
@@ -982,10 +984,19 @@ private:
             auto it = emap.find(n.name);
             if (it != emap.end()) return it->second;
         }
-        if (n.type == NodeType::CALL && n.left != INVALID_NODE &&
-            ast.get(n.left).type == NodeType::IDENTIFIER) {
-            auto it = fnSigs.find(ast.get(n.left).name);
-            if (it != fnSigs.end()) return it->second.retElem;
+        if (n.type == NodeType::CALL && n.left != INVALID_NODE) {
+            const ASTNode& c = ast.get(n.left);
+            if (c.type == NodeType::MEMBER_ACCESS && c.left != INVALID_NODE &&
+                ast.get(c.left).type == NodeType::IDENTIFIER) {
+                auto mit = stdlibAliases_.find(ast.get(c.left).name);
+                if (mit != stdlibAliases_.end() && mit->second == "string" && c.name == "split") {
+                    return ValKind::STRING;
+                }
+            }
+            if (c.type == NodeType::IDENTIFIER) {
+                auto it = fnSigs.find(c.name);
+                if (it != fnSigs.end()) return it->second.retElem;
+            }
         }
         return ValKind::INT;
     }
@@ -1763,6 +1774,11 @@ private:
                 outKind = ValKind::FLOAT;
                 return true;
             }
+            if (fn == "format") {
+                code.emitRel32Call(stubs.timeFormatUtc);
+                outKind = ValKind::STRING;
+                return true;
+            }
             if (fn == "sleep" && args.size() == 1) {
                 ValKind ak = ValKind::INT;
                 if (!emitExpr(ast, args[0], ak, err)) return false;
@@ -2490,6 +2506,17 @@ private:
                 code.emit8(0x5F);
                 code.emitRel32Call(stubs.strReplace);
                 outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "split" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.strSplit);
+                outKind = ValKind::ARRAY;
                 return true;
             }
             err = "unsupported string." + fn + " in true AOT build";

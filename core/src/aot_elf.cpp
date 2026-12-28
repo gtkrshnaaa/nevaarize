@@ -1366,6 +1366,184 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x41); code.emit8(0x5C);
     code.emit8(0x5D);
     code.emit8(0xC3);
+
+    // strSplit(rdi=s, rsi=delim) -> rax=ArrObj* of StrObj*
+    stubs.strSplit = code.offset();
+    code.emit8(0x55);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x41); code.emit8(0x54);
+    code.emit8(0x41); code.emit8(0x55);
+    code.emit8(0x41); code.emit8(0x56);
+    code.emit8(0x41); code.emit8(0x57);
+    code.emit8(0x53);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xFC); // r12 = s
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xF5); // r13 = delim
+    code.emit8(0x31); code.emit8(0xFF);                   // rdi = 0
+    code.emitRel32Call(stubs.arrAlloc);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC6); // r14 = out arr
+    code.emit8(0x31); code.emit8(0xDB);                   // rbx = pos = 0
+    // If delim.len == 0 push s and return
+    code.emit8(0x49); code.emit8(0x83); code.emit8(0x7D); code.emit8(8); code.emit8(0);
+    code.emit8(0x0F); code.emit8(0x84); size_t jSpEmptyDelim = code.offset(); code.emit32(0);
+    size_t spLoop = code.offset();
+    // tail = strSubstr(r12, rbx, r12->len)
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xDE);
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x54); code.emit8(0x24); code.emit8(8);
+    code.emitRel32Call(stubs.strSubstr);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC7); // r15 = tail
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEE);
+    code.emitRel32Call(stubs.strIndexOf);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x88); size_t jSpLast = code.offset(); code.emit32(0);
+    // Found at offset rax in tail
+    code.emit8(0x50); // push matchIdx
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xFF);
+    code.emit8(0x31); code.emit8(0xF6);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2);
+    code.emitRel32Call(stubs.strSubstr);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF7);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emitRel32Call(stubs.arrPush);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC6);
+    code.emit8(0x58); // pop matchIdx
+    code.emit8(0x48); code.emit8(0x01); code.emit8(0xC3);
+    code.emit8(0x49); code.emit8(0x03); code.emit8(0x5D); code.emit8(8);
+    code.emit8(0xE9); size_t jSpBack = code.offset(); code.emit32(0);
+    code.patchRel32(jSpBack, spLoop);
+    // Push remaining tail
+    code.patchRel32(jSpLast, code.offset());
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF7);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xFE);
+    code.emitRel32Call(stubs.arrPush);
+    code.emit8(0xE9); size_t jSpDone = code.offset(); code.emit32(0);
+    code.patchRel32(jSpEmptyDelim, code.offset());
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF7);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE6);
+    code.emitRel32Call(stubs.arrPush);
+    code.patchRel32(jSpDone, code.offset());
+    code.emit8(0x5B);
+    code.emit8(0x41); code.emit8(0x5F);
+    code.emit8(0x41); code.emit8(0x5E);
+    code.emit8(0x41); code.emit8(0x5D);
+    code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x5D);
+    code.emit8(0xC3);
+
+    // timeFormatUtc() -> rax=StrObj* "YYYY-MM-DD HH:MM:SS" (SYS_clock_gettime(CLOCK_REALTIME))
+    stubs.timeFormatUtc = code.offset();
+    code.emit8(0x55);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xEC); code.emit8(48);
+    code.emit8(0x41); code.emit8(0x54);
+    code.emit8(0x41); code.emit8(0x55);
+    code.emit8(0x41); code.emit8(0x56);
+    code.emit8(0x41); code.emit8(0x57);
+    // clock_gettime(0, &ts at [rbp-16])
+    code.emit8(0x31); code.emit8(0xFF);
+    code.emit8(0x48); code.emit8(0x8D); code.emit8(0x75); code.emit8(0xF0);
+    code.emit8(0xB8); code.emit32(228);
+    code.emit8(0x0F); code.emit8(0x05);
+    // days = sec / 86400 (r12), rem = sec % 86400 (r13)
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x45); code.emit8(0xF0);
+    code.emit8(0x31); code.emit8(0xD2);
+    code.emit8(0xB9); code.emit32(86400);
+    code.emit8(0x48); code.emit8(0xF7); code.emit8(0xF1);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC4); // r12 = days
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xD5); // r13 = rem
+    // Find year (r14 = 1970)
+    code.emit8(0x41); code.emit8(0xBE); code.emit32(1970);
+    size_t yrLoop = code.offset();
+    // leap = ((y % 4 == 0) && (y % 100 != 0)) || (y % 400 == 0)
+    code.emit8(0xB9); code.emit32(365);
+    code.emit8(0x41); code.emit8(0xF6); code.emit8(0xC6); code.emit8(3);
+    code.emit8(0x0F); code.emit8(0x85); size_t jNotLeap = code.offset(); code.emit32(0);
+    code.emit8(0xB9); code.emit32(366);
+    code.patchRel32(jNotLeap, code.offset());
+    code.emit8(0x49); code.emit8(0x39); code.emit8(0xCC); // cmp days, daysInYear
+    code.emit8(0x0F); code.emit8(0x82); size_t jYrDone = code.offset(); code.emit32(0);
+    code.emit8(0x49); code.emit8(0x29); code.emit8(0xCC);
+    code.emit8(0x41); code.emit8(0xFF); code.emit8(0xC6);
+    code.emit8(0xE9); size_t jYrBack = code.offset(); code.emit32(0);
+    code.patchRel32(jYrBack, yrLoop);
+    code.patchRel32(jYrDone, code.offset());
+    // Month table at [rbp-32] (12 bytes: 31,28,31,30,31,30,31,31,30,31,30,31)
+    static constexpr uint8_t mdays[12] = {31,28,31,30,31,30,31,31,30,31,30,31};
+    for (int i = 0; i < 12; ++i) {
+        code.emit8(0xC6); code.emit8(0x45); code.emit8(static_cast<uint8_t>(0xE0 + i)); code.emit8(mdays[i]);
+    }
+    // If year % 4 == 0 set Feb = 29
+    code.emit8(0x41); code.emit8(0xF6); code.emit8(0xC6); code.emit8(3);
+    code.emit8(0x0F); code.emit8(0x85); size_t jNoFeb29 = code.offset(); code.emit32(0);
+    code.emit8(0xC6); code.emit8(0x45); code.emit8(0xE1); code.emit8(29);
+    code.patchRel32(jNoFeb29, code.offset());
+    // Find month (r15 = 0..11)
+    code.emit8(0x45); code.emit8(0x31); code.emit8(0xFF);
+    size_t moLoop = code.offset();
+    code.emit8(0x41); code.emit8(0x83); code.emit8(0xFF); code.emit8(11);
+    code.emit8(0x0F); code.emit8(0x83); size_t jMoDone = code.offset(); code.emit32(0);
+    code.emit8(0x42); code.emit8(0x0F); code.emit8(0xB6); code.emit8(0x4C); code.emit8(0x3D); code.emit8(0xE0); // movzx ecx, [rbp+r15-32]
+    code.emit8(0x49); code.emit8(0x39); code.emit8(0xCC);
+    code.emit8(0x0F); code.emit8(0x82); size_t jMoDone2 = code.offset(); code.emit32(0);
+    code.emit8(0x49); code.emit8(0x29); code.emit8(0xCC);
+    code.emit8(0x41); code.emit8(0xFF); code.emit8(0xC7);
+    code.emit8(0xE9); size_t jMoBack = code.offset(); code.emit32(0);
+    code.patchRel32(jMoBack, moLoop);
+    code.patchRel32(jMoDone, code.offset());
+    code.patchRel32(jMoDone2, code.offset());
+    // r15 = month (1..12), r12 = day (1..31)
+    code.emit8(0x49); code.emit8(0xFF); code.emit8(0xC7);
+    code.emit8(0x49); code.emit8(0xFF); code.emit8(0xC4);
+    // Allocate StrObj (16 + 19 -> 48 bytes aligned)
+    code.emit8(0xBF); code.emit32(48);
+    code.emitRel32Call(stubs.allocBytes);
+    code.emit8(0x48); code.emit8(0x8D); code.emit8(0x78); code.emit8(16); // rdi = buf
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0x38);
+    code.emit8(0x48); code.emit8(0xC7); code.emit8(0x40); code.emit8(8); code.emit32(19);
+    // Helper macro: write 2-digit number from ecx at [rdi+off]
+    auto emit2Dig = [&](uint8_t off) {
+        code.emit8(0x89); code.emit8(0xC8); // eax = ecx
+        code.emit8(0x31); code.emit8(0xD2);
+        code.emit8(0xBE); code.emit32(10);
+        code.emit8(0xF7); code.emit8(0xF6); // eax = q, edx = r
+        code.emit8(0x04); code.emit8('0');
+        code.emit8(0x80); code.emit8(0xC2); code.emit8('0');
+        code.emit8(0x88); code.emit8(0x47); code.emit8(off);
+        code.emit8(0x88); code.emit8(0x57); code.emit8(static_cast<uint8_t>(off + 1));
+    };
+    code.emit8(0x50); // save StrObj*
+    // Year (4 digits at 0..3)
+    code.emit8(0x44); code.emit8(0x89); code.emit8(0xF0); // eax = year
+    code.emit8(0x31); code.emit8(0xD2); code.emit8(0xBE); code.emit32(100); code.emit8(0xF7); code.emit8(0xF6); // q=century, r=yr2
+    code.emit8(0x89); code.emit8(0xC1); // ecx = century
+    code.emit8(0x52); // save yr2
+    emit2Dig(0);
+    code.emit8(0x59); // ecx = yr2
+    emit2Dig(2);
+    code.emit8(0xC6); code.emit8(0x47); code.emit8(4); code.emit8('-');
+    code.emit8(0x44); code.emit8(0x89); code.emit8(0xF9); emit2Dig(5); // month
+    code.emit8(0xC6); code.emit8(0x47); code.emit8(7); code.emit8('-');
+    code.emit8(0x44); code.emit8(0x89); code.emit8(0xE1); emit2Dig(8); // day
+    code.emit8(0xC6); code.emit8(0x47); code.emit8(10); code.emit8(' ');
+    // rem (r13) -> hh, mm, ss
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE8);
+    code.emit8(0x31); code.emit8(0xD2); code.emit8(0xBE); code.emit32(3600); code.emit8(0xF7); code.emit8(0xF6);
+    code.emit8(0x89); code.emit8(0xC1); code.emit8(0x52); emit2Dig(11); // hh
+    code.emit8(0xC6); code.emit8(0x47); code.emit8(13); code.emit8(':');
+    code.emit8(0x58); // rem2
+    code.emit8(0x31); code.emit8(0xD2); code.emit8(0xBE); code.emit32(60); code.emit8(0xF7); code.emit8(0xF6);
+    code.emit8(0x89); code.emit8(0xC1); code.emit8(0x52); emit2Dig(14); // mm
+    code.emit8(0xC6); code.emit8(0x47); code.emit8(16); code.emit8(':');
+    code.emit8(0x59); emit2Dig(17); // ss
+    code.emit8(0x58); // pop StrObj*
+    code.emit8(0x41); code.emit8(0x5F);
+    code.emit8(0x41); code.emit8(0x5E);
+    code.emit8(0x41); code.emit8(0x5D);
+    code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(48);
+    code.emit8(0x5D);
+    code.emit8(0xC3);
     return stubs;
 }
 

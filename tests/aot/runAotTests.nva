@@ -184,8 +184,13 @@ function main(): void {
     sys.writeAtomic(s25, "import stdlib string as s\nfunction main(): void {\n    print(s.replace(\"a-b-c\", \"-\", \"::\"))\n}\nmain()\n")
     checkTrueAot(bin, s25, o25, "string_replace_freestanding", "a::b::c")
 
+    s26 = sys.join(workDir, "split.nva")
+    o26 = sys.join(workDir, "split")
+    sys.writeAtomic(s26, "import stdlib string as s\nfunction main(): void {\n    parts = s.split(\"one,two,three\", \",\")\n    print(parts.size())\n    print(parts[0])\n    print(parts[2])\n}\nmain()\n")
+    checkTrueAot(bin, s26, o26, "string_split_freestanding", "3\none\nthree")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 true AOT suite: 25/25")
+    print("[SUMMARY] G011 true AOT suite: 26/26")
 }
 
 main()

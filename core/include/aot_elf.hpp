@@ -124,6 +124,8 @@ struct RuntimeStubs {
     size_t arrRemove = 0;     // rdi=ArrObj*, rsi=idx -> rax=1/0
     size_t intToStr = 0;      // rdi=int64 -> rax=StrObj*
     size_t strReplace = 0;    // rdi=s, rsi=old, rdx=new -> rax=StrObj*
+    size_t strSplit = 0;      // rdi=s, rsi=delim -> rax=ArrObj* of StrObj*
+    size_t timeFormatUtc = 0; // no args -> rax=StrObj* "YYYY-MM-DD HH:MM:SS"
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);
