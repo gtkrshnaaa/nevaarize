@@ -114,7 +114,7 @@
                     <div class="nav-section-title">Advanced</div>
                     <ul class="nav-list">
                     <li><a href="jit.html" class="nav-link">JIT Compilation</a></li>
-                    <li><a href=\"aot.html\" class=\"nav-link\">AOT Compiler</a></li>
+                    <li><a href="aot.html" class="nav-link">AOT Compiler</a></li>
                     <li><a href="simd.html" class="nav-link">SIMD &amp; Performance</a></li>
                     <li><a href="stdlib.html" class="nav-link">Standard Library</a></li>
                     <li><a href="ai.html" class="nav-link">AI Library</a></li>
@@ -170,7 +170,7 @@
 <h2>Syntax, Naming, and Validator Diagnostics</h2>
 <ul>
   <li><strong>Underscore in an identifier</strong>: underscores are rejected everywhere. Use camelCase for variables, functions, parameters, fields, and aliases, and PascalCase for structs. One clean lexer error is emitted per offending identifier.</li>
-  <li><strong>Invalid escape or raw control character</strong>: allowed string escapes are <code>\n</code>, <code>\t</code>, <code>\r</code>, <code>\\</code>, <code>\"</code>, <code>\'</code>, and <code>\0</code>. Raw control characters, raw newlines inside strings, newlines after a backslash, and trailing backslashes at end of file are rejected.</li>
+  <li><strong>Invalid escape or raw control character</strong>: allowed string escapes are <code>\n</code>, <code>\t</code>, <code>\r</code>, <code>\\</code>, <code>"</code>, <code>\'</code>, and <code>\0</code>. Raw control characters, raw newlines inside strings, newlines after a backslash, and trailing backslashes at end of file are rejected.</li>
   <li><strong>Invalid numeric literal</strong>: floating-point literals require digits after the decimal point and a complete exponent when present. Forms such as <code>1.</code>, <code>1e</code>, <code>1e+</code>, and suffixes such as <code>12abc</code> are invalid.</li>
   <li><strong>Unexpected token after <code>return</code>, <code>throw</code>, or <code>import</code></strong>: end the statement with a newline or semicolon. <code>return</code> is valid only inside a function.</li>
   <li><strong>Missing parenthesis in a condition</strong>: <code>if</code>, <code>elif</code>, and <code>while</code> conditions require parentheses. Check unmatched braces and parentheses in block structure.</li>
