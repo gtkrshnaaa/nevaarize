@@ -1,150 +1,205 @@
+// Shared controller helpers for HTTP responses, compiled Bone view loading,
+// recursive @include resolution, and public card fragment rendering.
+
 import stdlib http as srv
 import stdlib string as s
 import "../../engine/bone.nva" as bone
-import "../../engine/cache.nva" as cache
 import "../../engine/errors.nva" as errors
 import "../../engine/middleware.nva" as mw
 import "../../engine/view.nva" as view
 
-function htmlResp(status: int, body: string) {
+// Wraps an HTML payload with default security headers (CSP, DENY, nosniff).
+function htmlResp(status: int, body: string): any {
     return srv.Response(status, mw.defaultSecurityHeaders(), body)
 }
 
-function jsonResp(status: int, body: string) {
+// Wraps a JSON payload with JSON content-type and security headers.
+function jsonResp(status: int, body: string): any {
     return srv.Response(status, mw.jsonSecurityHeaders(), body)
 }
 
-function redirectResp(location: string) {
-    return srv.Response(302, {"Content-Type": "text/plain; charset=utf-8", "Location": location, "X-Content-Type-Options": "nosniff"}, "Redirecting to " + location)
+// Returns an HTTP 302 redirect response with nosniff enabled.
+function redirectResp(location: string): any {
+    headers: map<string, string> = {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Location": location,
+        "X-Content-Type-Options": "nosniff"
+    }
+    return srv.Response(302, headers, "Redirecting to " + location)
 }
 
-function toHttpResponse(resp: any) {
+// Adapts an internal engine Response struct into a stdlib HTTP response.
+function toHttpResponse(resp: any): any {
     if (resp.contentType == "application/json; charset=utf-8") {
         return jsonResp(resp.status, resp.body)
     }
     return htmlResp(resp.status, resp.body)
 }
 
+// Safely extracts a string value from a dynamic form or query map.
 function fieldStr(fields: any, key: string, fallback: string): string {
-    val = fields[key]
+    val: any = fields[key]
     if (type(val) == 4) {
         return val
     }
     return fallback
 }
 
+// Converts a relative view path (such as "admin/partials/editArticle") into a
+// valid camel-safe identifier without underscores for Nevaarize compiled cache files.
+function toCacheIdent(prefix: string, name: string): string {
+    return prefix + s.replace(name, "/", "")
+}
+
+// Recursively expands @include(path) directives using compiled view cache artifacts.
 function resolveIncludes(html: string): string {
     out: string = html
     openTag: string = "@include("
     closeTag: string = ")"
+
     while (true) {
         startIdx: int = s.indexOf(out, openTag)
         if (startIdx < 0) {
             return out
         }
+
         nameStart: int = startIdx + len(openTag)
         tail: string = s.substring(out, nameStart, len(out) - nameStart)
         relEnd: int = s.indexOf(tail, closeTag)
         if (relEnd < 0) {
             return out
         }
+
         partialName: string = s.substring(tail, 0, relEnd)
-        cacheKeyName: string = "partial_" + s.replace(partialName, "/", "_")
-        loaded = view.loadCompiledTemplate("../storage/cache", cacheKeyName, "../views/" + partialName + ".bone.nva")
+        cacheKeyName: string = toCacheIdent("partial", partialName)
+        partialPath: string = "../views/" + partialName + ".bone.nva"
+        loaded: any = view.loadCompiledTemplate("../storage/cache", cacheKeyName, partialPath)
         if (!loaded.ok) {
             return out
         }
+
         out = bone.renderInclude(out, partialName, loaded.html)
     }
     return out
 }
 
-function renderSite(pageName: string) {
-    layout = view.loadCompiledTemplate("../storage/cache", "layoutSite", "../views/layouts/site.bone.nva")
+// Renders a public page inside the primary site layout (views/layouts/site.bone.nva).
+function renderSite(pageName: string): any {
+    layout: any = view.loadCompiledTemplate("../storage/cache", "layoutSite", "../views/layouts/site.bone.nva")
     if (!layout.ok) {
         return layout
     }
-    viewKey: string = "view_" + s.replace(pageName, "/", "_")
-    page = view.loadCompiledTemplate("../storage/cache", viewKey, "../views/" + pageName + ".bone.nva")
+
+    viewKey: string = toCacheIdent("view", pageName)
+    page: any = view.loadCompiledTemplate("../storage/cache", viewKey, "../views/" + pageName + ".bone.nva")
     if (!page.ok) {
         return page
     }
+
     out: string = bone.renderLayout(layout.html, page.html, "title")
     out = bone.renderLayout(out, page.html, "content")
     out = resolveIncludes(out)
     return view.makeViewResult(true, out, "")
 }
 
-function renderAdminLayout(pageName: string) {
-    layout = view.loadCompiledTemplate("../storage/cache", "layoutAdmin", "../views/layouts/admin.bone.nva")
+// Renders an admin studio page inside the fixed-sidebar admin layout.
+function renderAdminLayout(pageName: string): any {
+    layout: any = view.loadCompiledTemplate("../storage/cache", "layoutAdmin", "../views/layouts/admin.bone.nva")
     if (!layout.ok) {
         return layout
     }
-    viewKey: string = "view_" + s.replace(pageName, "/", "_")
-    page = view.loadCompiledTemplate("../storage/cache", viewKey, "../views/" + pageName + ".bone.nva")
+
+    viewKey: string = toCacheIdent("view", pageName)
+    page: any = view.loadCompiledTemplate("../storage/cache", viewKey, "../views/" + pageName + ".bone.nva")
     if (!page.ok) {
         return page
     }
+
     out: string = bone.renderLayout(layout.html, page.html, "title")
     out = bone.renderLayout(out, page.html, "content")
     out = resolveIncludes(out)
     return view.makeViewResult(true, out, "")
 }
 
+// Renders full-card clickable product cards with 16:10 thumbnail images.
 function renderProductCards(items: any): string {
     html: string = ""
     i: int = 0
+
     while (i < len(items)) {
-        item = items[i]
-        html = html + "<article class=\"card card-media\">"
-        html = html + "<div class=\"card-thumb\"><img src=\"/assets/product-edge.jpg\" alt=\"" + bone.escapeHtml(item["name"]) + "\" loading=\"lazy\"></div>"
+        item: any = items[i]
+        nameEsc: string = bone.escapeHtml(item["name"])
+        tierEsc: string = bone.escapeHtml(item["tier"])
+        priceEsc: string = bone.escapeHtml(item["price"])
+        summaryEsc: string = bone.escapeHtml(item["summary"])
+
+        html = html + "<a class=\"card card-media card-clickable\" href=\"/products\">"
+        html = html + "<div class=\"card-thumb\"><img src=\"/assets/product-edge.jpg\" alt=\"" + nameEsc + "\" loading=\"lazy\"></div>"
         html = html + "<div class=\"card-body\">"
-        html = html + "<div class=\"card-meta-row\"><span class=\"pill\">" + bone.escapeHtml(item["tier"]) + "</span><span class=\"price\">" + bone.escapeHtml(item["price"]) + "</span></div>"
-        html = html + "<h3>" + bone.escapeHtml(item["name"]) + "</h3>"
-        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p>"
-        html = html + "<a class=\"card-link\" href=\"/products\">View specifications</a>"
-        html = html + "</div></article>"
+        html = html + "<div class=\"card-meta-row\"><span class=\"pill\">" + tierEsc + "</span><span class=\"price\">" + priceEsc + "</span></div>"
+        html = html + "<h3>" + nameEsc + "</h3>"
+        html = html + "<p>" + summaryEsc + "</p>"
+        html = html + "<span class=\"card-link\">View specifications</span>"
+        html = html + "</div></a>"
         i = i + 1
     }
     return html
 }
 
+// Renders full-card clickable indexed engineering service cards.
 function renderServiceCards(items: any): string {
     html: string = ""
     i: int = 0
+
     while (i < len(items)) {
-        item = items[i]
+        item: any = items[i]
         idxLabel: string = "0" + str(i + 1)
-        if (i + 1 >= 10) { idxLabel = str(i + 1) }
-        html = html + "<article class=\"card card-service\">"
-        html = html + "<div class=\"card-meta-row\"><span class=\"service-index\">" + idxLabel + "</span><span class=\"pill\">" + bone.escapeHtml(item["leadTime"]) + "</span></div>"
-        html = html + "<h3>" + bone.escapeHtml(item["name"]) + "</h3>"
-        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p>"
-        html = html + "<a class=\"card-link\" href=\"/services\">Request engagement</a>"
-        html = html + "</article>"
+        if (i + 1 >= 10) {
+            idxLabel = str(i + 1)
+        }
+
+        nameEsc: string = bone.escapeHtml(item["name"])
+        leadEsc: string = bone.escapeHtml(item["leadTime"])
+        summaryEsc: string = bone.escapeHtml(item["summary"])
+
+        html = html + "<a class=\"card card-service card-clickable\" href=\"/services\">"
+        html = html + "<div class=\"card-meta-row\"><span class=\"service-index\">" + idxLabel + "</span><span class=\"pill\">" + leadEsc + "</span></div>"
+        html = html + "<h3>" + nameEsc + "</h3>"
+        html = html + "<p>" + summaryEsc + "</p>"
+        html = html + "<span class=\"card-link\">Request engagement</span>"
+        html = html + "</a>"
         i = i + 1
     }
     return html
 }
 
+// Renders full-card clickable article cards pointing directly to /blog/<slug>.
 function renderArticleCards(items: any): string {
     html: string = ""
     i: int = 0
+
     while (i < len(items)) {
-        item = items[i]
-        html = html + "<article class=\"card card-media\">"
-        html = html + "<div class=\"card-thumb\"><img src=\"/assets/hero-systems.jpg\" alt=\"" + bone.escapeHtml(item["title"]) + "\" loading=\"lazy\"></div>"
+        item: any = items[i]
+        slugEsc: string = bone.escapeHtml(item["slug"])
+        titleEsc: string = bone.escapeHtml(item["title"])
+        catEsc: string = bone.escapeHtml(item["category"])
+        dateEsc: string = bone.escapeHtml(item["publishedAt"])
+        summaryEsc: string = bone.escapeHtml(item["summary"])
+
+        html = html + "<a class=\"card card-media card-clickable\" href=\"/blog/" + slugEsc + "\">"
+        html = html + "<div class=\"card-thumb\"><img src=\"/assets/hero-systems.jpg\" alt=\"" + titleEsc + "\" loading=\"lazy\"></div>"
         html = html + "<div class=\"card-body\">"
-        html = html + "<div class=\"card-meta-row\"><span class=\"pill\">" + bone.escapeHtml(item["category"]) + "</span><span class=\"meta-date\">" + bone.escapeHtml(item["publishedAt"]) + "</span></div>"
-        html = html + "<h3>" + bone.escapeHtml(item["title"]) + "</h3>"
-        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p>"
-        html = html + "<a class=\"card-link\" href=\"/blog/" + bone.escapeHtml(item["slug"]) + "\">Read article</a>"
-        html = html + "</div></article>"
+        html = html + "<div class=\"card-meta-row\"><span class=\"pill\">" + catEsc + "</span><span class=\"meta-date\">" + dateEsc + "</span></div>"
+        html = html + "<h3>" + titleEsc + "</h3>"
+        html = html + "<p>" + summaryEsc + "</p>"
+        html = html + "<span class=\"card-link\">Read article</span>"
+        html = html + "</div></a>"
         i = i + 1
     }
     return html
 }
 
-function errorPage(status: int, title: string, message: string, req: any, hint: string) {
+// Renders a structured, detailed HTML error page for full-stack routes.
+function errorPage(status: int, title: string, message: string, req: any, hint: string): any {
     return toHttpResponse(errors.formatErrorDetailed(status, title, message, req["method"], req["path"], hint, "fullstack"))
 }

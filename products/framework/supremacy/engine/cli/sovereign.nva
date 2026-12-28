@@ -1,9 +1,14 @@
+// Sovereign CLI entrypoint for the Supremacy framework.
+// Compiles to a standalone zero-engine Linux x86-64 ELF64 binary via install.sh.
+
 import stdlib system as sys
 import "./commands/info.nva" as infoCmd
 import "./commands/ops.nva" as opsCmd
 import "./commands/make.nva" as makeCmd
 import "./commands/docs.nva" as docsCmd
 
+// Returns the authoritative command-name to description registry used for
+// CLI argument parsing and help formatting.
 function commandSpecs(): map<string, string> {
     return {
         "version": "Print framework version",
@@ -32,6 +37,8 @@ function commandSpecs(): map<string, string> {
     }
 }
 
+// Removes an optional leading subcommand token (for example "sovereign" or "docs")
+// so the CLI supports both direct and prefixed invocations.
 function stripPrefix(rawArgs: any, prefix: string) {
     if (len(rawArgs) > 0 && rawArgs[0] == prefix) {
         out = []
@@ -45,13 +52,17 @@ function stripPrefix(rawArgs: any, prefix: string) {
     return rawArgs
 }
 
+// Parses CLI arguments and dispatches to the matching command module.
 function main(): void {
     specs: map<string, string> = commandSpecs()
     rawArgs = stripPrefix(sys.args(), "sovereign")
+
+    // Bypass parseCommand for "docs" so raw flags like --json pass through intact.
     if (len(rawArgs) > 0 && rawArgs[0] == "docs") {
         docsCmd.showDocs(stripPrefix(rawArgs, "docs"))
         return
     }
+
     parsed = sys.parseCommand(rawArgs, specs)
     if (parsed["help"] || parsed["command"] == "" || parsed["command"] == "help") {
         print(sys.formatHelp("supremacy sovereign", "Supremacy CLI (pure Nevaarize web framework)", specs))
@@ -62,34 +73,103 @@ function main(): void {
         print(sys.formatHelp("supremacy sovereign", "Supremacy CLI (pure Nevaarize web framework)", specs))
         sys.exit(1)
     }
+
     cmd: string = parsed["command"]
     args = parsed["args"]
-    if (cmd == "version") { infoCmd.printVersion(); return }
-    if (cmd == "docs") { docsCmd.showDocs(args); return }
-    if (cmd == "routes") { infoCmd.printRoutes(); return }
-    if (cmd == "serve") { infoCmd.printServeHint(); return }
-    if (cmd == "test") { infoCmd.printTestHint(); return }
-    if (cmd == "migrate") { opsCmd.runMigrate(); return }
-    if (cmd == "migrateRollback") { opsCmd.runMigrateRollback(); return }
-    if (cmd == "migrateStatus") { opsCmd.showMigrateStatus(); return }
-    if (cmd == "seed") { opsCmd.runSeed(); return }
-    if (cmd == "cacheStats") { opsCmd.showCacheStats(); return }
-    if (cmd == "cacheClear") { opsCmd.runCacheClear(); return }
-    if (cmd == "queueStatus") { opsCmd.showQueueStatus(); return }
-    if (cmd == "queueWork") { opsCmd.runQueueWork(); return }
-    if (cmd == "queueRetry") { opsCmd.runQueueRetry(); return }
-    if (cmd == "scheduleList") { opsCmd.showScheduleList(); return }
-    if (cmd == "scheduleRun") { opsCmd.runScheduleDue(); return }
-    if (cmd == "events") { opsCmd.showEvents(); return }
+
+    // Informational commands.
+    if (cmd == "version") {
+        infoCmd.printVersion()
+        return
+    }
+    if (cmd == "routes") {
+        infoCmd.printRoutes()
+        return
+    }
+    if (cmd == "serve") {
+        infoCmd.printServeHint()
+        return
+    }
+    if (cmd == "test") {
+        infoCmd.printTestHint()
+        return
+    }
+
+    // Operational commands (migrations, cache, queue, scheduler, events).
+    if (cmd == "migrate") {
+        opsCmd.runMigrate()
+        return
+    }
+    if (cmd == "migrateRollback") {
+        opsCmd.runMigrateRollback()
+        return
+    }
+    if (cmd == "migrateStatus") {
+        opsCmd.showMigrateStatus()
+        return
+    }
+    if (cmd == "seed") {
+        opsCmd.runSeed()
+        return
+    }
+    if (cmd == "cacheStats") {
+        opsCmd.showCacheStats()
+        return
+    }
+    if (cmd == "cacheClear") {
+        opsCmd.runCacheClear()
+        return
+    }
+    if (cmd == "queueStatus") {
+        opsCmd.showQueueStatus()
+        return
+    }
+    if (cmd == "queueWork") {
+        opsCmd.runQueueWork()
+        return
+    }
+    if (cmd == "queueRetry") {
+        opsCmd.runQueueRetry()
+        return
+    }
+    if (cmd == "scheduleList") {
+        opsCmd.showScheduleList()
+        return
+    }
+    if (cmd == "scheduleRun") {
+        opsCmd.runScheduleDue()
+        return
+    }
+    if (cmd == "events") {
+        opsCmd.showEvents()
+        return
+    }
+
+    // Scaffolding commands require a target name argument.
     if (len(args) == 0) {
         print("Usage: supremacy sovereign", cmd, "<name>")
         sys.exit(1)
     }
-    if (cmd == "new") { makeCmd.scaffoldProject(args[0]); return }
-    if (cmd == "makeController") { makeCmd.makeController(args[0]); return }
-    if (cmd == "makeModel") { makeCmd.makeModel(args[0]); return }
-    if (cmd == "makeView") { makeCmd.makeView(args[0]); return }
-    if (cmd == "makeMigration") { makeCmd.makeMigration(args[0]); return }
+    if (cmd == "new") {
+        makeCmd.scaffoldProject(args[0])
+        return
+    }
+    if (cmd == "makeController") {
+        makeCmd.makeController(args[0])
+        return
+    }
+    if (cmd == "makeModel") {
+        makeCmd.makeModel(args[0])
+        return
+    }
+    if (cmd == "makeView") {
+        makeCmd.makeView(args[0])
+        return
+    }
+    if (cmd == "makeMigration") {
+        makeCmd.makeMigration(args[0])
+        return
+    }
 }
 
 main()

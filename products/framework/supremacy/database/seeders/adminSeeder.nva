@@ -1,14 +1,18 @@
+// Sample default administrator seeder.
+// Uses stdlib crypto directly so CLI builds avoid pulling unrelated helpers into AOT graphs.
+
 import stdlib crypto as c
-import "../../engine/security.nva" as sec
 import "../../engine/store.nva" as store
 
+// Idempotently creates the default sample admin account (admin / password).
 function seedDefaultAdmin(usersPath: string): bool {
     if (store.slugExists(usersPath, "admin")) {
         return false
     }
+
     salt: string = c.HexEncode(c.RandomBytes(16))
-    digest: string = sec.hashPassword("password", salt)
-    user = {
+    digest: string = c.PBKDF2HMACSHA256Hex("password", salt, 10000, 32)
+    user: any = {
         "slug": "admin",
         "username": "admin",
         "role": "admin",

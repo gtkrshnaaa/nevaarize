@@ -1,3 +1,7 @@
+// Admin studio page controller.
+// Renders dedicated pages (overview, articles, products, services, ops, users, settings)
+// inside the fixed-sidebar admin layout and enforces session redirects to /admin/login.
+
 import "../../../engine/auth.nva" as auth
 import "../../../engine/bone.nva" as bone
 import "../../../engine/query.nva" as queryEngine
@@ -11,21 +15,28 @@ import "../authController.nva" as authCtrl
 import "../shared.nva" as shared
 import "./adminCardView.nva" as cards
 
+// Returns "active" when the given sidebar key matches the current page.
 function navClass(active: string, name: string): string {
-    if (active == name) { return "active" }
+    if (active == name) {
+        return "active"
+    }
     return ""
 }
 
-function renderSection(activePage: string, hasNotice: bool, notice: string, draftTitle: string, draftSlug: string, draftCat: string, draftTags: string, draftSummary: string, draftBody: string, req: any) {
-    vr = shared.renderAdminLayout("admin/" + activePage)
+// Renders any admin studio section with shared context, sidebar state, KPIs, and optional edit prefills.
+function renderSection(activePage: string, hasNotice: bool, notice: string, draftTitle: string, draftSlug: string, draftCat: string, draftTags: string, draftSummary: string, draftBody: string, req: any): any {
+    vr: any = shared.renderAdminLayout("admin/" + activePage)
     if (!vr.ok) {
         return shared.errorPage(500, "Template Load Error", vr.error, req, "Verify views/admin/" + activePage + ".bone.nva exists.")
     }
+
     csrf: string = auth.csrfTokenForRequest(req, authCtrl.getSecret())
     role: string = auth.currentRole(userModel.usersPath(), req, authCtrl.getSecret())
     actor: string = auth.currentUsername(req, authCtrl.getSecret())
     isAdminUser: bool = sec.hasRole(role, "admin")
-    query = req["query"]
+    query: any = req["query"]
+
+    // Default edit form state for articles, products, and services.
     isEditing: bool = false
     editSlug: string = ""
     editTitle: string = ""
@@ -34,22 +45,27 @@ function renderSection(activePage: string, hasNotice: bool, notice: string, draf
     editTags: string = ""
     editSummary: string = ""
     editBody: string = ""
+
     isEditingProduct: bool = false
     editProductSlug: string = ""
     editProductName: string = ""
     editProductTier: string = ""
     editProductPrice: string = ""
     editProductSummary: string = ""
+
     isEditingService: bool = false
     editServiceSlug: string = ""
     editServiceName: string = ""
     editServiceLead: string = ""
     editServiceSummary: string = ""
+
     searchQuery: string = ""
     articlePage: int = 1
+
+    // Populate edit forms and article query parameters from the request query map.
     if (type(query) == 6) {
         if (type(query["edit"]) == 4) {
-            et = articleModel.find(query["edit"])
+            et: any = articleModel.find(query["edit"])
             if (type(et) == 6 && len(et) > 0) {
                 isEditing = true
                 editSlug = et["slug"]
@@ -62,7 +78,7 @@ function renderSection(activePage: string, hasNotice: bool, notice: string, draf
             }
         }
         if (type(query["editProduct"]) == 4) {
-            ep = catalog.findProduct(query["editProduct"])
+            ep: any = catalog.findProduct(query["editProduct"])
             if (type(ep) == 6 && len(ep) > 0) {
                 isEditingProduct = true
                 editProductSlug = ep["slug"]
@@ -73,7 +89,7 @@ function renderSection(activePage: string, hasNotice: bool, notice: string, draf
             }
         }
         if (type(query["editService"]) == 4) {
-            es = catalog.findService(query["editService"])
+            es: any = catalog.findService(query["editService"])
             if (type(es) == 6 && len(es) > 0) {
                 isEditingService = true
                 editServiceSlug = es["slug"]
@@ -84,24 +100,38 @@ function renderSection(activePage: string, hasNotice: bool, notice: string, draf
         }
         searchQuery = shared.fieldStr(query, "q", "")
         pStr: string = shared.fieldStr(query, "page", "1")
-        if (len(pStr) > 0) { articlePage = int(pStr) }
+        if (len(pStr) > 0) {
+            articlePage = int(pStr)
+        }
     }
-    paged = queryEngine.queryCollection("../storage/data/articles.json", "", "", "title", searchQuery, "publishedAt", "desc", articlePage, 4)
+
+    // Query and paginate articles for the Articles management page.
+    paged: any = queryEngine.queryCollection("../storage/data/articles.json", "", "", "title", searchQuery, "publishedAt", "desc", articlePage, 4)
     pagHtml: string = ""
     if (paged["totalPages"] > 1) {
         qParam: string = ""
-        if (len(searchQuery) > 0) { qParam = "&q=" + bone.escapeHtml(searchQuery) }
+        if (len(searchQuery) > 0) {
+            qParam = "&q=" + bone.escapeHtml(searchQuery)
+        }
         pagHtml = "<nav style=\"display:flex;gap:10px;align-items:center;margin-top:16px\">"
-        if (paged["hasPrev"]) { pagHtml = pagHtml + "<a class=\"btn\" href=\"/admin/articles?page=" + str(paged["page"] - 1) + qParam + "\">Previous</a>" }
+        if (paged["hasPrev"]) {
+            pagHtml = pagHtml + "<a class=\"btn\" href=\"/admin/articles?page=" + str(paged["page"] - 1) + qParam + "\">Previous</a>"
+        }
         pagHtml = pagHtml + "<span class=\"meta\">Page " + str(paged["page"]) + " of " + str(paged["totalPages"]) + "</span>"
-        if (paged["hasNext"]) { pagHtml = pagHtml + "<a class=\"btn\" href=\"/admin/articles?page=" + str(paged["page"] + 1) + qParam + "\">Next</a>" }
+        if (paged["hasNext"]) {
+            pagHtml = pagHtml + "<a class=\"btn\" href=\"/admin/articles?page=" + str(paged["page"] + 1) + qParam + "\">Next</a>"
+        }
         pagHtml = pagHtml + "</nav>"
     }
-    articlesAll = articleModel.all()
-    productsAll = catalog.allProducts()
-    servicesAll = catalog.allServices()
-    qStats = queue.queueStats("../storage/data/jobs.json")
-    schedAll = scheduler.loadSchedules("../storage/data/schedules.json")
+
+    // Collect live KPI metrics for the Overview dashboard and sidebar context.
+    articlesAll: any = articleModel.all()
+    productsAll: any = catalog.allProducts()
+    servicesAll: any = catalog.allServices()
+    qStats: any = queue.queueStats("../storage/data/jobs.json")
+    schedAll: any = scheduler.loadSchedules("../storage/data/schedules.json")
+
+    // Apply conditional template blocks (three isAdminUser blocks appear across layout and partials).
     html: string = bone.renderIf(vr.html, "hasNotice", hasNotice)
     html = bone.renderIf(html, "isEditing", isEditing)
     html = bone.renderIf(html, "isEditingProduct", isEditingProduct)
@@ -109,6 +139,8 @@ function renderSection(activePage: string, hasNotice: bool, notice: string, draf
     html = bone.renderIf(html, "isAdminUser", isAdminUser)
     html = bone.renderIf(html, "isAdminUser", isAdminUser)
     html = bone.renderIf(html, "isAdminUser", isAdminUser)
+
+    // Bind sidebar active classes and KPI counts.
     html = bone.renderVar(html, "navOverview", navClass(activePage, "overview"))
     html = bone.renderVar(html, "navArticles", navClass(activePage, "articles"))
     html = bone.renderVar(html, "navProducts", navClass(activePage, "products"))
@@ -123,6 +155,8 @@ function renderSection(activePage: string, hasNotice: bool, notice: string, draf
     html = bone.renderVar(html, "countPending", str(qStats["pending"]))
     html = bone.renderVar(html, "countFailed", str(qStats["failed"]))
     html = bone.renderVar(html, "countSchedules", str(len(schedAll)))
+
+    // Bind session, notice, CSRF token, and form values.
     html = bone.renderVar(html, "notice", notice)
     html = bone.renderVar(html, "currentUser", actor)
     html = bone.renderVar(html, "currentRole", role)
@@ -151,6 +185,8 @@ function renderSection(activePage: string, hasNotice: bool, notice: string, draf
     html = bone.renderVar(html, "editServiceName", editServiceName)
     html = bone.renderVar(html, "editServiceLead", editServiceLead)
     html = bone.renderVar(html, "editServiceSummary", editServiceSummary)
+
+    // Inject pre-rendered HTML fragments.
     html = bone.renderRaw(html, "articlesHtml", cards.renderArticleCards(paged["items"], csrf))
     html = bone.renderRaw(html, "articlesPaginationHtml", pagHtml)
     html = bone.renderRaw(html, "productsHtml", cards.renderProductCards(productsAll, csrf))
@@ -159,28 +195,53 @@ function renderSection(activePage: string, hasNotice: bool, notice: string, draf
     html = bone.renderRaw(html, "recentArticlesHtml", cards.renderRecentArticlesList(articlesAll))
     html = bone.renderRaw(html, "recentActivityHtml", cards.renderRecentActivityList())
     html = bone.renderRaw(html, "usersHtml", cards.renderUserRows(csrf))
+
     return shared.htmlResp(200, html)
 }
 
-function renderAdmin(hasNotice: bool, notice: string, draftTitle: string, draftSlug: string, draftCat: string, draftTags: string, draftSummary: string, draftBody: string, req: any) {
+// Re-renders the Articles page after AI draft generation with pre-filled form values.
+function renderAdmin(hasNotice: bool, notice: string, draftTitle: string, draftSlug: string, draftCat: string, draftTags: string, draftSummary: string, draftBody: string, req: any): any {
     return renderSection("articles", hasNotice, notice, draftTitle, draftSlug, draftCat, draftTags, draftSummary, draftBody, req)
 }
 
-function renderWithNotice(notice: string, req: any) {
+// Renders the Overview dashboard with a status notice banner after mutations.
+function renderWithNotice(notice: string, req: any): any {
     return renderSection("overview", true, notice, "", "", "Systems", "systems, engineering", "", "", req)
 }
 
-function requirePageAuth(pageName: string, req: any) {
+// Redirects unauthenticated visitors to /admin/login before rendering the requested page.
+function requirePageAuth(pageName: string, req: any): any {
     if (!auth.isAuthenticated(req, authCtrl.getSecret())) {
         return shared.redirectResp("/admin/login")
     }
     return renderSection(pageName, false, "", "", "", "Systems", "systems, engineering", "", "", req)
 }
 
-function dashboard(req: any) { return requirePageAuth("overview", req) }
-function articlesPage(req: any) { return requirePageAuth("articles", req) }
-function productsPage(req: any) { return requirePageAuth("products", req) }
-function servicesPage(req: any) { return requirePageAuth("services", req) }
-function opsPage(req: any) { return requirePageAuth("ops", req) }
-function usersPage(req: any) { return requirePageAuth("users", req) }
-function settingsPage(req: any) { return requirePageAuth("settings", req) }
+// Dedicated page handlers mapped to sidebar navigation items.
+function dashboard(req: any): any {
+    return requirePageAuth("overview", req)
+}
+
+function articlesPage(req: any): any {
+    return requirePageAuth("articles", req)
+}
+
+function productsPage(req: any): any {
+    return requirePageAuth("products", req)
+}
+
+function servicesPage(req: any): any {
+    return requirePageAuth("services", req)
+}
+
+function opsPage(req: any): any {
+    return requirePageAuth("ops", req)
+}
+
+function usersPage(req: any): any {
+    return requirePageAuth("users", req)
+}
+
+function settingsPage(req: any): any {
+    return requirePageAuth("settings", req)
+}

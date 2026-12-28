@@ -1,7 +1,12 @@
+// Supremacy HTTP server bootstrapper.
+// Binds all public, authentication, admin studio, and JSON API routes
+// to thin local delegates because JIT route registration requires local symbols.
+
 import stdlib http as srv
 import stdlib system as sys
 import "../engine/auth.nva" as auth
 import "../engine/migrate.nva" as migrate
+import "../database/seeders/adminSeeder.nva" as adminSeeder
 import "../app/middleware/requestLog.nva" as reqLog
 import "../app/controllers/siteController.nva" as siteCtrl
 import "../app/controllers/authController.nva" as authCtrl
@@ -12,65 +17,205 @@ import "../app/controllers/admin/adminManageCatalogController.nva" as adminCatal
 import "../app/controllers/admin/adminQueueController.nva" as adminQueueCtrl
 import "../app/controllers/admin/adminUserController.nva" as adminUserCtrl
 
-function mReqLog(req: any) { return reqLog.handle(req) }
-function cHome(req: any) { return siteCtrl.home(req) }
-function cProducts(req: any) { return siteCtrl.products(req) }
-function cServices(req: any) { return siteCtrl.services(req) }
-function cBlog(req: any) { return siteCtrl.blog(req) }
-function cArticle(req: any) { return siteCtrl.showArticle(req) }
-function cAsset(req: any) { return siteCtrl.asset(req) }
-function cNotFound(req: any) { return siteCtrl.notFound(req) }
-function cLoginGet(req: any) { return authCtrl.showLogin(req) }
-function cLoginPost(req: any) { return authCtrl.submitLogin(req) }
-function cLogout(req: any) { return authCtrl.logout(req) }
-function cAdmin(req: any) { return adminDashCtrl.dashboard(req) }
-function cAdminArticles(req: any) { return adminDashCtrl.articlesPage(req) }
-function cAdminProducts(req: any) { return adminDashCtrl.productsPage(req) }
-function cAdminServices(req: any) { return adminDashCtrl.servicesPage(req) }
-function cAdminOps(req: any) { return adminDashCtrl.opsPage(req) }
-function cAdminUsers(req: any) { return adminDashCtrl.usersPage(req) }
-function cAdminSettings(req: any) { return adminDashCtrl.settingsPage(req) }
-function cAiDraft(req: any) { return adminArticleCtrl.generateDraft(req) }
-function cArticleCreate(req: any) { return adminArticleCtrl.createArticle(req) }
-function cArticleUpdate(req: any) { return adminArticleCtrl.updateArticle(req) }
-function cArticleDelete(req: any) { return adminArticleCtrl.deleteArticle(req) }
-function cProductCreate(req: any) { return adminCatalogCtrl.createProduct(req) }
-function cProductUpdate(req: any) { return adminCatalogCtrl.updateProduct(req) }
-function cProductDelete(req: any) { return adminCatalogCtrl.deleteProduct(req) }
-function cServiceCreate(req: any) { return adminCatalogCtrl.createService(req) }
-function cServiceUpdate(req: any) { return adminCatalogCtrl.updateService(req) }
-function cServiceDelete(req: any) { return adminCatalogCtrl.deleteService(req) }
-function cQueueWork(req: any) { return adminQueueCtrl.runQueue(req) }
-function cQueueRetry(req: any) { return adminQueueCtrl.retryQueue(req) }
-function cScheduleRun(req: any) { return adminQueueCtrl.runSchedule(req) }
-function cUserCreate(req: any) { return adminUserCtrl.createUser(req) }
-function cUserRole(req: any) { return adminUserCtrl.updateUserRole(req) }
-function cUserDelete(req: any) { return adminUserCtrl.deleteUser(req) }
-function cApiHealth(req: any) { return apiCtrl.health(req) }
-function cApiProducts(req: any) { return apiCtrl.products(req) }
-function cApiServices(req: any) { return apiCtrl.services(req) }
-function cApiArticles(req: any) { return apiCtrl.articles(req) }
-function cApiArticlesQuery(req: any) { return apiCtrl.articlesQuery(req) }
-function cApiAiDraft(req: any) { return apiCtrl.aiDraft(req) }
+// Middleware delegate for structured access logging.
+function mReqLog(req: any): any {
+    return reqLog.handle(req)
+}
 
+// Public site page and static asset delegates.
+function cHome(req: any): any {
+    return siteCtrl.home(req)
+}
+
+function cProducts(req: any): any {
+    return siteCtrl.products(req)
+}
+
+function cServices(req: any): any {
+    return siteCtrl.services(req)
+}
+
+function cBlog(req: any): any {
+    return siteCtrl.blog(req)
+}
+
+function cArticle(req: any): any {
+    return siteCtrl.showArticle(req)
+}
+
+function cAsset(req: any): any {
+    return siteCtrl.asset(req)
+}
+
+function cNotFound(req: any): any {
+    return siteCtrl.notFound(req)
+}
+
+// Authentication delegates (/admin/login and /logout).
+function cLoginGet(req: any): any {
+    return authCtrl.showLogin(req)
+}
+
+function cLoginPost(req: any): any {
+    return authCtrl.submitLogin(req)
+}
+
+function cLogout(req: any): any {
+    return authCtrl.logout(req)
+}
+
+// Admin studio page delegates.
+function cAdmin(req: any): any {
+    return adminDashCtrl.dashboard(req)
+}
+
+function cAdminArticles(req: any): any {
+    return adminDashCtrl.articlesPage(req)
+}
+
+function cAdminProducts(req: any): any {
+    return adminDashCtrl.productsPage(req)
+}
+
+function cAdminServices(req: any): any {
+    return adminDashCtrl.servicesPage(req)
+}
+
+function cAdminOps(req: any): any {
+    return adminDashCtrl.opsPage(req)
+}
+
+function cAdminUsers(req: any): any {
+    return adminDashCtrl.usersPage(req)
+}
+
+function cAdminSettings(req: any): any {
+    return adminDashCtrl.settingsPage(req)
+}
+
+// Admin article and AI draft mutation delegates.
+function cAiDraft(req: any): any {
+    return adminArticleCtrl.generateDraft(req)
+}
+
+function cArticleCreate(req: any): any {
+    return adminArticleCtrl.createArticle(req)
+}
+
+function cArticleUpdate(req: any): any {
+    return adminArticleCtrl.updateArticle(req)
+}
+
+function cArticleDelete(req: any): any {
+    return adminArticleCtrl.deleteArticle(req)
+}
+
+// Admin catalog (product and service) mutation delegates.
+function cProductCreate(req: any): any {
+    return adminCatalogCtrl.createProduct(req)
+}
+
+function cProductUpdate(req: any): any {
+    return adminCatalogCtrl.updateProduct(req)
+}
+
+function cProductDelete(req: any): any {
+    return adminCatalogCtrl.deleteProduct(req)
+}
+
+function cServiceCreate(req: any): any {
+    return adminCatalogCtrl.createService(req)
+}
+
+function cServiceUpdate(req: any): any {
+    return adminCatalogCtrl.updateService(req)
+}
+
+function cServiceDelete(req: any): any {
+    return adminCatalogCtrl.deleteService(req)
+}
+
+// Admin system operations (queue worker and scheduler) delegates.
+function cQueueWork(req: any): any {
+    return adminQueueCtrl.runQueue(req)
+}
+
+function cQueueRetry(req: any): any {
+    return adminQueueCtrl.retryQueue(req)
+}
+
+function cScheduleRun(req: any): any {
+    return adminQueueCtrl.runSchedule(req)
+}
+
+// Admin RBAC user management delegates.
+function cUserCreate(req: any): any {
+    return adminUserCtrl.createUser(req)
+}
+
+function cUserRole(req: any): any {
+    return adminUserCtrl.updateUserRole(req)
+}
+
+function cUserDelete(req: any): any {
+    return adminUserCtrl.deleteUser(req)
+}
+
+// Public JSON API delegates.
+function cApiHealth(req: any): any {
+    return apiCtrl.health(req)
+}
+
+function cApiProducts(req: any): any {
+    return apiCtrl.products(req)
+}
+
+function cApiServices(req: any): any {
+    return apiCtrl.services(req)
+}
+
+function cApiArticles(req: any): any {
+    return apiCtrl.articles(req)
+}
+
+function cApiArticlesQuery(req: any): any {
+    return apiCtrl.articlesQuery(req)
+}
+
+function cApiAiDraft(req: any): any {
+    return apiCtrl.aiDraft(req)
+}
+
+// Runs startup migrations, seeds admin if env vars are provided, registers routes,
+// and starts listening on the requested port (default: 8088).
 function main(): void {
     migrate.runMigrations("../storage/data")
     auth.ensureAdminUser("../storage/data/users.json")
+    adminSeeder.seedDefaultAdmin("../storage/data/users.json")
+
     port: int = 8088
-    args = sys.args()
+    args: any = sys.args()
     if (len(args) > 0) {
         port = int(args[0])
     }
-    server = srv.Server(port)
+
+    server: any = srv.Server(port)
     srv.Use(server, mReqLog)
+
+    // Public site routes.
     srv.Route(server, "GET", "/", cHome)
     srv.Route(server, "GET", "/products", cProducts)
     srv.Route(server, "GET", "/services", cServices)
     srv.Route(server, "GET", "/blog", cBlog)
     srv.Route(server, "GET", "/blog/:slug", cArticle)
+    srv.Route(server, "GET", "/assets/*", cAsset)
+
+    // Authentication routes.
     srv.Route(server, "GET", "/admin/login", cLoginGet)
     srv.Route(server, "POST", "/admin/login", cLoginPost)
     srv.Route(server, "POST", "/logout", cLogout)
+
+    // Admin studio page routes.
     srv.Route(server, "GET", "/admin", cAdmin)
     srv.Route(server, "GET", "/admin/articles", cAdminArticles)
     srv.Route(server, "GET", "/admin/products", cAdminProducts)
@@ -78,6 +223,8 @@ function main(): void {
     srv.Route(server, "GET", "/admin/ops", cAdminOps)
     srv.Route(server, "GET", "/admin/users", cAdminUsers)
     srv.Route(server, "GET", "/admin/settings", cAdminSettings)
+
+    // Admin mutation routes.
     srv.Route(server, "POST", "/admin/ai-draft", cAiDraft)
     srv.Route(server, "POST", "/admin/articles", cArticleCreate)
     srv.Route(server, "POST", "/admin/articles/update", cArticleUpdate)
@@ -94,14 +241,18 @@ function main(): void {
     srv.Route(server, "POST", "/admin/users", cUserCreate)
     srv.Route(server, "POST", "/admin/users/role", cUserRole)
     srv.Route(server, "POST", "/admin/users/delete", cUserDelete)
-    srv.Route(server, "GET", "/assets/*", cAsset)
+
+    // Public JSON API routes.
     srv.Route(server, "GET", "/api/health", cApiHealth)
     srv.Route(server, "GET", "/api/products", cApiProducts)
     srv.Route(server, "GET", "/api/services", cApiServices)
     srv.Route(server, "GET", "/api/articles", cApiArticles)
     srv.Route(server, "GET", "/api/articles/query", cApiArticlesQuery)
     srv.Route(server, "POST", "/api/ai/draft", cApiAiDraft)
+
+    // Fallback handler (also resolves /blog/:slug under wildcard routing).
     srv.Route(server, "GET", "/*", cNotFound)
+
     print("Kestrel Systems (Supremacy v0.3.0) listening on http://127.0.0.1:" + str(port))
     srv.Listen(server)
 }

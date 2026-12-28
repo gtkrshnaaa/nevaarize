@@ -1,3 +1,6 @@
+// Admin article and AI draft management controller.
+// Accessible to users with the editor or admin RBAC role.
+
 import "../../../engine/ai.nva" as ai
 import "../../../engine/auth.nva" as auth
 import "../../../engine/events.nva" as events
@@ -11,9 +14,13 @@ import "../authController.nva" as authCtrl
 import "../shared.nva" as shared
 import "./adminDashboardController.nva" as adminView
 
-function requireArticleGuard(req: any, fields: any) {
-    guard = authCtrl.requireAdminPost(req, fields)
-    if (type(guard) != 4) { return guard }
+// Verifies authentication, CSRF token, and editor/admin role for article mutations.
+function requireArticleGuard(req: any, fields: any): any {
+    guard: any = authCtrl.requireAdminPost(req, fields)
+    if (type(guard) != 4) {
+        return guard
+    }
+
     role: string = auth.currentRole(userModel.usersPath(), req, authCtrl.getSecret())
     if (!sec.canManageArticles(role)) {
         return shared.errorPage(403, "Forbidden", "Editor or admin role is required to manage articles.", req, "Request editor permissions from an admin.")
@@ -21,80 +28,144 @@ function requireArticleGuard(req: any, fields: any) {
     return ""
 }
 
-function generateDraft(req: any) {
-    fields = form.parseFormBody(req["body"])
-    guard = requireArticleGuard(req, fields)
-    if (type(guard) != 4) { return guard }
-    draft = ai.generateArticleDraft(shared.fieldStr(fields, "topic", ""), shared.fieldStr(fields, "category", "Systems"), shared.fieldStr(fields, "tone", "technical"))
+// Generates a structured article draft and pre-fills the Publish Article form.
+function generateDraft(req: any): any {
+    fields: any = form.parseFormBody(req["body"])
+    guard: any = requireArticleGuard(req, fields)
+    if (type(guard) != 4) {
+        return guard
+    }
+
+    topic: string = shared.fieldStr(fields, "topic", "")
+    category: string = shared.fieldStr(fields, "category", "Systems")
+    tone: string = shared.fieldStr(fields, "tone", "technical")
+    draft: any = ai.generateArticleDraft(topic, category, tone)
     notice: string = "Draft generated (" + draft.source + "). Review fields below and click Publish Article."
+
     return adminView.renderAdmin(true, notice, draft.title, draft.slug, draft.category, draft.tags, draft.summary, draft.body, req)
 }
 
-function createArticle(req: any) {
-    fields = form.parseFormBody(req["body"])
-    guard = requireArticleGuard(req, fields)
-    if (type(guard) != 4) { return guard }
+// Validates and publishes a new article, emits an audit event, and queues indexing.
+function createArticle(req: any): any {
+    fields: any = form.parseFormBody(req["body"])
+    guard: any = requireArticleGuard(req, fields)
+    if (type(guard) != 4) {
+        return guard
+    }
+
     title: string = shared.fieldStr(fields, "title", "")
     slug: string = shared.fieldStr(fields, "slug", "")
     body: string = shared.fieldStr(fields, "body", "")
-    vTitle = validator.checkRule("title", title, "required|min:2|max:160")
-    if (!vTitle.ok) { return shared.errorPage(400, "Validation Error", vTitle.error, req, "Provide a title between 2 and 160 characters.") }
-    vBody = validator.checkRule("body", body, "required|min:2")
-    if (!vBody.ok) { return shared.errorPage(400, "Validation Error", vBody.error, req, "Provide non-empty article body text.") }
-    if (len(slug) == 0) { slug = ai.slugify(title) }
-    vSlug = validator.checkRule("slug", slug, "slug")
-    if (!vSlug.ok) { return shared.errorPage(400, "Validation Error", vSlug.error, req, "Use lowercase letters, digits, and hyphens.") }
+
+    // Validate required fields and derive a URL-safe slug when omitted.
+    vTitle: any = validator.checkRule("title", title, "required|min:2|max:160")
+    if (!vTitle.ok) {
+        return shared.errorPage(400, "Validation Error", vTitle.error, req, "Provide a title between 2 and 160 characters.")
+    }
+    vBody: any = validator.checkRule("body", body, "required|min:2")
+    if (!vBody.ok) {
+        return shared.errorPage(400, "Validation Error", vBody.error, req, "Provide non-empty article body text.")
+    }
+    if (len(slug) == 0) {
+        slug = ai.slugify(title)
+    }
+    vSlug: any = validator.checkRule("slug", slug, "slug")
+    if (!vSlug.ok) {
+        return shared.errorPage(400, "Validation Error", vSlug.error, req, "Use lowercase letters, digits, and hyphens.")
+    }
     if (articleModel.exists(slug)) {
         return shared.errorPage(409, "Duplicate Slug", "An article with slug '" + slug + "' already exists.", req, "Choose a unique slug or edit the existing article.")
     }
+
     author: string = shared.fieldStr(fields, "author", "Kestrel Editorial")
     summary: string = shared.fieldStr(fields, "summary", "")
-    if (len(summary) == 0) { summary = body }
-    saved = articleModel.create({
-        "slug": slug, "title": title, "category": shared.fieldStr(fields, "category", "Engineering"),
-        "author": author, "publishedAt": "2026-12-28", "summary": summary,
-        "tags": shared.fieldStr(fields, "tags", "engineering"), "body": body
-    })
-    if (!saved.ok) { return shared.errorPage(500, "Storage Error", saved.error, req, "Verify storage/data/ is writable.") }
+    if (len(summary) == 0) {
+        summary = body
+    }
+
+    article: any = {
+        "slug": slug,
+        "title": title,
+        "category": shared.fieldStr(fields, "category", "Engineering"),
+        "author": author,
+        "publishedAt": "2026-12-28",
+        "summary": summary,
+        "tags": shared.fieldStr(fields, "tags", "engineering"),
+        "body": body
+    }
+
+    saved: any = articleModel.create(article)
+    if (!saved.ok) {
+        return shared.errorPage(500, "Storage Error", saved.error, req, "Verify storage/data/ is writable.")
+    }
+
     events.emitEvent("../storage/data/events.json", "articlePublished", author, slug)
     queue.enqueueJob("../storage/data/jobs.json", "notify-" + slug, "indexArticle", slug)
     return adminView.renderWithNotice("Article published: /blog/" + slug, req)
 }
 
-function updateArticle(req: any) {
-    fields = form.parseFormBody(req["body"])
-    guard = requireArticleGuard(req, fields)
-    if (type(guard) != 4) { return guard }
+// Updates an existing article while preserving its original publication date.
+function updateArticle(req: any): any {
+    fields: any = form.parseFormBody(req["body"])
+    guard: any = requireArticleGuard(req, fields)
+    if (type(guard) != 4) {
+        return guard
+    }
+
     slug: string = shared.fieldStr(fields, "slug", "")
     title: string = shared.fieldStr(fields, "title", "")
     body: string = shared.fieldStr(fields, "body", "")
-    vTitle = validator.checkRule("title", title, "required|min:2|max:160")
-    if (!vTitle.ok) { return shared.errorPage(400, "Validation Error", vTitle.error, req, "Provide a valid title.") }
-    existing = articleModel.find(slug)
+
+    vTitle: any = validator.checkRule("title", title, "required|min:2|max:160")
+    if (!vTitle.ok) {
+        return shared.errorPage(400, "Validation Error", vTitle.error, req, "Provide a valid title.")
+    }
+
+    existing: any = articleModel.find(slug)
     if (type(existing) != 6 || len(existing) == 0) {
         return shared.errorPage(404, "Article Not Found", "Cannot update missing slug: " + slug, req, "Verify the article slug.")
     }
+
     finalBody: string = existing["body"]
-    if (len(body) > 0) { finalBody = body }
-    updated = {
-        "slug": slug, "title": title, "category": shared.fieldStr(fields, "category", existing["category"]),
-        "author": shared.fieldStr(fields, "author", existing["author"]), "publishedAt": existing["publishedAt"],
-        "summary": shared.fieldStr(fields, "summary", existing["summary"]), "tags": shared.fieldStr(fields, "tags", existing["tags"]),
+    if (len(body) > 0) {
+        finalBody = body
+    }
+
+    updated: any = {
+        "slug": slug,
+        "title": title,
+        "category": shared.fieldStr(fields, "category", existing["category"]),
+        "author": shared.fieldStr(fields, "author", existing["author"]),
+        "publishedAt": existing["publishedAt"],
+        "summary": shared.fieldStr(fields, "summary", existing["summary"]),
+        "tags": shared.fieldStr(fields, "tags", existing["tags"]),
         "body": finalBody
     }
-    res = articleModel.update(slug, updated)
-    if (!res.ok) { return shared.errorPage(500, "Storage Error", res.error, req, "Verify storage/data/ is writable.") }
+
+    res: any = articleModel.update(slug, updated)
+    if (!res.ok) {
+        return shared.errorPage(500, "Storage Error", res.error, req, "Verify storage/data/ is writable.")
+    }
+
     events.emitEvent("../storage/data/events.json", "articleUpdated", updated["author"], slug)
     return adminView.renderWithNotice("Article updated: /blog/" + slug, req)
 }
 
-function deleteArticle(req: any) {
-    fields = form.parseFormBody(req["body"])
-    guard = requireArticleGuard(req, fields)
-    if (type(guard) != 4) { return guard }
+// Deletes an article by slug and records an audit event.
+function deleteArticle(req: any): any {
+    fields: any = form.parseFormBody(req["body"])
+    guard: any = requireArticleGuard(req, fields)
+    if (type(guard) != 4) {
+        return guard
+    }
+
     slug: string = shared.fieldStr(fields, "slug", "")
-    res = articleModel.remove(slug)
-    if (!res.ok) { return shared.errorPage(404, "Article Not Found", res.error, req, "Refresh /admin and try again.") }
-    events.emitEvent("../storage/data/events.json", "articleDeleted", auth.currentUsername(req, authCtrl.getSecret()), slug)
+    res: any = articleModel.remove(slug)
+    if (!res.ok) {
+        return shared.errorPage(404, "Article Not Found", res.error, req, "Refresh /admin/articles and try again.")
+    }
+
+    actor: string = auth.currentUsername(req, authCtrl.getSecret())
+    events.emitEvent("../storage/data/events.json", "articleDeleted", actor, slug)
     return adminView.renderWithNotice("Article deleted: " + slug, req)
 }

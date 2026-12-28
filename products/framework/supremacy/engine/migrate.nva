@@ -1,7 +1,6 @@
 import "./store.nva" as store
 import "../database/migrations/schema.nva" as schema
 import "../database/seeders/catalogSeeder.nva" as seeder
-import "../database/seeders/adminSeeder.nva" as adminSeeder
 
 struct MigrationReport {
     ok: bool,
@@ -90,10 +89,7 @@ function seedAll(dataDir: string): MigrationReport {
         store.saveCollection(svcPath, seeder.defaultServices())
         seeded = seeded + 1
     }
-    if (adminSeeder.seedDefaultAdmin(dataDir + "/users.json")) {
-        seeded = seeded + 1
-    }
-    return MigrationReport(true, seeded, 3, "")
+    return MigrationReport(true, seeded, 2, "")
 }
 
 function migrationStatus(dataDir: string) {

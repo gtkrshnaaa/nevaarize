@@ -1,112 +1,167 @@
+// Control-flow directive engine for Bone templates.
+// Tracks nesting depth explicitly so @if and @for blocks can safely nest.
+
 import stdlib string as s
 import "./escape.nva" as esc
 
+// Finds the offset of the @endif matching the opening @if( tag immediately before afterOpen.
 function findMatchingEndIf(afterOpen: string): int {
     depth: int = 1
     pos: int = 0
     total: int = len(afterOpen)
+
     while (pos < total) {
         tail: string = s.substring(afterOpen, pos, total - pos)
         nextOpen: int = s.indexOf(tail, "@if(")
         nextClose: int = s.indexOf(tail, "@endif")
-        if (nextClose < 0) { return -1 }
+
+        if (nextClose < 0) {
+            return -1
+        }
         if (nextOpen >= 0 && nextOpen < nextClose) {
             depth = depth + 1
             pos = pos + nextOpen + 4
         } else {
             depth = depth - 1
-            if (depth == 0) { return pos + nextClose }
+            if (depth == 0) {
+                return pos + nextClose
+            }
             pos = pos + nextClose + 6
         }
     }
     return -1
 }
 
+// Evaluates a single @if(flagName) ... [@else ...] @endif block.
 function renderIf(tpl: string, flagName: string, condition: bool): string {
     openTag: string = "@if(" + flagName + ")"
     startIdx: int = s.indexOf(tpl, openTag)
-    if (startIdx < 0) { return tpl }
+    if (startIdx < 0) {
+        return tpl
+    }
+
     bodyStart: int = startIdx + len(openTag)
     afterOpen: string = s.substring(tpl, bodyStart, len(tpl) - bodyStart)
     relEnd: int = findMatchingEndIf(afterOpen)
-    if (relEnd < 0) { return tpl }
+    if (relEnd < 0) {
+        return tpl
+    }
+
     prefix: string = s.substring(tpl, 0, startIdx)
     block: string = s.substring(afterOpen, 0, relEnd)
     suffixStart: int = bodyStart + relEnd + 6
     suffix: string = s.substring(tpl, suffixStart, len(tpl) - suffixStart)
+
     elseIdx: int = s.indexOf(block, "@else")
     if (elseIdx >= 0) {
         trueBranch: string = s.substring(block, 0, elseIdx)
         falseBranch: string = s.substring(block, elseIdx + 5, len(block) - (elseIdx + 5))
-        if (condition) { return prefix + trueBranch + suffix }
+        if (condition) {
+            return prefix + trueBranch + suffix
+        }
         return prefix + falseBranch + suffix
     }
-    if (condition) { return prefix + block + suffix }
+
+    if (condition) {
+        return prefix + block + suffix
+    }
     return prefix + suffix
 }
 
+// Evaluates a three-branch @if(flagA) ... @elseif(flagB) ... [@else ...] @endif block.
 function renderIfElseIf(tpl: string, flagA: string, condA: bool, flagB: string, condB: bool): string {
     openTag: string = "@if(" + flagA + ")"
     elseIfTag: string = "@elseif(" + flagB + ")"
     startIdx: int = s.indexOf(tpl, openTag)
-    if (startIdx < 0) { return tpl }
+    if (startIdx < 0) {
+        return tpl
+    }
+
     bodyStart: int = startIdx + len(openTag)
     afterOpen: string = s.substring(tpl, bodyStart, len(tpl) - bodyStart)
     relEnd: int = findMatchingEndIf(afterOpen)
-    if (relEnd < 0) { return tpl }
+    if (relEnd < 0) {
+        return tpl
+    }
+
     prefix: string = s.substring(tpl, 0, startIdx)
     block: string = s.substring(afterOpen, 0, relEnd)
     suffixStart: int = bodyStart + relEnd + 6
     suffix: string = s.substring(tpl, suffixStart, len(tpl) - suffixStart)
+
     eiIdx: int = s.indexOf(block, elseIfTag)
-    if (eiIdx < 0) { return renderIf(tpl, flagA, condA) }
+    if (eiIdx < 0) {
+        return renderIf(tpl, flagA, condA)
+    }
+
     branchA: string = s.substring(block, 0, eiIdx)
     afterEi: string = s.substring(block, eiIdx + len(elseIfTag), len(block) - (eiIdx + len(elseIfTag)))
     elseIdx: int = s.indexOf(afterEi, "@else")
+
     branchB: string = afterEi
     branchC: string = ""
     if (elseIdx >= 0) {
         branchB = s.substring(afterEi, 0, elseIdx)
         branchC = s.substring(afterEi, elseIdx + 5, len(afterEi) - (elseIdx + 5))
     }
-    if (condA) { return prefix + branchA + suffix }
-    if (condB) { return prefix + branchB + suffix }
+
+    if (condA) {
+        return prefix + branchA + suffix
+    }
+    if (condB) {
+        return prefix + branchB + suffix
+    }
     return prefix + branchC + suffix
 }
 
+// Finds the offset of the @endfor matching the opening @for( tag immediately before afterOpen.
 function findMatchingEndFor(afterOpen: string): int {
     depth: int = 1
     pos: int = 0
     total: int = len(afterOpen)
+
     while (pos < total) {
         tail: string = s.substring(afterOpen, pos, total - pos)
         nextOpen: int = s.indexOf(tail, "@for(")
         nextClose: int = s.indexOf(tail, "@endfor")
-        if (nextClose < 0) { return -1 }
+
+        if (nextClose < 0) {
+            return -1
+        }
         if (nextOpen >= 0 && nextOpen < nextClose) {
             depth = depth + 1
             pos = pos + nextOpen + 5
         } else {
             depth = depth - 1
-            if (depth == 0) { return pos + nextClose }
+            if (depth == 0) {
+                return pos + nextClose
+            }
             pos = pos + nextClose + 7
         }
     }
     return -1
 }
 
+// Renders a @for(itemName) ... [@empty ...] @endfor loop with HTML-escaped values and {{ index }}.
 function renderFor(tpl: string, itemName: string, items: array<string>): string {
     openTag: string = "@for(" + itemName + ")"
     startIdx: int = s.indexOf(tpl, openTag)
-    if (startIdx < 0) { return tpl }
+    if (startIdx < 0) {
+        return tpl
+    }
+
     bodyStart: int = startIdx + len(openTag)
     afterOpen: string = s.substring(tpl, bodyStart, len(tpl) - bodyStart)
     relEnd: int = findMatchingEndFor(afterOpen)
-    if (relEnd < 0) { return tpl }
+    if (relEnd < 0) {
+        return tpl
+    }
+
     prefix: string = s.substring(tpl, 0, startIdx)
     block: string = s.substring(afterOpen, 0, relEnd)
     suffixStart: int = bodyStart + relEnd + 7
     suffix: string = s.substring(tpl, suffixStart, len(tpl) - suffixStart)
+
     emptyIdx: int = s.indexOf(block, "@empty")
     itemTpl: string = block
     emptyTpl: string = ""
@@ -114,7 +169,11 @@ function renderFor(tpl: string, itemName: string, items: array<string>): string 
         itemTpl = s.substring(block, 0, emptyIdx)
         emptyTpl = s.substring(block, emptyIdx + 6, len(block) - (emptyIdx + 6))
     }
-    if (len(items) == 0) { return prefix + emptyTpl + suffix }
+
+    if (len(items) == 0) {
+        return prefix + emptyTpl + suffix
+    }
+
     acc: string = ""
     i: int = 0
     while (i < len(items)) {
@@ -126,18 +185,26 @@ function renderFor(tpl: string, itemName: string, items: array<string>): string 
     return prefix + acc + suffix
 }
 
+// Renders an outer @for loop whose body contains an inner @for loop backed by innerMatrix[i].
 function renderForNested(tpl: string, outerName: string, outerItems: array<string>, innerName: string, innerMatrix: any): string {
     openTag: string = "@for(" + outerName + ")"
     startIdx: int = s.indexOf(tpl, openTag)
-    if (startIdx < 0) { return tpl }
+    if (startIdx < 0) {
+        return tpl
+    }
+
     bodyStart: int = startIdx + len(openTag)
     afterOpen: string = s.substring(tpl, bodyStart, len(tpl) - bodyStart)
     relEnd: int = findMatchingEndFor(afterOpen)
-    if (relEnd < 0) { return tpl }
+    if (relEnd < 0) {
+        return tpl
+    }
+
     prefix: string = s.substring(tpl, 0, startIdx)
     block: string = s.substring(afterOpen, 0, relEnd)
     suffixStart: int = bodyStart + relEnd + 7
     suffix: string = s.substring(tpl, suffixStart, len(tpl) - suffixStart)
+
     acc: string = ""
     i: int = 0
     while (i < len(outerItems)) {

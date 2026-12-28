@@ -69,7 +69,9 @@ function claimNextPending(path: string) {
 
 function executeJobType(jobType: string, payload: string): bool {
     if (jobType == "indexArticle" || jobType == "notify" || jobType == "cacheWarm" || jobType == "echo") {
-        if (len(payload) >= 0) { return true }
+        if (len(payload) >= 0) {
+            return true
+        }
         return false
     }
     return false
