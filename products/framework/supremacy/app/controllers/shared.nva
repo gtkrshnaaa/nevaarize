@@ -14,6 +14,10 @@ function jsonResp(status: int, body: string) {
     return srv.Response(status, mw.jsonSecurityHeaders(), body)
 }
 
+function redirectResp(location: string) {
+    return srv.Response(302, {"Content-Type": "text/plain; charset=utf-8", "Location": location, "X-Content-Type-Options": "nosniff"}, "Redirecting to " + location)
+}
+
 function toHttpResponse(resp: any) {
     if (resp.contentType == "application/json; charset=utf-8") {
         return jsonResp(resp.status, resp.body)

@@ -6,7 +6,7 @@
 @if(hasError)
 <div class="notice">{{ error }}</div>
 @endif
-<form class="form-grid" method="POST" action="/login">
+<form class="form-grid" method="POST" action="/admin/login">
     <div>
         <label for="username">Username</label>
         <input id="username" name="username" type="text" autocomplete="username" required>

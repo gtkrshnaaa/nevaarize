@@ -165,7 +165,7 @@ function renderWithNotice(notice: string, req: any) {
 
 function requirePageAuth(pageName: string, req: any) {
     if (!auth.isAuthenticated(req, authCtrl.getSecret())) {
-        return authCtrl.renderLoginPage(true, "Please sign in to access the CMS.", 401)
+        return shared.redirectResp("/admin/login")
     }
     return renderSection(pageName, false, "", "", "", "Systems", "systems, engineering", "", "", req)
 }

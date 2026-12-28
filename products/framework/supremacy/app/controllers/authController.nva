@@ -67,5 +67,5 @@ function logout(req: any) {
     if (type(guard) != 4) {
         return guard
     }
-    return srv.Response(302, {"Content-Type": "text/plain; charset=utf-8", "Location": "/login", "Set-Cookie": auth.clearSessionCookieHeader(), "X-Content-Type-Options": "nosniff"}, "Signed out")
+    return srv.Response(302, {"Content-Type": "text/plain; charset=utf-8", "Location": "/admin/login", "Set-Cookie": auth.clearSessionCookieHeader(), "X-Content-Type-Options": "nosniff"}, "Signed out")
 }
