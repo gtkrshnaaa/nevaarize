@@ -1,8 +1,13 @@
-<h2>1. AI Draft Automation</h2>
-<form class="form-grid" method="POST" action="/admin/ai-draft">
-    @csrf
-    <div><label for="aiTopic">Topic</label><input id="aiTopic" name="topic" type="text" placeholder="Zero-copy epoll gateways" required></div>
-    <div><label for="aiCategory">Category</label><input id="aiCategory" name="category" type="text" value="Systems"></div>
-    <div><label for="aiTone">Tone</label><input id="aiTone" name="tone" type="text" value="technical"></div>
-    <div><button class="btn btn-primary" type="submit">Generate Draft</button></div>
-</form>
+<section class="panel">
+    <div class="panel-head">
+        <h2>AI Draft Automation</h2>
+        <p>Generate structured article drafts with SEO metadata before publishing.</p>
+    </div>
+    <form class="admin-form-grid admin-form-3" method="POST" action="/admin/ai-draft">
+        @csrf
+        <div><label for="aiTopic">Topic</label><input id="aiTopic" name="topic" type="text" placeholder="Zero-copy epoll gateways" required></div>
+        <div><label for="aiCategory">Category</label><input id="aiCategory" name="category" type="text" value="Systems"></div>
+        <div><label for="aiTone">Tone</label><input id="aiTone" name="tone" type="text" value="technical"></div>
+        <div class="form-span-full form-actions"><button class="btn btn-primary" type="submit">Generate Draft</button></div>
+    </form>
+</section>
