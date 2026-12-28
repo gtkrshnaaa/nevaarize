@@ -72,6 +72,29 @@ function stripPrefix(rawArgs: any, prefix: string) {
     return rawArgs
 }
 
+function scaffoldProject(appName: string): void {
+    if (sys.isDir(appName) || io.FileExists(appName) == 1) {
+        print("Error: Target already exists:", appName)
+        sys.exit(1)
+    }
+    res = sys.capture("/bin/mkdir", ["-p", appName + "/config", appName + "/public", appName + "/routes", appName + "/views"], 2000)
+    if (res["exitCode"] != 0) {
+        print("Error: Failed to create project directories:", appName)
+        sys.exit(1)
+    }
+    appCfg: string = "function appName(): string {\n    return \"" + appName + "\"\n}\n"
+    mainSrc: string = "import \"../config/app.nva\" as cfg\n\nfunction main(): void {\n    print(\"Supremacy app ready:\", cfg.appName())\n}\n\nmain()\n"
+    routesSrc: string = "function webRoutes() {\n    return [\n        {\"method\": \"GET\", \"pattern\": \"/\", \"handler\": \"home\"}\n    ]\n}\n"
+    viewSrc: string = "@section(title)Welcome@endsection\n@section(content)\n<h1>{{ title }}</h1>\n<p>Built with Supremacy.</p>\n@endsection\n"
+    readmeSrc: string = "# " + appName + "\n\nRun:\n\n```bash\nnevaarize public/main.nva\n```\n"
+    writeScaffold(appName + "/config/app.nva", appCfg)
+    writeScaffold(appName + "/public/main.nva", mainSrc)
+    writeScaffold(appName + "/routes/web.nva", routesSrc)
+    writeScaffold(appName + "/views/welcome.bone.nva", viewSrc)
+    writeScaffold(appName + "/README.md", readmeSrc)
+    print("Scaffold complete:", appName)
+}
+
 function main(): void {
     specs: map<string, string> = commandSpecs()
     rawArgs = stripPrefix(sys.args(), "sovereign")
@@ -153,9 +176,7 @@ function main(): void {
             print("Usage: supremacy sovereign new <appName>")
             sys.exit(1)
         }
-        appName: string = args[0]
-        print("Scaffold starter ready for:", appName)
-        print("Copy products/framework/supremacy/skeleton/ into", appName)
+        scaffoldProject(args[0])
         return
     }
     if (cmd == "makeController") {

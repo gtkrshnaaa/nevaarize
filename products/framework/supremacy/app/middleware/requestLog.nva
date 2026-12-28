@@ -1,0 +1,7 @@
+import stdlib http as srv
+import "../../engine/middleware.nva" as mw
+
+function handle(req: any) {
+    mw.logAccess(req)
+    return srv.Next()
+}

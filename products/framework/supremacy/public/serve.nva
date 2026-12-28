@@ -1,620 +1,73 @@
 import stdlib http as srv
-import stdlib io as io
-import stdlib json as j
-import stdlib string as s
 import stdlib system as sys
-import "../engine/bone.nva" as bone
-import "../engine/errors.nva" as errors
-import "../engine/view.nva" as view
-import "../engine/store.nva" as store
-import "../engine/security.nva" as sec
 import "../engine/auth.nva" as auth
-import "../engine/middleware.nva" as mw
 import "../engine/migrate.nva" as migrate
-import "../engine/cache.nva" as cache
-import "../engine/throttle.nva" as throttle
-import "../engine/validator.nva" as validator
-import "../engine/events.nva" as events
-import "../engine/queue.nva" as queue
-import "../engine/ai.nva" as ai
-import "../engine/assets.nva" as assets
-import "../engine/form.nva" as form
+import "../app/middleware/requestLog.nva" as reqLog
+import "../app/controllers/siteController.nva" as siteCtrl
+import "../app/controllers/authController.nva" as authCtrl
+import "../app/controllers/adminController.nva" as adminCtrl
+import "../app/controllers/apiController.nva" as apiCtrl
 
-function getSecret(): string {
-    return auth.getSessionSecret()
-}
-
-function layoutFile(): string {
-    return "../views/layouts/site.bone.nva"
-}
-
-function viewFile(name: string): string {
-    return "../views/" + name + ".bone.nva"
-}
-
-function dataFile(name: string): string {
-    return "../storage/data/" + name + ".json"
-}
-
-function htmlResp(status: int, body: string) {
-    return srv.Response(status, mw.defaultSecurityHeaders(), body)
-}
-
-function jsonResp(status: int, body: string) {
-    return srv.Response(status, mw.jsonSecurityHeaders(), body)
-}
-
-function toHttpResponse(resp: any) {
-    if (resp.contentType == "application/json; charset=utf-8") {
-        return jsonResp(resp.status, resp.body)
-    }
-    return htmlResp(resp.status, resp.body)
-}
-
-function fieldStr(fields: any, key: string, fallback: string): string {
-    val = fields[key]
-    if (type(val) == 4) {
-        return val
-    }
-    return fallback
-}
-
-function renderSite(pageName: string) {
-    layout = view.loadTemplate(layoutFile())
-    if (!layout.ok) {
-        return layout
-    }
-    page = view.loadTemplate(viewFile(pageName))
-    if (!page.ok) {
-        return page
-    }
-    cache.compileAndCache("../storage/cache", "view" + pageName, page.html)
-    cleanPage: string = bone.stripComments(page.html)
-    out: string = bone.renderLayout(layout.html, cleanPage, "title")
-    out = bone.renderLayout(out, cleanPage, "content")
-    return view.makeViewResult(true, out, "")
-}
-
-function renderProductCards(items: any): string {
-    html: string = ""
-    i: int = 0
-    while (i < len(items)) {
-        item = items[i]
-        html = html + "<article class=\"card\"><div class=\"meta\">" + bone.escapeHtml(item["tier"]) + " | " + bone.escapeHtml(item["price"]) + "</div>"
-        html = html + "<h3>" + bone.escapeHtml(item["name"]) + "</h3>"
-        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p></article>"
-        i = i + 1
-    }
-    return html
-}
-
-function renderAdminProductCards(items: any, csrf: string): string {
-    html: string = ""
-    i: int = 0
-    while (i < len(items)) {
-        item = items[i]
-        slugEsc: string = bone.escapeHtml(item["slug"])
-        html = html + "<article class=\"card\"><div class=\"meta\">" + bone.escapeHtml(item["tier"]) + " | " + bone.escapeHtml(item["price"]) + "</div>"
-        html = html + "<h3>" + bone.escapeHtml(item["name"]) + "</h3>"
-        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p>"
-        html = html + "<form method=\"POST\" action=\"/admin/products/delete\" style=\"margin-top:12px\">"
-        html = html + "<input type=\"hidden\" name=\"csrf\" value=\"" + bone.escapeHtml(csrf) + "\">"
-        html = html + "<input type=\"hidden\" name=\"slug\" value=\"" + slugEsc + "\">"
-        html = html + "<button class=\"btn\" type=\"submit\">Delete</button></form></article>"
-        i = i + 1
-    }
-    return html
-}
-
-function renderServiceCards(items: any): string {
-    html: string = ""
-    i: int = 0
-    while (i < len(items)) {
-        item = items[i]
-        html = html + "<article class=\"card\"><div class=\"meta\">Lead time: " + bone.escapeHtml(item["leadTime"]) + "</div>"
-        html = html + "<h3>" + bone.escapeHtml(item["name"]) + "</h3>"
-        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p></article>"
-        i = i + 1
-    }
-    return html
-}
-
-function renderAdminServiceCards(items: any, csrf: string): string {
-    html: string = ""
-    i: int = 0
-    while (i < len(items)) {
-        item = items[i]
-        slugEsc: string = bone.escapeHtml(item["slug"])
-        html = html + "<article class=\"card\"><div class=\"meta\">Lead time: " + bone.escapeHtml(item["leadTime"]) + "</div>"
-        html = html + "<h3>" + bone.escapeHtml(item["name"]) + "</h3>"
-        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p>"
-        html = html + "<form method=\"POST\" action=\"/admin/services/delete\" style=\"margin-top:12px\">"
-        html = html + "<input type=\"hidden\" name=\"csrf\" value=\"" + bone.escapeHtml(csrf) + "\">"
-        html = html + "<input type=\"hidden\" name=\"slug\" value=\"" + slugEsc + "\">"
-        html = html + "<button class=\"btn\" type=\"submit\">Delete</button></form></article>"
-        i = i + 1
-    }
-    return html
-}
-
-function renderArticleCards(items: any): string {
-    html: string = ""
-    i: int = 0
-    while (i < len(items)) {
-        item = items[i]
-        html = html + "<article class=\"card\"><div class=\"meta\">" + bone.escapeHtml(item["category"]) + " | " + bone.escapeHtml(item["publishedAt"]) + "</div>"
-        html = html + "<h3>" + bone.escapeHtml(item["title"]) + "</h3>"
-        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p>"
-        html = html + "<a class=\"card-link\" href=\"/blog/" + bone.escapeHtml(item["slug"]) + "\">Read article</a></article>"
-        i = i + 1
-    }
-    return html
-}
-
-function renderAdminArticleCards(items: any, csrf: string): string {
-    html: string = ""
-    i: int = 0
-    while (i < len(items)) {
-        item = items[i]
-        slugEsc: string = bone.escapeHtml(item["slug"])
-        html = html + "<article class=\"card\"><div class=\"meta\">" + bone.escapeHtml(item["category"]) + " | " + bone.escapeHtml(item["publishedAt"]) + "</div>"
-        html = html + "<h3>" + bone.escapeHtml(item["title"]) + "</h3>"
-        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p>"
-        html = html + "<div style=\"display:flex;gap:10px;align-items:center;margin-top:12px\">"
-        html = html + "<a class=\"card-link\" style=\"margin-top:0\" href=\"/blog/" + slugEsc + "\">View</a>"
-        html = html + "<form method=\"POST\" action=\"/admin/articles/delete\">"
-        html = html + "<input type=\"hidden\" name=\"csrf\" value=\"" + bone.escapeHtml(csrf) + "\">"
-        html = html + "<input type=\"hidden\" name=\"slug\" value=\"" + slugEsc + "\">"
-        html = html + "<button class=\"btn\" type=\"submit\">Delete</button></form></div></article>"
-        i = i + 1
-    }
-    return html
-}
-
-function renderLoginPage(hasError: bool, errMsg: string, status: int) {
-    vr = renderSite("login")
-    if (!vr.ok) {
-        return toHttpResponse(errors.formatErrorDetailed(500, "Template Load Error", vr.error, "GET", "/login", "Verify views/login.bone.nva exists.", "fullstack"))
-    }
-    html: string = bone.renderIf(vr.html, "hasError", hasError)
-    html = bone.renderVar(html, "error", errMsg)
-    return htmlResp(status, html)
-}
-
-function renderAdminPage(hasNotice: bool, notice: string, draftTitle: string, draftSlug: string, draftCat: string, draftTags: string, draftSummary: string, draftBody: string, req: any) {
-    vr = renderSite("admin")
-    if (!vr.ok) {
-        return toHttpResponse(errors.formatErrorDetailed(500, "Template Load Error", vr.error, req["method"], req["path"], "Verify views/admin.bone.nva exists.", "fullstack"))
-    }
-    csrf: string = auth.csrfTokenForRequest(req, getSecret())
-    articles = store.loadCollection(dataFile("articles"))
-    products = store.loadCollection(dataFile("products"))
-    services = store.loadCollection(dataFile("services"))
-    html: string = bone.renderIf(vr.html, "hasNotice", hasNotice)
-    html = bone.renderVar(html, "notice", notice)
-    html = bone.renderVar(html, "csrf", csrf)
-    html = bone.renderVar(html, "draftTitle", draftTitle)
-    html = bone.renderVar(html, "draftSlug", draftSlug)
-    html = bone.renderVar(html, "draftCategory", draftCat)
-    html = bone.renderVar(html, "draftTags", draftTags)
-    html = bone.renderVar(html, "draftSummary", draftSummary)
-    html = bone.renderVar(html, "draftBody", draftBody)
-    html = bone.renderRaw(html, "articlesHtml", renderAdminArticleCards(articles, csrf))
-    html = bone.renderRaw(html, "productsHtml", renderAdminProductCards(products, csrf))
-    html = bone.renderRaw(html, "servicesHtml", renderAdminServiceCards(services, csrf))
-    return htmlResp(200, html)
-}
-
-function requireAdminPost(req: any, fields: any) {
-    if (!auth.isAuthenticated(req, getSecret())) {
-        return renderLoginPage(true, "Authentication required.", 401)
-    }
-    submitted: string = fieldStr(fields, "csrf", "")
-    if (!auth.verifyCsrfForRequest(submitted, req, getSecret())) {
-        return toHttpResponse(errors.formatErrorDetailed(403, "Invalid CSRF Token", "Form submission rejected because the CSRF token is missing or invalid.", req["method"], req["path"], "Reload /admin and resubmit the form.", "fullstack"))
-    }
-    return ""
-}
-
-function logMiddleware(req: any) {
-    mw.logAccess(req)
-    return srv.Next()
-}
-
-function handleHome(req: any) {
-    vr = renderSite("home")
-    if (!vr.ok) {
-        return toHttpResponse(errors.formatErrorDetailed(500, "Template Load Error", vr.error, req["method"], req["path"], "Verify views/home.bone.nva exists.", "fullstack"))
-    }
-    products = store.loadCollection(dataFile("products"))
-    services = store.loadCollection(dataFile("services"))
-    articles = store.loadCollection(dataFile("articles"))
-    html: string = bone.renderVar(vr.html, "headline", "Predictable systems for modern infrastructure.")
-    html = bone.renderVar(html, "subheadline", "Kestrel Systems builds zero-dependency Linux software, resilient APIs, and AI-assisted publishing pipelines.")
-    html = bone.renderRaw(html, "productsHtml", renderProductCards(products))
-    html = bone.renderRaw(html, "servicesHtml", renderServiceCards(services))
-    html = bone.renderRaw(html, "articlesHtml", renderArticleCards(articles))
-    return htmlResp(200, html)
-}
-
-function handleProducts(req: any) {
-    vr = renderSite("products")
-    if (!vr.ok) {
-        return toHttpResponse(errors.formatErrorDetailed(500, "Template Load Error", vr.error, req["method"], req["path"], "Verify views/products.bone.nva exists.", "fullstack"))
-    }
-    html: string = bone.renderRaw(vr.html, "itemsHtml", renderProductCards(store.loadCollection(dataFile("products"))))
-    return htmlResp(200, html)
-}
-
-function handleServices(req: any) {
-    vr = renderSite("services")
-    if (!vr.ok) {
-        return toHttpResponse(errors.formatErrorDetailed(500, "Template Load Error", vr.error, req["method"], req["path"], "Verify views/services.bone.nva exists.", "fullstack"))
-    }
-    html: string = bone.renderRaw(vr.html, "itemsHtml", renderServiceCards(store.loadCollection(dataFile("services"))))
-    return htmlResp(200, html)
-}
-
-function handleBlog(req: any) {
-    vr = renderSite("blog")
-    if (!vr.ok) {
-        return toHttpResponse(errors.formatErrorDetailed(500, "Template Load Error", vr.error, req["method"], req["path"], "Verify views/blog.bone.nva exists.", "fullstack"))
-    }
-    html: string = bone.renderRaw(vr.html, "itemsHtml", renderArticleCards(store.loadCollection(dataFile("articles"))))
-    return htmlResp(200, html)
-}
-
-function handleArticleShow(req: any) {
-    slug: string = ""
-    fullPath: string = req["path"]
-    if (len(fullPath) > 6) {
-        slug = s.substring(fullPath, 6, len(fullPath) - 6)
-    }
-    art = store.findBySlug(store.loadCollection(dataFile("articles")), slug)
-    if (type(art) != 6 || len(art) == 0) {
-        return toHttpResponse(errors.notFoundDetailed(req["method"], req["path"], "fullstack"))
-    }
-    vr = renderSite("article")
-    if (!vr.ok) {
-        return toHttpResponse(errors.formatErrorDetailed(500, "Template Load Error", vr.error, req["method"], req["path"], "Verify views/article.bone.nva exists.", "fullstack"))
-    }
-    html: string = bone.renderVar(vr.html, "title", art["title"])
-    html = bone.renderVar(html, "category", art["category"])
-    html = bone.renderVar(html, "publishedAt", art["publishedAt"])
-    html = bone.renderVar(html, "author", art["author"])
-    html = bone.renderVar(html, "summary", art["summary"])
-    html = bone.renderVar(html, "tags", art["tags"])
-    html = bone.renderVar(html, "body", art["body"])
-    return htmlResp(200, html)
-}
-
-function handleLoginGet(req: any) {
-    if (auth.isAuthenticated(req, getSecret())) {
-        return renderAdminPage(false, "", "", "", "Systems", "systems, engineering", "", "", req)
-    }
-    return renderLoginPage(false, "", 200)
-}
-
-function handleLoginPost(req: any) {
-    fields = form.parseFormBody(req["body"])
-    username: string = fieldStr(fields, "username", "")
-    password: string = fieldStr(fields, "password", "")
-    throttleKey: string = "login-" + username
-    if (throttle.isThrottled(dataFile("throttle"), throttleKey, 5, 300)) {
-        return toHttpResponse(errors.formatErrorDetailed(429, "Too Many Attempts", "Too many failed sign-in attempts. Please wait before trying again.", req["method"], req["path"], "Wait 5 minutes or clear storage/data/throttle.json.", "fullstack"))
-    }
-    if (!auth.verifyCredentials(dataFile("users"), username, password)) {
-        throttle.recordFailure(dataFile("throttle"), throttleKey, 300)
-        events.emitEvent(dataFile("events"), "authFailed", username, "invalid credentials")
-        return renderLoginPage(true, "Invalid username or password.", 401)
-    }
-    throttle.resetFailures(dataFile("throttle"), throttleKey)
-    events.emitEvent(dataFile("events"), "authLogin", username, "session issued")
-    token: string = sec.signSession(username, getSecret())
-    headers = mw.defaultSecurityHeaders()
-    headers["Set-Cookie"] = auth.sessionCookieHeader(token, 86400)
-    return srv.Response(302, {"Content-Type": "text/plain; charset=utf-8", "Location": "/admin", "Set-Cookie": headers["Set-Cookie"], "X-Content-Type-Options": "nosniff"}, "Redirecting to /admin")
-}
-
-function handleLogoutPost(req: any) {
-    fields = form.parseFormBody(req["body"])
-    guard = requireAdminPost(req, fields)
-    if (type(guard) != 4) {
-        return guard
-    }
-    return srv.Response(302, {"Content-Type": "text/plain; charset=utf-8", "Location": "/login", "Set-Cookie": auth.clearSessionCookieHeader(), "X-Content-Type-Options": "nosniff"}, "Signed out")
-}
-
-function handleAdmin(req: any) {
-    if (!auth.isAuthenticated(req, getSecret())) {
-        return renderLoginPage(true, "Please sign in to access the CMS.", 401)
-    }
-    return renderAdminPage(false, "", "", "", "Systems", "systems, engineering", "", "", req)
-}
-
-function handleAiDraft(req: any) {
-    fields = form.parseFormBody(req["body"])
-    guard = requireAdminPost(req, fields)
-    if (type(guard) != 4) {
-        return guard
-    }
-    topic: string = fieldStr(fields, "topic", "")
-    cat: string = fieldStr(fields, "category", "Systems")
-    tone: string = fieldStr(fields, "tone", "technical")
-    draft = ai.generateArticleDraft(topic, cat, tone)
-    notice: string = "Draft generated (" + draft.source + "). Review fields below and click Publish Article."
-    return renderAdminPage(true, notice, draft.title, draft.slug, draft.category, draft.tags, draft.summary, draft.body, req)
-}
-
-function handleCreateArticle(req: any) {
-    fields = form.parseFormBody(req["body"])
-    guard = requireAdminPost(req, fields)
-    if (type(guard) != 4) {
-        return guard
-    }
-    title: string = fieldStr(fields, "title", "")
-    slug: string = fieldStr(fields, "slug", "")
-    category: string = fieldStr(fields, "category", "Engineering")
-    author: string = fieldStr(fields, "author", "Kestrel Editorial")
-    tags: string = fieldStr(fields, "tags", "engineering")
-    summary: string = fieldStr(fields, "summary", "")
-    body: string = fieldStr(fields, "body", "")
-    vTitle = validator.checkRule("title", title, "required|min:2|max:160")
-    if (!vTitle.ok) {
-        return toHttpResponse(errors.formatErrorDetailed(400, "Validation Error", vTitle.error, req["method"], req["path"], "Provide a title between 2 and 160 characters.", "fullstack"))
-    }
-    vBody = validator.checkRule("body", body, "required|min:2")
-    if (!vBody.ok) {
-        return toHttpResponse(errors.formatErrorDetailed(400, "Validation Error", vBody.error, req["method"], req["path"], "Provide non-empty article body text.", "fullstack"))
-    }
-    if (len(slug) == 0) {
-        slug = ai.slugify(title)
-    }
-    vSlug = validator.checkRule("slug", slug, "slug")
-    if (!vSlug.ok) {
-        return toHttpResponse(errors.formatErrorDetailed(400, "Validation Error", vSlug.error, req["method"], req["path"], "Use lowercase letters, digits, and hyphens.", "fullstack"))
-    }
-    if (store.slugExists(dataFile("articles"), slug)) {
-        return toHttpResponse(errors.formatErrorDetailed(409, "Duplicate Slug", "An article with slug '" + slug + "' already exists.", req["method"], req["path"], "Choose a unique slug or delete the existing article.", "fullstack"))
-    }
-    if (len(summary) == 0) {
-        summary = body
-    }
-    article = {
-        "slug": slug,
-        "title": title,
-        "category": category,
-        "author": author,
-        "publishedAt": "2026-12-28",
-        "summary": summary,
-        "tags": tags,
-        "body": body
-    }
-    saved = store.appendItem(dataFile("articles"), article)
-    if (!saved.ok) {
-        return toHttpResponse(errors.formatErrorDetailed(500, "Storage Error", saved.error, req["method"], req["path"], "Verify storage/data/ is writable.", "fullstack"))
-    }
-    events.emitEvent(dataFile("events"), "articlePublished", author, slug)
-    queue.enqueueJob(dataFile("jobs"), "notify-" + slug, "indexArticle", slug)
-    return renderAdminPage(true, "Article published: /blog/" + slug, "", "", "Systems", "systems, engineering", "", "", req)
-}
-
-function handleUpdateArticle(req: any) {
-    fields = form.parseFormBody(req["body"])
-    guard = requireAdminPost(req, fields)
-    if (type(guard) != 4) {
-        return guard
-    }
-    slug: string = fieldStr(fields, "slug", "")
-    title: string = fieldStr(fields, "title", "")
-    body: string = fieldStr(fields, "body", "")
-    vTitle = validator.checkRule("title", title, "required|min:2|max:160")
-    if (!vTitle.ok) {
-        return toHttpResponse(errors.formatErrorDetailed(400, "Validation Error", vTitle.error, req["method"], req["path"], "Provide a valid title.", "fullstack"))
-    }
-    existing = store.findBySlug(store.loadCollection(dataFile("articles")), slug)
-    if (type(existing) != 6 || len(existing) == 0) {
-        return toHttpResponse(errors.formatErrorDetailed(404, "Article Not Found", "Cannot update missing slug: " + slug, req["method"], req["path"], "Verify the article slug.", "fullstack"))
-    }
-    finalBody: string = existing["body"]
-    if (len(body) > 0) {
-        finalBody = body
-    }
-    updated = {
-        "slug": slug,
-        "title": title,
-        "category": fieldStr(fields, "category", existing["category"]),
-        "author": fieldStr(fields, "author", existing["author"]),
-        "publishedAt": existing["publishedAt"],
-        "summary": fieldStr(fields, "summary", existing["summary"]),
-        "tags": fieldStr(fields, "tags", existing["tags"]),
-        "body": finalBody
-    }
-    res = store.updateBySlug(dataFile("articles"), slug, updated)
-    if (!res.ok) {
-        return toHttpResponse(errors.formatErrorDetailed(500, "Storage Error", res.error, req["method"], req["path"], "Verify storage/data/ is writable.", "fullstack"))
-    }
-    events.emitEvent(dataFile("events"), "articleUpdated", updated["author"], slug)
-    return renderAdminPage(true, "Article updated: /blog/" + slug, "", "", "Systems", "systems, engineering", "", "", req)
-}
-
-function handleDeleteArticle(req: any) {
-    fields = form.parseFormBody(req["body"])
-    guard = requireAdminPost(req, fields)
-    if (type(guard) != 4) {
-        return guard
-    }
-    slug: string = fieldStr(fields, "slug", "")
-    res = store.deleteBySlug(dataFile("articles"), slug)
-    if (!res.ok) {
-        return toHttpResponse(errors.formatErrorDetailed(404, "Article Not Found", res.error, req["method"], req["path"], "Refresh /admin and try again.", "fullstack"))
-    }
-    return renderAdminPage(true, "Article deleted: " + slug, "", "", "Systems", "systems, engineering", "", "", req)
-}
-
-function handleCreateProduct(req: any) {
-    fields = form.parseFormBody(req["body"])
-    guard = requireAdminPost(req, fields)
-    if (type(guard) != 4) {
-        return guard
-    }
-    name: string = fieldStr(fields, "name", "")
-    summary: string = fieldStr(fields, "summary", "")
-    tier: string = fieldStr(fields, "tier", "Infrastructure")
-    price: string = fieldStr(fields, "price", "$199/mo")
-    if (!sec.isNonEmpty(name) || !sec.isNonEmpty(summary)) {
-        return toHttpResponse(errors.formatErrorDetailed(400, "Validation Error", "Product name and summary are required.", req["method"], req["path"], "Fill in all required fields.", "fullstack"))
-    }
-    slug: string = ai.slugify(name)
-    if (store.slugExists(dataFile("products"), slug)) {
-        return toHttpResponse(errors.formatErrorDetailed(409, "Duplicate Slug", "Product already exists: " + slug, req["method"], req["path"], "Use a distinct product name.", "fullstack"))
-    }
-    item = {"slug": slug, "name": name, "tier": tier, "price": price, "summary": summary}
-    store.appendItem(dataFile("products"), item)
-    return renderAdminPage(true, "Product added: " + slug, "", "", "Systems", "systems, engineering", "", "", req)
-}
-
-function handleDeleteProduct(req: any) {
-    fields = form.parseFormBody(req["body"])
-    guard = requireAdminPost(req, fields)
-    if (type(guard) != 4) {
-        return guard
-    }
-    slug: string = fieldStr(fields, "slug", "")
-    store.deleteBySlug(dataFile("products"), slug)
-    return renderAdminPage(true, "Product deleted: " + slug, "", "", "Systems", "systems, engineering", "", "", req)
-}
-
-function handleCreateService(req: any) {
-    fields = form.parseFormBody(req["body"])
-    guard = requireAdminPost(req, fields)
-    if (type(guard) != 4) {
-        return guard
-    }
-    name: string = fieldStr(fields, "name", "")
-    leadTime: string = fieldStr(fields, "leadTime", "2 weeks")
-    summary: string = fieldStr(fields, "summary", "")
-    if (!sec.isNonEmpty(name) || !sec.isNonEmpty(summary)) {
-        return toHttpResponse(errors.formatErrorDetailed(400, "Validation Error", "Service name and summary are required.", req["method"], req["path"], "Fill in all required fields.", "fullstack"))
-    }
-    slug: string = ai.slugify(name)
-    if (store.slugExists(dataFile("services"), slug)) {
-        return toHttpResponse(errors.formatErrorDetailed(409, "Duplicate Slug", "Service already exists: " + slug, req["method"], req["path"], "Use a distinct service name.", "fullstack"))
-    }
-    item = {"slug": slug, "name": name, "leadTime": leadTime, "summary": summary}
-    store.appendItem(dataFile("services"), item)
-    return renderAdminPage(true, "Service added: " + slug, "", "", "Systems", "systems, engineering", "", "", req)
-}
-
-function handleDeleteService(req: any) {
-    fields = form.parseFormBody(req["body"])
-    guard = requireAdminPost(req, fields)
-    if (type(guard) != 4) {
-        return guard
-    }
-    slug: string = fieldStr(fields, "slug", "")
-    store.deleteBySlug(dataFile("services"), slug)
-    return renderAdminPage(true, "Service deleted: " + slug, "", "", "Systems", "systems, engineering", "", "", req)
-}
-
-function handleAsset(req: any) {
-    rel: string = ""
-    if (type(req["path"]) == 4) {
-        rel = req["path"]
-    }
-    subPath: string = ""
-    if (len(rel) > 8) {
-        subPath = s.substring(rel, 8, len(rel) - 8)
-    }
-    if (!assets.isSafeAssetPath(subPath)) {
-        return toHttpResponse(errors.formatErrorDetailed(400, "Invalid Asset Path", "Asset path rejected by traversal guard.", req["method"], req["path"], "Use a relative path under /assets/.", "fullstack"))
-    }
-    fullPath: string = "assets/" + subPath
-    if (io.FileExists(fullPath) != 1) {
-        return toHttpResponse(errors.notFoundDetailed(req["method"], req["path"], "fullstack"))
-    }
-    return srv.Response(200, {"Content-Type": assets.mimeTypeFor(subPath), "X-Content-Type-Options": "nosniff"}, io.ReadFile(fullPath))
-}
-
-function handleApiHealth(req: any) {
-    body: string = "{\"status\":\"ok\",\"framework\":\"supremacy\",\"site\":\"kestrel-systems\",\"mode\":\"fullstack\",\"storage\":\"atomic-json\",\"auth\":\"pbkdf2-hmac\",\"path\":\"" + req["path"] + "\"}"
-    return jsonResp(200, body)
-}
-
-function handleApiProducts(req: any) {
-    return jsonResp(200, j.Stringify(store.loadCollection(dataFile("products"))))
-}
-
-function handleApiServices(req: any) {
-    return jsonResp(200, j.Stringify(store.loadCollection(dataFile("services"))))
-}
-
-function handleApiArticles(req: any) {
-    return jsonResp(200, j.Stringify(store.loadCollection(dataFile("articles"))))
-}
-
-function handleApiAiDraft(req: any) {
-    fields = form.parseFormBody(req["body"])
-    topic: string = fieldStr(fields, "topic", "Zero-copy networking")
-    if (len(topic) == 0) {
-        topic = "Zero-copy networking"
-    }
-    draft = ai.generateArticleDraft(topic, "Systems", "technical")
-    payload = {
-        "title": draft.title,
-        "slug": draft.slug,
-        "category": draft.category,
-        "summary": draft.summary,
-        "seoDescription": draft.seoDescription,
-        "tags": draft.tags,
-        "body": draft.body,
-        "source": draft.source
-    }
-    return jsonResp(200, j.Stringify(payload))
-}
-
-function handleNotFound(req: any) {
-    p: string = req["path"]
-    if (s.startsWith(p, "/blog/") && len(p) > 6) {
-        return handleArticleShow(req)
-    }
-    return toHttpResponse(errors.notFoundDetailed(req["method"], p, "fullstack"))
-}
+function mReqLog(req: any) { return reqLog.handle(req) }
+function cHome(req: any) { return siteCtrl.home(req) }
+function cProducts(req: any) { return siteCtrl.products(req) }
+function cServices(req: any) { return siteCtrl.services(req) }
+function cBlog(req: any) { return siteCtrl.blog(req) }
+function cArticle(req: any) { return siteCtrl.showArticle(req) }
+function cAsset(req: any) { return siteCtrl.asset(req) }
+function cNotFound(req: any) { return siteCtrl.notFound(req) }
+function cLoginGet(req: any) { return authCtrl.showLogin(req) }
+function cLoginPost(req: any) { return authCtrl.submitLogin(req) }
+function cLogout(req: any) { return authCtrl.logout(req) }
+function cAdmin(req: any) { return adminCtrl.dashboard(req) }
+function cAiDraft(req: any) { return adminCtrl.generateDraft(req) }
+function cArticleCreate(req: any) { return adminCtrl.createArticle(req) }
+function cArticleUpdate(req: any) { return adminCtrl.updateArticle(req) }
+function cArticleDelete(req: any) { return adminCtrl.deleteArticle(req) }
+function cProductCreate(req: any) { return adminCtrl.createProduct(req) }
+function cProductDelete(req: any) { return adminCtrl.deleteProduct(req) }
+function cServiceCreate(req: any) { return adminCtrl.createService(req) }
+function cServiceDelete(req: any) { return adminCtrl.deleteService(req) }
+function cApiHealth(req: any) { return apiCtrl.health(req) }
+function cApiProducts(req: any) { return apiCtrl.products(req) }
+function cApiServices(req: any) { return apiCtrl.services(req) }
+function cApiArticles(req: any) { return apiCtrl.articles(req) }
+function cApiAiDraft(req: any) { return apiCtrl.aiDraft(req) }
 
 function main(): void {
     migrate.runMigrations("../storage/data")
-    auth.ensureAdminUser(dataFile("users"))
+    auth.ensureAdminUser("../storage/data/users.json")
     port: int = 8088
     args = sys.args()
     if (len(args) > 0) {
         port = int(args[0])
     }
     server = srv.Server(port)
-    srv.Use(server, logMiddleware)
-    srv.Route(server, "GET", "/", handleHome)
-    srv.Route(server, "GET", "/products", handleProducts)
-    srv.Route(server, "GET", "/services", handleServices)
-    srv.Route(server, "GET", "/blog", handleBlog)
-    srv.Route(server, "GET", "/blog/:slug", handleArticleShow)
-    srv.Route(server, "GET", "/login", handleLoginGet)
-    srv.Route(server, "POST", "/login", handleLoginPost)
-    srv.Route(server, "POST", "/logout", handleLogoutPost)
-    srv.Route(server, "GET", "/admin", handleAdmin)
-    srv.Route(server, "POST", "/admin/ai-draft", handleAiDraft)
-    srv.Route(server, "POST", "/admin/articles", handleCreateArticle)
-    srv.Route(server, "POST", "/admin/articles/update", handleUpdateArticle)
-    srv.Route(server, "POST", "/admin/articles/delete", handleDeleteArticle)
-    srv.Route(server, "POST", "/admin/products", handleCreateProduct)
-    srv.Route(server, "POST", "/admin/products/delete", handleDeleteProduct)
-    srv.Route(server, "POST", "/admin/services", handleCreateService)
-    srv.Route(server, "POST", "/admin/services/delete", handleDeleteService)
-    srv.Route(server, "GET", "/assets/*", handleAsset)
-    srv.Route(server, "GET", "/api/health", handleApiHealth)
-    srv.Route(server, "GET", "/api/products", handleApiProducts)
-    srv.Route(server, "GET", "/api/services", handleApiServices)
-    srv.Route(server, "GET", "/api/articles", handleApiArticles)
-    srv.Route(server, "POST", "/api/ai/draft", handleApiAiDraft)
-    srv.Route(server, "GET", "/*", handleNotFound)
+    srv.Use(server, mReqLog)
+    srv.Route(server, "GET", "/", cHome)
+    srv.Route(server, "GET", "/products", cProducts)
+    srv.Route(server, "GET", "/services", cServices)
+    srv.Route(server, "GET", "/blog", cBlog)
+    srv.Route(server, "GET", "/blog/:slug", cArticle)
+    srv.Route(server, "GET", "/login", cLoginGet)
+    srv.Route(server, "POST", "/login", cLoginPost)
+    srv.Route(server, "POST", "/logout", cLogout)
+    srv.Route(server, "GET", "/admin", cAdmin)
+    srv.Route(server, "POST", "/admin/ai-draft", cAiDraft)
+    srv.Route(server, "POST", "/admin/articles", cArticleCreate)
+    srv.Route(server, "POST", "/admin/articles/update", cArticleUpdate)
+    srv.Route(server, "POST", "/admin/articles/delete", cArticleDelete)
+    srv.Route(server, "POST", "/admin/products", cProductCreate)
+    srv.Route(server, "POST", "/admin/products/delete", cProductDelete)
+    srv.Route(server, "POST", "/admin/services", cServiceCreate)
+    srv.Route(server, "POST", "/admin/services/delete", cServiceDelete)
+    srv.Route(server, "GET", "/assets/*", cAsset)
+    srv.Route(server, "GET", "/api/health", cApiHealth)
+    srv.Route(server, "GET", "/api/products", cApiProducts)
+    srv.Route(server, "GET", "/api/services", cApiServices)
+    srv.Route(server, "GET", "/api/articles", cApiArticles)
+    srv.Route(server, "POST", "/api/ai/draft", cApiAiDraft)
+    srv.Route(server, "GET", "/*", cNotFound)
     print("Kestrel Systems (Supremacy v0.3.0) listening on http://127.0.0.1:" + str(port))
     srv.Listen(server)
 }

@@ -1,0 +1,71 @@
+import stdlib http as srv
+import "../../engine/auth.nva" as auth
+import "../../engine/bone.nva" as bone
+import "../../engine/events.nva" as events
+import "../../engine/form.nva" as form
+import "../../engine/middleware.nva" as mw
+import "../../engine/security.nva" as sec
+import "../../engine/throttle.nva" as throttle
+import "./shared.nva" as shared
+
+function getSecret(): string {
+    return auth.getSessionSecret()
+}
+
+function renderLoginPage(hasError: bool, errMsg: string, status: int) {
+    vr = shared.renderSite("login")
+    if (!vr.ok) {
+        return shared.htmlResp(500, "Template Load Error: " + vr.error)
+    }
+    html: string = bone.renderIf(vr.html, "hasError", hasError)
+    html = bone.renderVar(html, "error", errMsg)
+    return shared.htmlResp(status, html)
+}
+
+function requireAdminPost(req: any, fields: any) {
+    if (!auth.isAuthenticated(req, getSecret())) {
+        return renderLoginPage(true, "Authentication required.", 401)
+    }
+    submitted: string = shared.fieldStr(fields, "csrf", "")
+    if (!auth.verifyCsrfForRequest(submitted, req, getSecret())) {
+        return shared.errorPage(403, "Invalid CSRF Token", "Form submission rejected because the CSRF token is missing or invalid.", req, "Reload /admin and resubmit the form.")
+    }
+    return ""
+}
+
+function showLogin(req: any) {
+    if (auth.isAuthenticated(req, getSecret())) {
+        return srv.Response(302, {"Content-Type": "text/plain; charset=utf-8", "Location": "/admin", "X-Content-Type-Options": "nosniff"}, "Redirecting to /admin")
+    }
+    return renderLoginPage(false, "", 200)
+}
+
+function submitLogin(req: any) {
+    fields = form.parseFormBody(req["body"])
+    username: string = shared.fieldStr(fields, "username", "")
+    password: string = shared.fieldStr(fields, "password", "")
+    throttleKey: string = "login-" + username
+    if (throttle.isThrottled("../storage/data/throttle.json", throttleKey, 5, 300)) {
+        return shared.errorPage(429, "Too Many Attempts", "Too many failed sign-in attempts. Please wait before trying again.", req, "Wait 5 minutes or clear storage/data/throttle.json.")
+    }
+    if (!auth.verifyCredentials("../storage/data/users.json", username, password)) {
+        throttle.recordFailure("../storage/data/throttle.json", throttleKey, 300)
+        events.emitEvent("../storage/data/events.json", "authFailed", username, "invalid credentials")
+        return renderLoginPage(true, "Invalid username or password.", 401)
+    }
+    throttle.resetFailures("../storage/data/throttle.json", throttleKey)
+    events.emitEvent("../storage/data/events.json", "authLogin", username, "session issued")
+    token: string = sec.signSession(username, getSecret())
+    headers = mw.defaultSecurityHeaders()
+    headers["Set-Cookie"] = auth.sessionCookieHeader(token, 86400)
+    return srv.Response(302, {"Content-Type": "text/plain; charset=utf-8", "Location": "/admin", "Set-Cookie": headers["Set-Cookie"], "X-Content-Type-Options": "nosniff"}, "Redirecting to /admin")
+}
+
+function logout(req: any) {
+    fields = form.parseFormBody(req["body"])
+    guard = requireAdminPost(req, fields)
+    if (type(guard) != 4) {
+        return guard
+    }
+    return srv.Response(302, {"Content-Type": "text/plain; charset=utf-8", "Location": "/login", "Set-Cookie": auth.clearSessionCookieHeader(), "X-Content-Type-Options": "nosniff"}, "Signed out")
+}

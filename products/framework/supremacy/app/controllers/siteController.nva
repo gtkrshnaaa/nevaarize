@@ -1,0 +1,100 @@
+import stdlib http as srv
+import stdlib io as io
+import stdlib string as s
+import "../../engine/assets.nva" as assets
+import "../../engine/bone.nva" as bone
+import "../../engine/errors.nva" as errors
+import "../models/article.nva" as articleModel
+import "../models/catalog.nva" as catalog
+import "./shared.nva" as shared
+
+function home(req: any) {
+    vr = shared.renderSite("home")
+    if (!vr.ok) {
+        return shared.errorPage(500, "Template Load Error", vr.error, req, "Verify views/home.bone.nva exists.")
+    }
+    html: string = bone.renderVar(vr.html, "headline", "Predictable systems for modern infrastructure.")
+    html = bone.renderVar(html, "subheadline", "Kestrel Systems builds zero-dependency Linux software, resilient APIs, and AI-assisted publishing pipelines.")
+    html = bone.renderRaw(html, "productsHtml", shared.renderProductCards(catalog.allProducts()))
+    html = bone.renderRaw(html, "servicesHtml", shared.renderServiceCards(catalog.allServices()))
+    html = bone.renderRaw(html, "articlesHtml", shared.renderArticleCards(articleModel.all()))
+    return shared.htmlResp(200, html)
+}
+
+function products(req: any) {
+    vr = shared.renderSite("products")
+    if (!vr.ok) {
+        return shared.errorPage(500, "Template Load Error", vr.error, req, "Verify views/products.bone.nva exists.")
+    }
+    html: string = bone.renderRaw(vr.html, "itemsHtml", shared.renderProductCards(catalog.allProducts()))
+    return shared.htmlResp(200, html)
+}
+
+function services(req: any) {
+    vr = shared.renderSite("services")
+    if (!vr.ok) {
+        return shared.errorPage(500, "Template Load Error", vr.error, req, "Verify views/services.bone.nva exists.")
+    }
+    html: string = bone.renderRaw(vr.html, "itemsHtml", shared.renderServiceCards(catalog.allServices()))
+    return shared.htmlResp(200, html)
+}
+
+function blog(req: any) {
+    vr = shared.renderSite("blog")
+    if (!vr.ok) {
+        return shared.errorPage(500, "Template Load Error", vr.error, req, "Verify views/blog.bone.nva exists.")
+    }
+    html: string = bone.renderRaw(vr.html, "itemsHtml", shared.renderArticleCards(articleModel.all()))
+    return shared.htmlResp(200, html)
+}
+
+function showArticle(req: any) {
+    slug: string = ""
+    fullPath: string = req["path"]
+    if (len(fullPath) > 6) {
+        slug = s.substring(fullPath, 6, len(fullPath) - 6)
+    }
+    art = articleModel.find(slug)
+    if (type(art) != 6 || len(art) == 0) {
+        return shared.toHttpResponse(errors.notFoundDetailed(req["method"], req["path"], "fullstack"))
+    }
+    vr = shared.renderSite("article")
+    if (!vr.ok) {
+        return shared.errorPage(500, "Template Load Error", vr.error, req, "Verify views/article.bone.nva exists.")
+    }
+    html: string = bone.renderVar(vr.html, "title", art["title"])
+    html = bone.renderVar(html, "category", art["category"])
+    html = bone.renderVar(html, "publishedAt", art["publishedAt"])
+    html = bone.renderVar(html, "author", art["author"])
+    html = bone.renderVar(html, "summary", art["summary"])
+    html = bone.renderVar(html, "tags", art["tags"])
+    html = bone.renderVar(html, "body", art["body"])
+    return shared.htmlResp(200, html)
+}
+
+function asset(req: any) {
+    rel: string = ""
+    if (type(req["path"]) == 4) {
+        rel = req["path"]
+    }
+    subPath: string = ""
+    if (len(rel) > 8) {
+        subPath = s.substring(rel, 8, len(rel) - 8)
+    }
+    if (!assets.isSafeAssetPath(subPath)) {
+        return shared.errorPage(400, "Invalid Asset Path", "Asset path rejected by traversal guard.", req, "Use a relative path under /assets/.")
+    }
+    fullPath: string = "assets/" + subPath
+    if (io.FileExists(fullPath) != 1) {
+        return shared.toHttpResponse(errors.notFoundDetailed(req["method"], req["path"], "fullstack"))
+    }
+    return srv.Response(200, {"Content-Type": assets.mimeTypeFor(subPath), "X-Content-Type-Options": "nosniff"}, io.ReadFile(fullPath))
+}
+
+function notFound(req: any) {
+    p: string = req["path"]
+    if (s.startsWith(p, "/blog/") && len(p) > 6) {
+        return showArticle(req)
+    }
+    return shared.toHttpResponse(errors.notFoundDetailed(req["method"], p, "fullstack"))
+}

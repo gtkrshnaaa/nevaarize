@@ -1,0 +1,29 @@
+import "../../engine/store.nva" as store
+
+function tablePath(): string {
+    return "../storage/data/articles.json"
+}
+
+function all() {
+    return store.loadCollection(tablePath())
+}
+
+function find(slug: string) {
+    return store.findBySlug(all(), slug)
+}
+
+function exists(slug: string): bool {
+    return store.slugExists(tablePath(), slug)
+}
+
+function create(article: any) {
+    return store.appendItem(tablePath(), article)
+}
+
+function update(slug: string, article: any) {
+    return store.updateBySlug(tablePath(), slug, article)
+}
+
+function remove(slug: string) {
+    return store.deleteBySlug(tablePath(), slug)
+}

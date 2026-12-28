@@ -1,0 +1,89 @@
+import stdlib http as srv
+import "../../engine/bone.nva" as bone
+import "../../engine/cache.nva" as cache
+import "../../engine/errors.nva" as errors
+import "../../engine/middleware.nva" as mw
+import "../../engine/view.nva" as view
+
+function htmlResp(status: int, body: string) {
+    return srv.Response(status, mw.defaultSecurityHeaders(), body)
+}
+
+function jsonResp(status: int, body: string) {
+    return srv.Response(status, mw.jsonSecurityHeaders(), body)
+}
+
+function toHttpResponse(resp: any) {
+    if (resp.contentType == "application/json; charset=utf-8") {
+        return jsonResp(resp.status, resp.body)
+    }
+    return htmlResp(resp.status, resp.body)
+}
+
+function fieldStr(fields: any, key: string, fallback: string): string {
+    val = fields[key]
+    if (type(val) == 4) {
+        return val
+    }
+    return fallback
+}
+
+function renderSite(pageName: string) {
+    layout = view.loadTemplate("../views/layouts/site.bone.nva")
+    if (!layout.ok) {
+        return layout
+    }
+    page = view.loadTemplate("../views/" + pageName + ".bone.nva")
+    if (!page.ok) {
+        return page
+    }
+    cache.compileAndCache("../storage/cache", "view" + pageName, page.html)
+    cleanPage: string = bone.stripComments(page.html)
+    out: string = bone.renderLayout(layout.html, cleanPage, "title")
+    out = bone.renderLayout(out, cleanPage, "content")
+    return view.makeViewResult(true, out, "")
+}
+
+function renderProductCards(items: any): string {
+    html: string = ""
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        html = html + "<article class=\"card\"><div class=\"meta\">" + bone.escapeHtml(item["tier"]) + " | " + bone.escapeHtml(item["price"]) + "</div>"
+        html = html + "<h3>" + bone.escapeHtml(item["name"]) + "</h3>"
+        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p></article>"
+        i = i + 1
+    }
+    return html
+}
+
+function renderServiceCards(items: any): string {
+    html: string = ""
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        html = html + "<article class=\"card\"><div class=\"meta\">Lead time: " + bone.escapeHtml(item["leadTime"]) + "</div>"
+        html = html + "<h3>" + bone.escapeHtml(item["name"]) + "</h3>"
+        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p></article>"
+        i = i + 1
+    }
+    return html
+}
+
+function renderArticleCards(items: any): string {
+    html: string = ""
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        html = html + "<article class=\"card\"><div class=\"meta\">" + bone.escapeHtml(item["category"]) + " | " + bone.escapeHtml(item["publishedAt"]) + "</div>"
+        html = html + "<h3>" + bone.escapeHtml(item["title"]) + "</h3>"
+        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p>"
+        html = html + "<a class=\"card-link\" href=\"/blog/" + bone.escapeHtml(item["slug"]) + "\">Read article</a></article>"
+        i = i + 1
+    }
+    return html
+}
+
+function errorPage(status: int, title: string, message: string, req: any, hint: string) {
+    return toHttpResponse(errors.formatErrorDetailed(status, title, message, req["method"], req["path"], hint, "fullstack"))
+}

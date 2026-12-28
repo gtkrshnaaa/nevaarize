@@ -6,7 +6,7 @@
         <h1>Kestrel CMS Studio</h1>
     </div>
     <form method="POST" action="/logout">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
+        @csrf
         <button class="btn" type="submit">Sign Out</button>
     </form>
 </div>
@@ -15,60 +15,44 @@
 <div class="notice">{{ notice }}</div>
 @endif
 
+@if(isEditing)
+<h2>Edit Article: {{ editSlug }}</h2>
+<form class="form-grid" method="POST" action="/admin/articles/update">
+    @csrf
+    <input type="hidden" name="slug" value="{{ editSlug }}">
+    <div><label for="eTitle">Title</label><input id="eTitle" name="title" type="text" value="{{ editTitle }}" required></div>
+    <div><label for="eCategory">Category</label><input id="eCategory" name="category" type="text" value="{{ editCategory }}"></div>
+    <div><label for="eAuthor">Author</label><input id="eAuthor" name="author" type="text" value="{{ editAuthor }}"></div>
+    <div><label for="eTags">Tags</label><input id="eTags" name="tags" type="text" value="{{ editTags }}"></div>
+    <div><label for="eSummary">Summary</label><input id="eSummary" name="summary" type="text" value="{{ editSummary }}"></div>
+    <div><label for="eBody">Body</label><textarea id="eBody" name="body" required>{{ editBody }}</textarea></div>
+    <div style="display:flex;gap:10px">
+        <button class="btn btn-primary" type="submit">Save Changes</button>
+        <a class="btn" href="/admin">Cancel</a>
+    </div>
+</form>
+@endif
+
 <h2>1. AI Draft Automation</h2>
 <form class="form-grid" method="POST" action="/admin/ai-draft">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <div>
-        <label for="aiTopic">Topic</label>
-        <input id="aiTopic" name="topic" type="text" placeholder="Zero-copy epoll gateways" required>
-    </div>
-    <div>
-        <label for="aiCategory">Category</label>
-        <input id="aiCategory" name="category" type="text" value="Systems">
-    </div>
-    <div>
-        <label for="aiTone">Tone</label>
-        <input id="aiTone" name="tone" type="text" value="technical">
-    </div>
-    <div>
-        <button class="btn btn-primary" type="submit">Generate Draft</button>
-    </div>
+    @csrf
+    <div><label for="aiTopic">Topic</label><input id="aiTopic" name="topic" type="text" placeholder="Zero-copy epoll gateways" required></div>
+    <div><label for="aiCategory">Category</label><input id="aiCategory" name="category" type="text" value="Systems"></div>
+    <div><label for="aiTone">Tone</label><input id="aiTone" name="tone" type="text" value="technical"></div>
+    <div><button class="btn btn-primary" type="submit">Generate Draft</button></div>
 </form>
 
 <h2>2. Publish Article</h2>
 <form class="form-grid" method="POST" action="/admin/articles">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <div>
-        <label for="title">Title</label>
-        <input id="title" name="title" type="text" value="{{ draftTitle }}" required>
-    </div>
-    <div>
-        <label for="slug">Slug</label>
-        <input id="slug" name="slug" type="text" value="{{ draftSlug }}">
-    </div>
-    <div>
-        <label for="category">Category</label>
-        <input id="category" name="category" type="text" value="{{ draftCategory }}">
-    </div>
-    <div>
-        <label for="author">Author</label>
-        <input id="author" name="author" type="text" value="Kestrel Editorial">
-    </div>
-    <div>
-        <label for="tags">Tags</label>
-        <input id="tags" name="tags" type="text" value="{{ draftTags }}">
-    </div>
-    <div>
-        <label for="summary">Summary</label>
-        <input id="summary" name="summary" type="text" value="{{ draftSummary }}">
-    </div>
-    <div>
-        <label for="body">Body</label>
-        <textarea id="body" name="body" required>{{ draftBody }}</textarea>
-    </div>
-    <div>
-        <button class="btn btn-primary" type="submit">Publish Article</button>
-    </div>
+    @csrf
+    <div><label for="title">Title</label><input id="title" name="title" type="text" value="{{ draftTitle }}" required></div>
+    <div><label for="slug">Slug</label><input id="slug" name="slug" type="text" value="{{ draftSlug }}"></div>
+    <div><label for="category">Category</label><input id="category" name="category" type="text" value="{{ draftCategory }}"></div>
+    <div><label for="author">Author</label><input id="author" name="author" type="text" value="Kestrel Editorial"></div>
+    <div><label for="tags">Tags</label><input id="tags" name="tags" type="text" value="{{ draftTags }}"></div>
+    <div><label for="summary">Summary</label><input id="summary" name="summary" type="text" value="{{ draftSummary }}"></div>
+    <div><label for="body">Body</label><textarea id="body" name="body" required>{{ draftBody }}</textarea></div>
+    <div><button class="btn btn-primary" type="submit">Publish Article</button></div>
 </form>
 
 <h2>3. Manage Articles</h2>
@@ -76,7 +60,7 @@
 
 <h2>4. Add Product</h2>
 <form class="form-grid" method="POST" action="/admin/products">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
+    @csrf
     <div><label for="pName">Name</label><input id="pName" name="name" type="text" required></div>
     <div><label for="pTier">Tier</label><input id="pTier" name="tier" type="text" value="Infrastructure"></div>
     <div><label for="pPrice">Price</label><input id="pPrice" name="price" type="text" value="$199/mo"></div>
@@ -87,7 +71,7 @@
 
 <h2>5. Add Service</h2>
 <form class="form-grid" method="POST" action="/admin/services">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
+    @csrf
     <div><label for="sName">Name</label><input id="sName" name="name" type="text" required></div>
     <div><label for="sLead">Lead Time</label><input id="sLead" name="leadTime" type="text" value="2 weeks"></div>
     <div><label for="sSummary">Summary</label><input id="sSummary" name="summary" type="text" required></div>
