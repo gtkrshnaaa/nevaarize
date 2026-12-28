@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 308-supremacy-bone-compiled-cache-nested-for-components.md
-- ID: 308
+- Task: 309-supremacy-admin-edit-search-ops-rbac-ui.md
+- ID: 309
 - Status: done
 - Goal: none
