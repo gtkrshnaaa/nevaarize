@@ -148,6 +148,10 @@ All builds, tests, fuzzers, sanitizers, and benchmarks should run through `scrip
 # Cross-check optimized JIT, no-opt JIT, and reference evaluator
 ./scripts/test.sh run --verify-jit tests/golden/01_arithmetic_and_promotion.nva
 
+# Compile standalone Linux x86-64 ELF64 binary (Tier 1 pure freestanding or Tier 2 full runtime)
+./bin/nevaarize build examples/basics.nva -o app
+./bin/nevaarize build app.nva -to app --aot-pure
+
 # Permanent regression suite (mandatory: every bug fix adds a new case under tests/regressions/)
 ./bin/nevaarize tests/regressions/runRegressions.nva
 ```

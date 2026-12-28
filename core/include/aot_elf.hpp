@@ -1,0 +1,114 @@
+/**
+ * Copyright (c) 2026 Gilang Teja Krishna
+ * github.com/gtkrshnaaa
+ *
+ * aot_elf.hpp - Zero-dependency Linux x86-64 static ELF64 writer and
+ * standalone bundle footer helpers for `nevaarize build`.
+ */
+
+#ifndef NEVAARIZE_AOT_ELF_HPP
+#define NEVAARIZE_AOT_ELF_HPP
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace nevaarize {
+namespace aot {
+
+constexpr uint64_t kElfBaseAddr = 0x400000ULL;
+constexpr uint64_t kElfHeaderSize = 64ULL;
+constexpr uint64_t kElfPhdrSize = 56ULL;
+constexpr uint64_t kElfCodeOffset = 0x1000ULL; // page-aligned code start
+
+class CodeEmit {
+public:
+    void emit8(uint8_t b) { bytes_.push_back(b); }
+    void emit32(uint32_t v) {
+        bytes_.push_back(static_cast<uint8_t>(v & 0xFFu));
+        bytes_.push_back(static_cast<uint8_t>((v >> 8) & 0xFFu));
+        bytes_.push_back(static_cast<uint8_t>((v >> 16) & 0xFFu));
+        bytes_.push_back(static_cast<uint8_t>((v >> 24) & 0xFFu));
+    }
+    void emit64(uint64_t v) {
+        emit32(static_cast<uint32_t>(v & 0xFFFFFFFFu));
+        emit32(static_cast<uint32_t>((v >> 32) & 0xFFFFFFFFu));
+    }
+    void emitBytes(const void* data, size_t len) {
+        const auto* p = static_cast<const uint8_t*>(data);
+        bytes_.insert(bytes_.end(), p, p + len);
+    }
+    size_t offset() const { return bytes_.size(); }
+    void patch32(size_t off, uint32_t v) {
+        bytes_[off] = static_cast<uint8_t>(v & 0xFFu);
+        bytes_[off + 1] = static_cast<uint8_t>((v >> 8) & 0xFFu);
+        bytes_[off + 2] = static_cast<uint8_t>((v >> 16) & 0xFFu);
+        bytes_[off + 3] = static_cast<uint8_t>((v >> 24) & 0xFFu);
+    }
+    void patch64(size_t off, uint64_t v) {
+        patch32(off, static_cast<uint32_t>(v & 0xFFFFFFFFu));
+        patch32(off + 4, static_cast<uint32_t>((v >> 32) & 0xFFFFFFFFu));
+    }
+    void emitRel32Call(size_t targetOff) {
+        emit8(0xE8);
+        int64_t rel = static_cast<int64_t>(targetOff) - static_cast<int64_t>(offset() + 4);
+        emit32(static_cast<uint32_t>(static_cast<int32_t>(rel)));
+    }
+    size_t emitCallPlaceholder() {
+        emit8(0xE8);
+        size_t p = offset();
+        emit32(0);
+        return p;
+    }
+    void patchRel32(size_t patchOff, size_t targetOff) {
+        int64_t rel = static_cast<int64_t>(targetOff) - static_cast<int64_t>(patchOff + 4);
+        patch32(patchOff, static_cast<uint32_t>(static_cast<int32_t>(rel)));
+    }
+    void alignTo(size_t align, uint8_t fill = 0x90) {
+        while ((bytes_.size() % align) != 0) bytes_.push_back(fill);
+    }
+    const std::vector<uint8_t>& data() const { return bytes_; }
+
+private:
+    std::vector<uint8_t> bytes_;
+};
+
+// Emit a complete static Linux x86-64 ET_EXEC ELF64 binary with one RX PT_LOAD
+// segment covering headers + code + rodata, and write it atomically with mode 0755.
+bool writeStaticElf64(const std::string& outputPath,
+                      const std::vector<uint8_t>& code,
+                      const std::vector<uint8_t>& rodata,
+                      size_t entryOffsetInCode,
+                      size_t& outRodataVaddr,
+                      std::string& errorOut);
+
+// Build final ELF64 bytes using a pre-known rodata vaddr (page-aligned after code).
+bool writeStaticElf64Image(const std::string& outputPath,
+                           const std::vector<uint8_t>& code,
+                           const std::vector<uint8_t>& rodata,
+                           size_t entryOffsetInCode,
+                           std::string& errorOut);
+
+// Freestanding Tier 1 runtime helper offsets inside CodeEmit.
+struct RuntimeStubs {
+    size_t writeBytes = 0;   // rdi=ptr, rsi=len
+    size_t printInt = 0;     // rdi=int64 (no newline)
+    size_t printNewline = 0; // no args
+    size_t printSpace = 0;   // no args
+    size_t exitZero = 0;     // no args
+};
+
+RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);
+
+// Tier 2 standalone ELF64 self-bundle footer ("NVB1AOT\0").
+uint64_t fnv1a64(const char* data, size_t len);
+bool writeBundledExecutable(const std::string& selfExePath,
+                            const std::string& payloadSource,
+                            const std::string& outputPath,
+                            std::string& errorOut);
+bool tryReadEmbeddedPayload(const char* argv0, std::string& payloadOut);
+
+} // namespace aot
+} // namespace nevaarize
+
+#endif // NEVAARIZE_AOT_ELF_HPP

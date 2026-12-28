@@ -1,0 +1,78 @@
+import stdlib string as str
+import stdlib system as sys
+
+function checkBuildAndRun(bin: string, src: string, outBin: string, modeFlag: string, label: string, expected: string): void {
+    buildArgs = ["build", src, "-o", outBin]
+    if (len(modeFlag) > 0) {
+        buildArgs = ["build", src, "-o", outBin, modeFlag]
+    }
+    b = sys.capture(bin, buildArgs, 30000)
+    if (b["exitCode"] != 0) {
+        print("[FAIL] build failed:", label)
+        print(b["stderr"])
+        sys.exit(1)
+    }
+    aotRes = sys.capture(outBin, [], 60000)
+    if (aotRes["exitCode"] != 0) {
+        print("[FAIL] standalone run failed:", label, "rc=", aotRes["exitCode"])
+        print(aotRes["stderr"])
+        sys.exit(1)
+    }
+    jitRes = sys.capture(bin, [src], 60000)
+    aotOut = str.trim(aotRes["stdout"])
+    jitOut = str.trim(jitRes["stdout"])
+    if (aotOut != expected || aotOut != jitOut) {
+        print("[FAIL] parity mismatch:", label)
+        print("  expected:", expected)
+        print("  aot:", aotOut)
+        print("  jit:", jitOut)
+        sys.exit(1)
+    }
+    print("[PASS]", label, "(standalone == jit)")
+}
+
+function main(): void {
+    bin = "./bin/nevaarize"
+    tmpDir = sys.tempDir()
+    workDir = sys.join(tmpDir, "nvaAotTests")
+    sys.mkdirAll(workDir)
+
+    // Tier 1 pure freestanding ELF64 test 1: hello + string literals
+    s1 = sys.join(workDir, "hello.nva")
+    o1 = sys.join(workDir, "hello")
+    sys.writeAtomic(s1, "function main(): void {\n    print(\"hello\", \"aot\")\n    write(\"ok\")\n    print(42)\n}\nmain()\n")
+    checkBuildAndRun(bin, s1, o1, "--aot-pure", "tier1_hello_and_strings", "hello aot\nok42")
+
+    // Tier 1 pure freestanding ELF64 test 2: int_sum loop
+    s2 = sys.join(workDir, "intsum.nva")
+    o2 = sys.join(workDir, "intsum")
+    sys.writeAtomic(s2, "function run(n: int): int {\n    acc = 0\n    i = 0\n    while (i < n) {\n        acc = acc + i\n        i = i + 1\n    }\n    return acc\n}\nfunction main(): void {\n    print(run(10000))\n}\nmain()\n")
+    checkBuildAndRun(bin, s2, o2, "--aot-pure", "tier1_int_sum_loop", "49995000")
+
+    // Tier 1 pure freestanding ELF64 test 3: recursive fib + negative/bitwise/break/continue
+    s3 = sys.join(workDir, "fib.nva")
+    o3 = sys.join(workDir, "fib")
+    sys.writeAtomic(s3, "function fib(n: int): int {\n    if (n <= 1) {\n        return n\n    }\n    return fib(n - 1) + fib(n - 2)\n}\nfunction main(): void {\n    print(fib(25))\n    print(-12345)\n    print(0)\n}\nmain()\n")
+    checkBuildAndRun(bin, s3, o3, "--aot-pure", "tier1_fib_and_neg_ints", "75025\n-12345\n0")
+
+    // Tier 2 standalone full-runtime test: math + baremetal + array + CLI arg forwarding
+    s4 = sys.join(workDir, "full.nva")
+    o4 = sys.join(workDir, "full")
+    sys.writeAtomic(s4, "import stdlib math as m\nimport stdlib baremetal as bm\nimport stdlib system as sys\nfunction main(): void {\n    print(m.Round(m.Hypot(3.0, 4.0)))\n    print(m.IsPrime(97))\n    print(bm.pageSize() > 0)\n    print(len(sys.args()))\n}\nmain()\n")
+    b4 = sys.capture(bin, ["build", s4, "-to", o4], 30000)
+    if (b4["exitCode"] != 0) {
+        print("[FAIL] tier2 -to alias build failed:", b4["stderr"])
+        sys.exit(1)
+    }
+    r4 = sys.capture(o4, ["alpha", "beta"], 30000)
+    if (r4["exitCode"] != 0 || str.trim(r4["stdout"]) != "5.0\n1\n1\n2") {
+        print("[FAIL] tier2 standalone mismatch:", r4["stdout"], r4["stderr"])
+        sys.exit(1)
+    }
+    print("[PASS] tier2_stdlib_and_arg_forwarding (-to alias standalone)")
+
+    sys.removeAll(workDir)
+    print("[SUMMARY] G011 AOT suite: 4/4")
+}
+
+main()

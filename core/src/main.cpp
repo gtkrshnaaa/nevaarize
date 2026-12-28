@@ -28,6 +28,8 @@
 #include "docs.hpp"
 #include "dap.hpp"
 #include "formatter.hpp"
+#include "aot_compiler.hpp"
+#include "aot_elf.hpp"
 #include "lsp.hpp"
 #include "profile.hpp"
 #include "stdio_io.hpp"
@@ -65,13 +67,15 @@ __attribute__((noinline)) std::string readFile(const std::string& path) {
     return content;
 }
 
+static std::string g_embeddedPayloadSource;
+
 /**
  * Run a script file with native JIT compilation, IR optimizer inspection, or C++ reference evaluator oracle.
  */
 NEVAARIZE_HOT_CODE int runScript(const std::string& scriptPath, bool disableOpt = false,
               bool useEvalOracle = false, bool runIrOpt = false) {
     std::unique_ptr<JIT> jitPtr;
-    if (!disableOpt && !useEvalOracle && !runIrOpt &&
+    if (g_embeddedPayloadSource.empty() && !disableOpt && !useEvalOracle && !runIrOpt &&
         !g_cliProfileMode && !g_cliDumpAsmMode) {
         trimExecutableCodePages();
         try {
@@ -93,11 +97,16 @@ NEVAARIZE_HOT_CODE int runScript(const std::string& scriptPath, bool disableOpt 
         }
     }
     std::string source;
-    try {
-        source = readFile(scriptPath);
-    } catch (const std::exception& e) {
-        nevaarize::console::err << "Error: " << e.what() << nevaarize::console::endl;
-        return 1;
+    if (!g_embeddedPayloadSource.empty()) {
+        source = g_embeddedPayloadSource;
+        g_embeddedPayloadSource.clear();
+    } else {
+        try {
+            source = readFile(scriptPath);
+        } catch (const std::exception& e) {
+            nevaarize::console::err << "Error: " << e.what() << nevaarize::console::endl;
+            return 1;
+        }
     }
 
     bool useLazySource = false;
@@ -518,6 +527,7 @@ __attribute__((noinline)) void printUsage(const char* program) {
     nevaarize::console::out << "  -v, --version     Show version information" << nevaarize::console::endl;
     nevaarize::console::out << "  -i, --interactive Start interactive REPL session" << nevaarize::console::endl;
     nevaarize::console::out << "  fmt [--check] <file...> Format source files deterministically" << nevaarize::console::endl;
+    nevaarize::console::out << "  build <file.nva> -o <out> Compile standalone Linux x86-64 ELF64 binary (-to alias, --aot-pure|--aot-bundle)" << nevaarize::console::endl;
     nevaarize::console::out << "  release <sign|public-key|verify> Ed25519 signed release operations" << nevaarize::console::endl;
     nevaarize::console::out << "  --profile         Print deterministic sampling profile JSON on stderr" << nevaarize::console::endl;
     nevaarize::console::out << "  --profile-json P  Write profile JSON to P (implies --profile)" << nevaarize::console::endl;
@@ -568,6 +578,21 @@ NEVAARIZE_HOT_CODE int main(int argc, char* argv[]) {
 
     // Initialize hardware traps for JIT engine
     setup_hardware_traps();
+
+    // Tier 2 standalone ELF64 self-execution check (O(1) tail footer probe)
+    {
+        std::string embeddedSource;
+        if (nevaarize::aot::tryReadEmbeddedPayload(argv[0], embeddedSource)) {
+            if (argc > 1) {
+                std::vector<std::string> fwdArgs;
+                for (int i = 1; i < argc; ++i) fwdArgs.emplace_back(argv[i]);
+                nevaarize::stdlib::SystemRuntime::instance().setProgramArgs(std::move(fwdArgs));
+            }
+            g_embeddedPayloadSource = std::move(embeddedSource);
+            nevaarize::logResourceBudgetIfEnabled();
+            return runScript("<embedded>", false, false, false);
+        }
+    }
 
     if (argc < 2) {
         Repl repl;
@@ -648,6 +673,11 @@ NEVAARIZE_HOT_CODE int main(int argc, char* argv[]) {
             std::vector<std::string> fmtArgs;
             for (int j = i + 1; j < argc; ++j) fmtArgs.emplace_back(argv[j]);
             return nevaarize::formatter::runCli(fmtArgs, argv[0]);
+        }
+        if (scriptPath.empty() && arg == "build") {
+            std::vector<std::string> buildArgs;
+            for (int j = i + 1; j < argc; ++j) buildArgs.emplace_back(argv[j]);
+            return nevaarize::aot::runBuildCli(buildArgs, argv[0]);
         }
         if (scriptPath.empty() && arg == "lsp") {
             if (i + 1 != argc) {
