@@ -16,6 +16,7 @@ std::string_view security();
 std::string_view environment();
 std::string_view testing();
 std::string_view internals();
+std::string_view aot();
 std::string_view development();
 std::string_view examples();
 std::string_view troubleshooting();

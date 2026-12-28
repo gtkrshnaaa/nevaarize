@@ -35,6 +35,7 @@ const TopicDoc kTopics[] = {
     {"environment", "env limits resource-policy policy", "Complete NEVAARIZE_* environment variable and resource limit reference", &detail::environment},
     {"testing", "tests verify verification validation", "Sandbox test runner, gate matrix, and contribution workflow for tests", &detail::testing},
     {"internals", "architecture jit compiler gc", "Compiler, JIT, IR optimizer, evaluator oracle, GC, bridges, and invariants", &detail::internals},
+    {"aot", "build elf64 true-aot", "Zero-engine static Linux x86-64 ELF64 AOT compiler (nevaarize build)", &detail::aot},
     {"development", "dev workflow contributing contributor", "Repository workflow, task tracking, coding standards, and stdlib module checklist", &detail::development},
     {"examples", "samples sample", "Example corpus layout, counts, notable programs, and execution commands", &detail::examples},
     {"troubleshooting", "errors diagnostics faq", "Diagnostics, common failures, mode parity issues, and sandbox recovery", &detail::troubleshooting},

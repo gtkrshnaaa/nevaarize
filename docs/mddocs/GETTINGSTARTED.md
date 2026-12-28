@@ -252,6 +252,7 @@ Always use `./scripts/test.sh` for builds, tests, fuzzing, and benchmarks. The s
 
 - Read [LANGUAGEREFERENCE.md](LANGUAGEREFERENCE.md) for the complete language guide.
 - Run `./bin/nevaarize docs list` and explore terminal topics.
-- Inspect the 1,266 legacy example programs under `examples/` and the 10 opt-in static typed examples under `examples/typed/`.
-- Run `./scripts/test.sh typed` to verify G005 static typed mode, legacy parse equivalence, torture cases, and dynamic-vs-typed parity.
+- Inspect the 1,628 example programs under `examples/` and the 39+ opt-in static typed examples under `examples/typed/`.
+- Compile standalone static Linux x86-64 ELF64 binaries with `./bin/nevaarize build app.nva -o app` (see [docs/spec/aot.md](../spec/aot.md) or run `./bin/nevaarize docs aot`).
+- Run `./scripts/test.sh typed` to verify G005/G006 static typed mode, legacy parse equivalence, torture cases, and dynamic-vs-typed parity.
 - Read the [verification status](../internals/testing-and-hardening-plan.md) and [runtime contract](../internals/runtime-contract.md).

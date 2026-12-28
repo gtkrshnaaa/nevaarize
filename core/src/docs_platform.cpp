@@ -889,4 +889,56 @@ USEFUL COMMANDS
 )NVA_DOC";
 }
 
+std::string_view aot() {
+    return R"NVA_DOC(
+AOT ELF64 COMPILER (nevaarize build)
+====================================
+
+Nevaarize compiles .nva programs directly into standalone, zero-engine static
+Linux x86-64 ET_EXEC ELF64 binaries without gcc, clang, ld, as, or libc.
+
+USAGE
+-----
+  nevaarize build app.nva -o app
+  nevaarize build app.nva -to app
+  nevaarize build app.nva -o app --json-diagnostics
+
+DESIGN
+------
+- Zero embedded Nevaarize engine (no lexer, parser, JIT, or GC runtime).
+- Static RX PT_LOAD code + RO data and 16 KB zero-initialized RW BSS (0x600000).
+- Direct Linux x86-64 syscalls (read, write, openat, close, unlink, mmap,
+  munmap, pipe2, fork, dup2, execve, wait4, socket, setsockopt, bind, listen,
+  accept, getsockname, clock_gettime, nanosleep, getrandom, epoll, eventfd2,
+  sched_getaffinity, clone, futex, io_uring_setup, exit).
+- Unsupported constructs fail closed with error[aot.unsupported] instead of
+  silently bundling the JIT runtime.
+
+VERIFIED COVERAGE
+-----------------
+- examples/ corpus: 1,628 / 1,628 compile (FAIL_CLOSED=0, ICE=0).
+- tests/aot/runAotTests.nva: 39 / 39 AOT-vs-JIT runtime parity checks PASS.
+- Core language: int, SSE2 float, bool, void, nil, string, array, map, struct,
+  tuple, tagged enum, result<T, E>, T?, try/catch/finally/throw, >6 param ABI,
+  module globals in RW BSS, and recursive IMPORT_FILE inlining.
+- AOT freestanding helpers: baremetal.arenaMark(), baremetal.arenaReset(mark),
+  baremetal.ioUringSetup(entries), baremetal.ioUringSupported(),
+  http.parseRequest, http.Route (compiled function pointers), http.dispatch,
+  http.ListenAsync/Stop, ai.GELU/SiLU/Softmax/LeakyReLU/RandU, and
+  claw.CrawlFile inner HTML text extraction.
+
+PARITY NOTES
+------------
+Full TLS 1.3 handshake/AES-128-GCM, HTTP/2 HPACK multiplexing, WebSocket framing,
+neural network backpropagation/.nmod persistence, CSS descendant selectors, and
+preemptive multi-worker async/await scheduling live in nevaarize JIT today.
+
+SEE ALSO
+--------
+  docs/spec/aot.md
+  docs/pages/aot.html
+  nevaarize docs aot --json
+)NVA_DOC";
+}
+
 } // namespace nevaarize::docs::detail
