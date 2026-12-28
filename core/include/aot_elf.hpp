@@ -118,6 +118,9 @@ struct RuntimeStubs {
     size_t strEndsWith = 0;   // rdi=StrObj* s, rsi=StrObj* suf -> rax=0/1
     size_t strStartsWith = 0; // rdi=StrObj* s, rsi=StrObj* pre -> rax=0/1
     size_t strTrim = 0;       // rdi=StrObj* -> rax=StrObj*
+    size_t mapHas = 0;        // rdi=MapObj*, rsi=key, rdx=isStrKey -> rax=0/1
+    size_t mapKeys = 0;       // rdi=MapObj* -> rax=ArrObj*
+    size_t arrRemove = 0;     // rdi=ArrObj*, rsi=idx -> rax=val
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

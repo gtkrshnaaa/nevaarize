@@ -142,8 +142,13 @@ function main(): void {
     sys.writeAtomic(s17, "base = 100\nfunction addBase(x: int): int {\n    return base + x\n}\nfunction main(): void {\n    print(addBase(23))\n}\nmain()\n")
     checkTrueAot(bin, s17, o17, "module_globals_bss", "123")
 
+    s18 = sys.join(workDir, "methods.nva")
+    o18 = sys.join(workDir, "methods")
+    sys.writeAtomic(s18, "import stdlib math as m\nfunction main(): void {\n    xs = [10, 20, 30, 40]\n    print(xs.size())\n    print(xs.pop())\n    print(xs.remove(1))\n    print(xs)\n    mp = {\"k1\": 7, \"k2\": 9}\n    print(mp.size())\n    print(mp.has(\"k1\"))\n    print(mp.has(\"nope\"))\n    print(mp.keys().size())\n    print(m.Pow(2.0, 5.0))\n    print(m.IsNaN(1.0))\n}\nmain()\n")
+    checkTrueAot(bin, s18, o18, "collection_methods_and_math_ext", "4\n40\n1\n[10, 30]\n2\n1\n0\n2\n32.0\n0")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 true AOT suite: 17/17")
+    print("[SUMMARY] G011 true AOT suite: 18/18")
 }
 
 main()

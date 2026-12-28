@@ -237,10 +237,14 @@ private:
                             return true;
                         }
                     }
-                    if ((callee.name == "push" || callee.name == "Push") && n.children.size() == 1) {
+                    if ((callee.name == "push" || callee.name == "Push" || callee.name == "remove") && n.children.size() == 1) {
                         return checkNode(ast, callee.left) && checkNode(ast, n.children[0]);
                     }
-                    if ((callee.name == "len" || callee.name == "Len" || callee.name == "length") &&
+                    if (callee.name == "has" && n.children.size() == 1) {
+                        return checkNode(ast, callee.left) && checkNode(ast, n.children[0]);
+                    }
+                    if ((callee.name == "len" || callee.name == "Len" || callee.name == "length" ||
+                         callee.name == "size" || callee.name == "pop" || callee.name == "keys") &&
                         n.children.empty()) {
                         return checkNode(ast, callee.left);
                     }
@@ -761,7 +765,8 @@ private:
                             return ValKind::INT;
                         }
                     }
-                    if (c.name == "push" || c.name == "Push") return ValKind::ARRAY;
+                    if (c.name == "push" || c.name == "Push" || c.name == "keys") return ValKind::ARRAY;
+                    if (c.name == "has") return ValKind::BOOL;
                     return ValKind::INT;
                 }
                 if (c.type != NodeType::IDENTIFIER) return ValKind::INT;
@@ -1233,8 +1238,8 @@ private:
                         outKind = ValKind::ARRAY;
                         return true;
                     }
-                    if ((callee.name == "len" || callee.name == "Len" || callee.name == "length") &&
-                        n.children.empty()) {
+                    if ((callee.name == "len" || callee.name == "Len" || callee.name == "length" ||
+                         callee.name == "size") && n.children.empty()) {
                         ValKind bk = ValKind::INT;
                         if (!emitExpr(ast, callee.left, bk, err)) return false;
                         if (bk == ValKind::STRING) {
@@ -1243,6 +1248,55 @@ private:
                             code.emit8(0x48); code.emit8(0x8B); code.emit8(0x00);                // [rax]
                         }
                         outKind = ValKind::INT;
+                        return true;
+                    }
+                    if (callee.name == "pop" && n.children.empty()) {
+                        ValKind bk = ValKind::INT;
+                        if (!emitExpr(ast, callee.left, bk, err)) return false;
+                        // if len == 0 return 0; else len--; return dataPtr[len]
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x08); // rcx = len
+                        code.emit8(0x48); code.emit8(0x85); code.emit8(0xC9);
+                        code.emit8(0x0F); code.emit8(0x84); size_t jPopEmpty = code.offset(); code.emit32(0);
+                        code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC9);
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0x08); // arr->len = len - 1
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x50); code.emit8(16); // rdx = dataPtr
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x04); code.emit8(0xCA); // rax = dataPtr[len-1]
+                        code.emit8(0xE9); size_t jPopDone = code.offset(); code.emit32(0);
+                        code.patchRel32(jPopEmpty, code.offset());
+                        code.emit8(0x31); code.emit8(0xC0);
+                        code.patchRel32(jPopDone, code.offset());
+                        outKind = exprElemKind(ast, callee.left, *kinds_, *elems_);
+                        return true;
+                    }
+                    if (callee.name == "remove" && n.children.size() == 1) {
+                        ValKind ak = ValKind::INT, ik = ValKind::INT;
+                        if (!emitExpr(ast, callee.left, ak, err)) return false;
+                        code.emit8(0x50);
+                        if (!emitExpr(ast, n.children[0], ik, err)) return false;
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                        code.emit8(0x5F);
+                        code.emitRel32Call(stubs.arrRemove);
+                        outKind = exprElemKind(ast, callee.left, *kinds_, *elems_);
+                        return true;
+                    }
+                    if (callee.name == "has" && n.children.size() == 1) {
+                        ValKind ak = ValKind::INT, kk = ValKind::INT;
+                        if (!emitExpr(ast, callee.left, ak, err)) return false;
+                        code.emit8(0x50);
+                        if (!emitExpr(ast, n.children[0], kk, err)) return false;
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                        code.emit8(0x5F);
+                        code.emit8(0xBA); code.emit32(kk == ValKind::STRING ? 1u : 0u);
+                        code.emitRel32Call(stubs.mapHas);
+                        outKind = ValKind::BOOL;
+                        return true;
+                    }
+                    if (callee.name == "keys" && n.children.empty()) {
+                        ValKind ak = ValKind::INT;
+                        if (!emitExpr(ast, callee.left, ak, err)) return false;
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                        code.emitRel32Call(stubs.mapKeys);
+                        outKind = ValKind::ARRAY;
                         return true;
                     }
                     err = "unsupported method call in true AOT build: " + callee.name;
@@ -1607,6 +1661,120 @@ private:
                 code.emit8(0xDD); code.emit8(0x1C); code.emit8(0x24); // fstp qword [rsp]
                 code.emit8(0x58);                                     // pop rax
                 outKind = ValKind::FLOAT;
+                return true;
+            }
+            if ((fn == "Pow" || fn == "pow") && args.size() == 2) {
+                ValKind lk = ValKind::INT, rk = ValKind::INT;
+                if (!emitExpr(ast, args[0], lk, err)) return false;
+                emitRaxToXmm0(lk);
+                emitXmm0ToRax();
+                code.emit8(0x50); // base
+                if (!emitExpr(ast, args[1], rk, err)) return false;
+                emitRaxToXmm0(rk);
+                emitXmm0ToRax();
+                code.emit8(0x50); // exp
+                // x87: base^exp = 2^(exp * log2(base))
+                code.emit8(0xDD); code.emit8(0x04); code.emit8(0x24);       // fld exp
+                code.emit8(0xDD); code.emit8(0x44); code.emit8(0x24); code.emit8(8); // fld base
+                code.emit8(0xD9); code.emit8(0xF1);                         // fyl2x (exp * log2(base))
+                code.emit8(0xD9); code.emit8(0xC0);                         // fld st0
+                code.emit8(0xD9); code.emit8(0xFC);                         // frndint
+                code.emit8(0xDC); code.emit8(0xE9);                         // fsubr st1, st0
+                code.emit8(0xD9); code.emit8(0xC9);                         // fxch
+                code.emit8(0xD9); code.emit8(0xF0);                         // f2xm1
+                code.emit8(0xD9); code.emit8(0xE8);                         // fld1
+                code.emit8(0xDE); code.emit8(0xC1);                         // faddp
+                code.emit8(0xD9); code.emit8(0xFD);                         // fscale
+                code.emit8(0xDD); code.emit8(0xD9);                         // fstp st1
+                code.emit8(0xDD); code.emit8(0x1C); code.emit8(0x24);       // fstp [rsp]
+                code.emit8(0x58);                                           // pop rax
+                code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(8); // drop base
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            if (fn == "Cbrt" && args.size() == 1) {
+                ValKind ak = ValKind::INT;
+                if (!emitExpr(ast, args[0], ak, err)) return false;
+                emitRaxToXmm0(ak);
+                emitXmm0ToRax();
+                code.emit8(0x50);
+                double oneThird = 1.0 / 3.0;
+                uint64_t otBits = 0;
+                std::memcpy(&otBits, &oneThird, sizeof(otBits));
+                emitMovRaxImm64(otBits);
+                code.emit8(0x50);
+                code.emit8(0xDD); code.emit8(0x04); code.emit8(0x24);
+                code.emit8(0xDD); code.emit8(0x44); code.emit8(0x24); code.emit8(8);
+                code.emit8(0xD9); code.emit8(0xF1);
+                code.emit8(0xD9); code.emit8(0xC0);
+                code.emit8(0xD9); code.emit8(0xFC);
+                code.emit8(0xDC); code.emit8(0xE9);
+                code.emit8(0xD9); code.emit8(0xC9);
+                code.emit8(0xD9); code.emit8(0xF0);
+                code.emit8(0xD9); code.emit8(0xE8);
+                code.emit8(0xDE); code.emit8(0xC1);
+                code.emit8(0xD9); code.emit8(0xFD);
+                code.emit8(0xDD); code.emit8(0xD9);
+                code.emit8(0xDD); code.emit8(0x1C); code.emit8(0x24);
+                code.emit8(0x58);
+                code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(8);
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            if (fn == "IsNaN" && args.size() == 1) {
+                ValKind ak = ValKind::INT;
+                if (!emitExpr(ast, args[0], ak, err)) return false;
+                emitRaxToXmm0(ak);
+                code.emit8(0x66); code.emit8(0x0F); code.emit8(0x2E); code.emit8(0xC0); // ucomisd xmm0, xmm0
+                code.emit8(0x0F); code.emit8(0x9A); code.emit8(0xC0);                   // setp al
+                code.emit8(0x0F); code.emit8(0xB6); code.emit8(0xC0);
+                outKind = ValKind::BOOL;
+                return true;
+            }
+            if (fn == "Random" && args.empty()) {
+                // SYS_getrandom(buf, 8, 0) -> uint64 >> 11 * (1/2^53)
+                code.emit8(0x48); code.emit8(0x83); code.emit8(0xEC); code.emit8(8);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xE7); // rdi = rsp
+                code.emit8(0xBE); code.emit32(8);                     // rsi = 8
+                code.emit8(0x31); code.emit8(0xD2);                   // rdx = 0
+                code.emit8(0xB8); code.emit32(318);                   // SYS_getrandom
+                code.emit8(0x0F); code.emit8(0x05);
+                code.emit8(0x58);                                     // pop rax
+                code.emit8(0x48); code.emit8(0xC1); code.emit8(0xE8); code.emit8(11); // shr rax, 11
+                code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2A); code.emit8(0xC0);
+                double scale = 1.0 / 9007199254740992.0; // 2^-53
+                uint64_t scBits = 0;
+                std::memcpy(&scBits, &scale, sizeof(scBits));
+                emitMovRaxImm64(scBits);
+                code.emit8(0x66); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x6E); code.emit8(0xC8);
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x59); code.emit8(0xC1);
+                emitXmm0ToRax();
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            if (fn == "RandomInt" && args.size() == 2) {
+                ValKind lk = ValKind::INT, rk = ValKind::INT;
+                if (!emitExpr(ast, args[0], lk, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], rk, err)) return false;
+                code.emit8(0x59);                                     // rcx = lo
+                code.emit8(0x48); code.emit8(0x29); code.emit8(0xC8); // rax = hi - lo
+                code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC0); // span = hi - lo + 1
+                code.emit8(0x51);                                     // push lo
+                code.emit8(0x50);                                     // push span
+                code.emit8(0x48); code.emit8(0x83); code.emit8(0xEC); code.emit8(8);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xE7);
+                code.emit8(0xBE); code.emit32(8);
+                code.emit8(0x31); code.emit8(0xD2);
+                code.emit8(0xB8); code.emit32(318);
+                code.emit8(0x0F); code.emit8(0x05);
+                code.emit8(0x58);                                     // pop rand64
+                code.emit8(0x59);                                     // pop span
+                code.emit8(0x31); code.emit8(0xD2);
+                code.emit8(0x48); code.emit8(0xF7); code.emit8(0xF1); // rdx = rand64 % span
+                code.emit8(0x58);                                     // pop lo
+                code.emit8(0x48); code.emit8(0x01); code.emit8(0xD0); // rax = lo + rem
+                outKind = ValKind::INT;
                 return true;
             }
             err = "unsupported math." + fn + " in true AOT build";
