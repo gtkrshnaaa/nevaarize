@@ -1,15 +1,15 @@
 import stdlib string as str
 import stdlib system as sys
 
-function checkBuildAndRun(bin: string, src: string, outBin: string, modeFlag: string, label: string, expected: string): void {
-    buildArgs = ["build", src, "-o", outBin]
-    if (len(modeFlag) > 0) {
-        buildArgs = ["build", src, "-o", outBin, modeFlag]
-    }
-    b = sys.capture(bin, buildArgs, 30000)
+function checkTrueAot(bin: string, src: string, outBin: string, label: string, expected: string): void {
+    b = sys.capture(bin, ["build", src, "-o", outBin], 30000)
     if (b["exitCode"] != 0) {
         print("[FAIL] build failed:", label)
         print(b["stderr"])
+        sys.exit(1)
+    }
+    if (!str.contains(b["stdout"], "zero Nevaarize engine")) {
+        print("[FAIL] expected zero-engine true AOT output for:", label, b["stdout"])
         sys.exit(1)
     }
     aotRes = sys.capture(outBin, [], 60000)
@@ -28,84 +28,82 @@ function checkBuildAndRun(bin: string, src: string, outBin: string, modeFlag: st
         print("  jit:", jitOut)
         sys.exit(1)
     }
-    print("[PASS]", label, "(standalone == jit)")
+    print("[PASS]", label, "(true AOT zero-engine == jit)")
 }
 
 function main(): void {
     bin = "./bin/nevaarize"
     tmpDir = sys.tempDir()
-    workDir = sys.join(tmpDir, "nvaAotTests")
+    workDir = sys.join(tmpDir, "nvaTrueAotTests")
     sys.mkdirAll(workDir)
 
-    // Tier 1 pure freestanding ELF64 test 1: hello + string literals
     s1 = sys.join(workDir, "hello.nva")
     o1 = sys.join(workDir, "hello")
     sys.writeAtomic(s1, "function main(): void {\n    print(\"hello\", \"aot\")\n    write(\"ok\")\n    print(42)\n}\nmain()\n")
-    checkBuildAndRun(bin, s1, o1, "--aot-pure", "tier1_hello_and_strings", "hello aot\nok42")
+    checkTrueAot(bin, s1, o1, "hello_and_strings", "hello aot\nok42")
 
-    // Tier 1 pure freestanding ELF64 test 2: int_sum loop
     s2 = sys.join(workDir, "intsum.nva")
     o2 = sys.join(workDir, "intsum")
     sys.writeAtomic(s2, "function run(n: int): int {\n    acc = 0\n    i = 0\n    while (i < n) {\n        acc = acc + i\n        i = i + 1\n    }\n    return acc\n}\nfunction main(): void {\n    print(run(10000))\n}\nmain()\n")
-    checkBuildAndRun(bin, s2, o2, "--aot-pure", "tier1_int_sum_loop", "49995000")
+    checkTrueAot(bin, s2, o2, "int_sum_loop", "49995000")
 
-    // Tier 1 pure freestanding ELF64 test 3: recursive fib + negative/bitwise/break/continue
     s3 = sys.join(workDir, "fib.nva")
     o3 = sys.join(workDir, "fib")
     sys.writeAtomic(s3, "function fib(n: int): int {\n    if (n <= 1) {\n        return n\n    }\n    return fib(n - 1) + fib(n - 2)\n}\nfunction main(): void {\n    print(fib(25))\n    print(-12345)\n    print(0)\n}\nmain()\n")
-    checkBuildAndRun(bin, s3, o3, "--aot-pure", "tier1_fib_and_neg_ints", "75025\n-12345\n0")
+    checkTrueAot(bin, s3, o3, "fib_and_neg_ints", "75025\n-12345\n0")
 
-    // Tier 2 standalone full-runtime test: math + baremetal + array + CLI arg forwarding
-    s4 = sys.join(workDir, "full.nva")
-    o4 = sys.join(workDir, "full")
-    sys.writeAtomic(s4, "import stdlib math as m\nimport stdlib baremetal as bm\nimport stdlib system as sys\nfunction main(): void {\n    print(m.Round(m.Hypot(3.0, 4.0)))\n    print(m.IsPrime(97))\n    print(bm.pageSize() > 0)\n    print(len(sys.args()))\n}\nmain()\n")
-    b4 = sys.capture(bin, ["build", s4, "-to", o4], 30000)
-    if (b4["exitCode"] != 0) {
-        print("[FAIL] tier2 -to alias build failed:", b4["stderr"])
-        sys.exit(1)
-    }
-    r4 = sys.capture(o4, ["alpha", "beta"], 30000)
-    if (r4["exitCode"] != 0 || str.trim(r4["stdout"]) != "5.0\n1\n1\n2") {
-        print("[FAIL] tier2 standalone mismatch:", r4["stdout"], r4["stderr"])
-        sys.exit(1)
-    }
-    print("[PASS] tier2_stdlib_and_arg_forwarding (-to alias standalone)")
+    s4 = sys.join(workDir, "floats.nva")
+    o4 = sys.join(workDir, "floats")
+    sys.writeAtomic(s4, "function addF(a: float, b: float): float {\n    return a * 2.0 + b\n}\nfunction main(): void {\n    x = addF(1.5, 2.25)\n    print(x)\n    print(-3.5)\n    print(float(7))\n    print(int(9.9))\n    print(1.5 < 2.5)\n}\nmain()\n")
+    checkTrueAot(bin, s4, o4, "float_sse2_and_conversions", "5.25\n-3.5\n7.0\n9\n1")
 
-    // Compile-time static diagnostic check 1: division by literal zero (human snippet)
-    s5 = sys.join(workDir, "divzero.nva")
-    o5 = sys.join(workDir, "divzero")
-    sys.writeAtomic(s5, "function main(): void {\n    x = 10 / 0\n    print(x)\n}\nmain()\n")
-    b5 = sys.capture(bin, ["build", s5, "-o", o5], 30000)
-    if (b5["exitCode"] == 0 || !str.contains(b5["stderr"], "aot.divzero") || !str.contains(b5["stderr"], "help:")) {
-        print("[FAIL] expected aot.divzero diagnostic with help, got:", b5["stderr"])
+    s5 = sys.join(workDir, "forrange.nva")
+    o5 = sys.join(workDir, "forrange")
+    sys.writeAtomic(s5, "function main(): void {\n    acc = 0\n    for (i in Range(1, 6)) {\n        acc = acc + i\n    }\n    print(acc)\n}\nmain()\n")
+    checkTrueAot(bin, s5, o5, "for_in_range_loop", "15")
+
+    s6 = sys.join(workDir, "divzero.nva")
+    o6 = sys.join(workDir, "divzero")
+    sys.writeAtomic(s6, "function main(): void {\n    x = 10 / 0\n    print(x)\n}\nmain()\n")
+    b6 = sys.capture(bin, ["build", s6, "-o", o6], 30000)
+    if (b6["exitCode"] == 0 || !str.contains(b6["stderr"], "aot.divzero") || !str.contains(b6["stderr"], "help:")) {
+        print("[FAIL] expected aot.divzero diagnostic with help, got:", b6["stderr"])
         sys.exit(1)
     }
     print("[PASS] diag_divzero_human_snippet")
 
-    // Compile-time static diagnostic check 2: arity mismatch with --json-diagnostics
-    s6 = sys.join(workDir, "arity.nva")
-    o6 = sys.join(workDir, "arity")
-    sys.writeAtomic(s6, "function add(a, b) {\n    return a + b\n}\nfunction main(): void {\n    print(add(1))\n}\nmain()\n")
-    b6 = sys.capture(bin, ["build", s6, "-o", o6, "--json-diagnostics"], 30000)
-    if (b6["exitCode"] == 0 || !str.contains(b6["stderr"], "\"kind\":\"user\"") || !str.contains(b6["stderr"], "\"rule\":\"aot.arity\"")) {
-        print("[FAIL] expected JSON aot.arity diagnostic, got:", b6["stderr"])
+    s7 = sys.join(workDir, "arity.nva")
+    o7 = sys.join(workDir, "arity")
+    sys.writeAtomic(s7, "function add(a, b) {\n    return a + b\n}\nfunction main(): void {\n    print(add(1))\n}\nmain()\n")
+    b7 = sys.capture(bin, ["build", s7, "-o", o7, "--json-diagnostics"], 30000)
+    if (b7["exitCode"] == 0 || !str.contains(b7["stderr"], "\"kind\":\"user\"") || !str.contains(b7["stderr"], "\"rule\":\"aot.arity\"")) {
+        print("[FAIL] expected JSON aot.arity diagnostic, got:", b7["stderr"])
         sys.exit(1)
     }
     print("[PASS] diag_arity_json_output")
 
-    // Compile-time static diagnostic check 3: unreachable code warning still builds cleanly
-    s7 = sys.join(workDir, "unreach.nva")
-    o7 = sys.join(workDir, "unreach")
-    sys.writeAtomic(s7, "function f(): int {\n    return 7\n    return 9\n}\nfunction main(): void {\n    print(f())\n}\nmain()\n")
-    b7 = sys.capture(bin, ["build", s7, "-o", o7, "--aot-pure"], 30000)
-    if (b7["exitCode"] != 0 || !str.contains(b7["stderr"], "aot.unreachable")) {
-        print("[FAIL] expected aot.unreachable warning with successful build, got:", b7["stderr"])
+    s8 = sys.join(workDir, "unreach.nva")
+    o8 = sys.join(workDir, "unreach")
+    sys.writeAtomic(s8, "function f(): int {\n    return 7\n    return 9\n}\nfunction main(): void {\n    print(f())\n}\nmain()\n")
+    b8 = sys.capture(bin, ["build", s8, "-o", o8], 30000)
+    if (b8["exitCode"] != 0 || !str.contains(b8["stderr"], "aot.unreachable")) {
+        print("[FAIL] expected aot.unreachable warning with successful build, got:", b8["stderr"])
         sys.exit(1)
     }
     print("[PASS] diag_unreachable_warning")
 
+    s9 = sys.join(workDir, "unsup.nva")
+    o9 = sys.join(workDir, "unsup")
+    sys.writeAtomic(s9, "import stdlib math as m\nfunction main(): void {\n    print(m.Sqrt(9.0))\n}\nmain()\n")
+    b9 = sys.capture(bin, ["build", s9, "-o", o9, "--json-diagnostics"], 30000)
+    if (b9["exitCode"] == 0 || !str.contains(b9["stderr"], "\"rule\":\"aot.unsupported\"")) {
+        print("[FAIL] expected fail-closed aot.unsupported on stdlib import, got:", b9["stderr"])
+        sys.exit(1)
+    }
+    print("[PASS] fail_closed_no_engine_bundle")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 AOT suite: 7/7")
+    print("[SUMMARY] G011 true AOT suite: 9/9")
 }
 
 main()

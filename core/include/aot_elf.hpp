@@ -93,6 +93,7 @@ bool writeStaticElf64Image(const std::string& outputPath,
 struct RuntimeStubs {
     size_t writeBytes = 0;   // rdi=ptr, rsi=len
     size_t printInt = 0;     // rdi=int64 (no newline)
+    size_t printFloat = 0;   // xmm0=double (no newline)
     size_t printNewline = 0; // no args
     size_t printSpace = 0;   // no args
     size_t exitZero = 0;     // no args
