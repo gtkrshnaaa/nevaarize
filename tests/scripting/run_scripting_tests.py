@@ -95,6 +95,42 @@ function main(): void {
 
 main()
 """,
+    "cli_parse_command_and_help": """
+import stdlib system as sys
+
+function main(): void {
+    specs = {
+        "serve": "Start HTTP server",
+        "make": "Generate project files",
+        "status": "Inspect runtime state"
+    }
+    p = sys.parseCommand(["serve", "app", "--port", "8080", "--mode=prod", "--no-reload", "-v", "--", "--raw"], specs)
+    print(p["command"])
+    print(p["known"])
+    print(p["help"])
+    print(p["error"])
+    print(len(p["args"]))
+    print(p["args"][0])
+    print(p["args"][1])
+    print(p["flags"]["port"])
+    print(p["flags"]["mode"])
+    print(p["flags"]["reload"])
+    print(p["flags"]["v"])
+
+    unk = sys.parseCommand(["bogus"], specs)
+    print(unk["known"])
+    print(len(unk["error"]) > 0)
+
+    hlp = sys.parseCommand(["--help"], specs)
+    print(hlp["help"])
+    print(hlp["error"])
+
+    text = sys.formatHelp("tool", "Example CLI utility", specs)
+    print(len(text) > 0)
+}
+
+main()
+""",
     "process_capture_and_timeout": """
 import stdlib system as sys
 

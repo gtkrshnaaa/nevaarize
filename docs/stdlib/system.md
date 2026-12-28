@@ -31,6 +31,9 @@ File handles are opaque positive integers. All read and write operations preserv
 ## Environment, Arguments, and Processes
 
 - `args()` / `argv()`: Returns command-line arguments passed after the script path as an array of strings.
+- `parseArgs(argsArray)`: Parses positional arguments, long flags (`--flag`, `--no-flag`, `--key=value`), short flags (`-f`, `-qh`), `--help`/`-h`, and `--` end-of-options into `{ positionals, flags, help, error }`.
+- `parseCommand(argsArray, commandSpecs)`: Parses a subcommand-style CLI invocation against a map of `{ commandName: description }`, supporting `--key value` in addition to `--key=value`, `--flag`, `--no-flag`, short flags, `--help`/`-h`, and `--`. Returns `{ command, args, flags, help, known, error }`.
+- `formatHelp(appName, description, commandSpecs)`: Formats deterministic, sorted, column-aligned usage and command help text.
 - `env(name)` / `getEnv(name)`: Reads an environment variable when the environment capability bit is set.
 - `setEnv(name, value)`: Sets an environment variable when the environment capability bit is set.
 - `pid()`: Returns the current process identifier.

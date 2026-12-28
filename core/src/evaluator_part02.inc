@@ -806,6 +806,49 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
             map->entries[Value::fromString("error")] = Value::fromString(parsed.error);
             return Value::fromMap(std::move(map));
         }
+        if (lowerMethod == "parsecommand") {
+            std::vector<std::string> raw;
+            if (!args.empty() && args[0].isArray() && args[0].arrayVal) {
+                for (const auto& item : *args[0].arrayVal) {
+                    if (item.isString() && item.stringVal) raw.push_back(*item.stringVal);
+                }
+            }
+            std::unordered_map<std::string, std::string> specs;
+            if (args.size() > 1 && args[1].isMap() && args[1].mapVal) {
+                for (const auto& [k, v] : args[1].mapVal->entries) {
+                    if (k.isString() && k.stringVal) {
+                        specs[*k.stringVal] = (v.isString() && v.stringVal) ? *v.stringVal : "";
+                    }
+                }
+            }
+            auto parsed = nevaarize::stdlib::parseCliCommand(raw, specs);
+            auto flags = makeValueMap();
+            for (const auto& [k, v] : parsed.booleans) {
+                flags->entries[Value::fromString(k)] = Value::fromBool(v);
+            }
+            for (const auto& [k, v] : parsed.values) {
+                flags->entries[Value::fromString(k)] = Value::fromString(v);
+            }
+            auto map = makeValueMap();
+            map->entries[Value::fromString("command")] = Value::fromString(parsed.command);
+            map->entries[Value::fromString("args")] = valueStringArray(parsed.args);
+            map->entries[Value::fromString("flags")] = Value::fromMap(std::move(flags));
+            map->entries[Value::fromString("help")] = Value::fromBool(parsed.help);
+            map->entries[Value::fromString("known")] = Value::fromBool(parsed.known);
+            map->entries[Value::fromString("error")] = Value::fromString(parsed.error);
+            return Value::fromMap(std::move(map));
+        }
+        if (lowerMethod == "formathelp") {
+            std::unordered_map<std::string, std::string> specs;
+            if (args.size() > 2 && args[2].isMap() && args[2].mapVal) {
+                for (const auto& [k, v] : args[2].mapVal->entries) {
+                    if (k.isString() && k.stringVal) {
+                        specs[*k.stringVal] = (v.isString() && v.stringVal) ? *v.stringVal : "";
+                    }
+                }
+            }
+            return Value::fromString(nevaarize::stdlib::formatCliHelp(argString(0), argString(1), specs));
+        }
         if (lowerMethod == "args" || lowerMethod == "argv") return valueStringArray(runtime.programArgs());
         if (lowerMethod == "env" || lowerMethod == "getenv") return Value::fromString(runtime.envGet(argString(0)));
         if (lowerMethod == "setenv") return Value::fromInt(runtime.envSet(argString(0), argString(1)));

@@ -160,7 +160,8 @@ void GrammarChecker::initBuiltins() {
         "mkdir", "mkdirall", "remove", "removeall", "rename", "copy", "move",
         "tempdir", "tempfile", "readlines", "writeatomic", "walk", "glob",
         "join", "dirname", "basename", "ext", "normalize", "abs",
-        "cwd", "chdir", "args", "argv", "parseargs", "env", "getenv", "setenv",
+        "cwd", "chdir", "args", "argv", "parseargs", "parsecommand", "formathelp",
+        "env", "getenv", "setenv",
         "pid", "waitsignal", "exit", "runprocess", "capture"
     });
     addMethods("baremetal", {

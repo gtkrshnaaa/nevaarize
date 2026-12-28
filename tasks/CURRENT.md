@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 292-revert-cli-path-coupling-and-policy.md
-- ID: 292
+- Task: 293-stdlib-system-cli-command-builder.md
+- ID: 293
 - Status: done
 - Goal: none

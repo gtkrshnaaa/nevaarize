@@ -836,5 +836,97 @@ ParsedCliArgs parseCliArgs(const std::vector<std::string>& args) {
     return out;
 }
 
+ParsedCliCommand parseCliCommand(const std::vector<std::string>& rawArgs,
+                                 const std::unordered_map<std::string, std::string>& commandSpecs) {
+    ParsedCliCommand out;
+    bool endOfOptions = false;
+    std::vector<std::string> positionals;
+    for (size_t i = 0; i < rawArgs.size(); ++i) {
+        const std::string& tok = rawArgs[i];
+        if (endOfOptions) {
+            positionals.push_back(tok);
+            continue;
+        }
+        if (tok == "--") {
+            endOfOptions = true;
+            continue;
+        }
+        if (tok == "-h" || tok == "--help") {
+            out.help = true;
+            out.booleans["help"] = true;
+            continue;
+        }
+        if (tok.size() > 2 && tok[0] == '-' && tok[1] == '-') {
+            std::string body = tok.substr(2);
+            size_t eq = body.find('=');
+            if (eq != std::string::npos) {
+                std::string key = body.substr(0, eq);
+                if (key.empty()) {
+                    out.error = "Invalid empty option name: " + tok;
+                    continue;
+                }
+                out.values[key] = body.substr(eq + 1);
+            } else if (body.size() > 3 && body.compare(0, 3, "no-") == 0) {
+                out.booleans[body.substr(3)] = false;
+            } else if (i + 1 < rawArgs.size() && !rawArgs[i + 1].empty() &&
+                       rawArgs[i + 1][0] != '-') {
+                out.values[body] = rawArgs[++i];
+            } else {
+                out.booleans[body] = true;
+            }
+            continue;
+        }
+        if (tok.size() >= 2 && tok[0] == '-' && tok[1] != '-') {
+            for (size_t j = 1; j < tok.size(); ++j) {
+                char ch = tok[j];
+                if (ch == 'h') out.help = true;
+                out.booleans[std::string(1, ch)] = true;
+            }
+            continue;
+        }
+        positionals.push_back(tok);
+    }
+    if (!positionals.empty()) {
+        out.command = positionals[0];
+        for (size_t i = 1; i < positionals.size(); ++i) {
+            out.args.push_back(positionals[i]);
+        }
+        out.known = (commandSpecs.find(out.command) != commandSpecs.end());
+        if (!out.known && !out.help && out.error.empty() && !commandSpecs.empty()) {
+            out.error = "Unknown command: " + out.command;
+        }
+    }
+    return out;
+}
+
+std::string formatCliHelp(const std::string& appName,
+                          const std::string& description,
+                          const std::unordered_map<std::string, std::string>& commandSpecs) {
+    std::string out = appName;
+    if (!description.empty()) {
+        out += " - " + description;
+    }
+    out += "\n\nUsage:\n  " + appName + " <command> [arguments] [options]\n";
+    if (!commandSpecs.empty()) {
+        std::vector<std::string> names;
+        names.reserve(commandSpecs.size());
+        size_t maxLen = 0;
+        for (const auto& [name, _] : commandSpecs) {
+            names.push_back(name);
+            if (name.size() > maxLen) maxLen = name.size();
+        }
+        std::sort(names.begin(), names.end());
+        out += "\nCommands:\n";
+        for (const std::string& name : names) {
+            const auto it = commandSpecs.find(name);
+            out += "  " + name;
+            if (maxLen > name.size()) out.append(maxLen - name.size(), ' ');
+            out += "  " + (it != commandSpecs.end() ? it->second : "") + "\n";
+        }
+    }
+    out += "\nOptions:\n  -h, --help  Show this help message\n";
+    return out;
+}
+
 } // namespace stdlib
 } // namespace nevaarize

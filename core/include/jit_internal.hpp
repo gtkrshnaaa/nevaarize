@@ -1027,6 +1027,8 @@ extern "C" int64_t jit_sys_write_atomic(const char* path, const char* content);
 extern "C" void* jit_sys_walk(const char* root);
 extern "C" void* jit_sys_glob(const char* pattern);
 extern "C" void* jit_sys_parse_args(void* argsPtr);
+extern "C" void* jit_sys_parse_command(void* argsPtr, void* specsPtr);
+extern "C" void* jit_sys_format_help(const char* appName, const char* description, void* specsPtr);
 extern "C" void* jit_sys_capture(const char* program, void* argsPtr, int64_t timeoutMs);
 
 extern "C" int64_t jit_bm_mmap(int64_t size, int64_t protFlags);

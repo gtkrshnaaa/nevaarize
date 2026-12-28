@@ -1,24 +1,28 @@
 import stdlib system as sys
 
-function showHelp(): void {
-    print("Sovereign CLI for Supremacy (pure Nevaarize web framework)")
-    print("Usage: nevaarize products/framework/supremacy/engine/cli/sovereign.nva [command]")
-    print("Commands:")
-    print("  version   Print framework version")
-    print("  help      Show this help message")
+function commandSpecs(): map<string, string> {
+    return {
+        "version": "Print framework version",
+        "help": "Show this help message"
+    }
 }
 
 function main(): void {
-    args = sys.args()
-    cmd: string = "help"
-    if (len(args) > 0) {
-        cmd = args[0]
+    specs: map<string, string> = commandSpecs()
+    parsed = sys.parseCommand(sys.args(), specs)
+    if (parsed["help"] || parsed["command"] == "" || parsed["command"] == "help") {
+        print(sys.formatHelp("sovereign", "Supremacy CLI (pure Nevaarize web framework)", specs))
+        return
     }
-    if (cmd == "version") {
+    if (parsed["error"] != "") {
+        print("Error:", parsed["error"])
+        print(sys.formatHelp("sovereign", "Supremacy CLI (pure Nevaarize web framework)", specs))
+        sys.exit(1)
+    }
+    if (parsed["command"] == "version") {
         print("supremacy 0.1.0-dev (sovereign cli)")
         return
     }
-    showHelp()
 }
 
 main()

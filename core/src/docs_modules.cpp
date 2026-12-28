@@ -831,7 +831,8 @@ Methods:
   removeAll, rename, copy, move, tempDir, tempFile(prefix), readLines(path),
   writeAtomic(path, content), walk(root), glob(pattern), cwd, chdir
 - Paths: join(base, child), dirname, basename, ext, normalize, abs
-- Environment/args: env/getEnv, setEnv, args/argv, parseArgs(argsArray), pid
+- Environment/args: env/getEnv, setEnv, args/argv, parseArgs(argsArray),
+  parseCommand(argsArray, commandSpecs), formatHelp(appName, description, commandSpecs), pid
 - Process/signals: waitsignal(timeoutMs) installs SIGINT/SIGTERM/SIGHUP handlers
   and waits; runProcess(program, argsArray, input, timeoutMs) and
   capture(program, argsArray, timeoutMs) return map with exitCode, timedOut,
@@ -840,9 +841,9 @@ Methods:
 Registered method names (case-insensitive):
 abs args argv basename capture chdir copy cwd dirname env exists exit ext
 fileclose fileexists fileflush fileopen fileread fileseek filesize filewrite
-getenv glob isdir isfile join listdir mkdir mkdirall move normalize parseargs
-pid readlines remove removeall rename runprocess setenv tempdir tempfile
-waitsignal walk writeatomic
+formathelp getenv glob isdir isfile join listdir mkdir mkdirall move normalize
+parseargs parsecommand pid readlines remove removeall rename runprocess setenv
+tempdir tempfile waitsignal walk writeatomic
 
 Example:
   import stdlib system as sys

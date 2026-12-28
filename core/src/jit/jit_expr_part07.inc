@@ -725,6 +725,8 @@
                                 if (lowerName == "walk") return dispatch(reinterpret_cast<uint64_t>(jit_sys_walk), 1, 5);
                                 if (lowerName == "glob") return dispatch(reinterpret_cast<uint64_t>(jit_sys_glob), 1, 5);
                                 if (lowerName == "parseargs") return dispatch(reinterpret_cast<uint64_t>(jit_sys_parse_args), 1, 6);
+                                if (lowerName == "parsecommand") return dispatch(reinterpret_cast<uint64_t>(jit_sys_parse_command), 2, 6);
+                                if (lowerName == "formathelp") return dispatch(reinterpret_cast<uint64_t>(jit_sys_format_help), 3, 4);
                                 if (lowerName == "capture") return dispatch(reinterpret_cast<uint64_t>(jit_sys_capture), 3, 6);
                                 if (lowerName == "args" || lowerName == "argv") return dispatch(reinterpret_cast<uint64_t>(jit_sys_args), 0, 5);
                                 if (lowerName == "env" || lowerName == "getenv") return dispatch(reinterpret_cast<uint64_t>(jit_sys_env), 1, 4);

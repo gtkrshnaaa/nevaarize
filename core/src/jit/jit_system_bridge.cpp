@@ -427,6 +427,81 @@ extern "C" void* jit_sys_parse_args(void* argsPtr) {
     return map;
 }
 
+static std::unordered_map<std::string, std::string> bridgeMapToStringSpecs(void* specsPtr) {
+    std::unordered_map<std::string, std::string> specs;
+    if (!specsPtr) return specs;
+    JITMap* m = jit_map_from_entries_checked(specsPtr);
+    if (!m || m->magic != JIT_MAP_MAGIC || m->capacity <= 0) return specs;
+    for (int64_t i = 0; i < m->capacity; ++i) {
+        const JITMapEntry& e = m->entries[i];
+        if (e.state != 1 || e.keyType != 4) continue;
+        const char* kd = nullptr;
+        size_t kl = 0;
+        jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(e.key)), kd, kl);
+        if (!kd || kl == 0) continue;
+        std::string val;
+        if (e.valType == 4 && e.value != 0) {
+            const char* vd = nullptr;
+            size_t vl = 0;
+            jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(e.value)), vd, vl);
+            if (vd) val.assign(vd, vl);
+        }
+        specs.emplace(std::string(kd, kl), std::move(val));
+    }
+    return specs;
+}
+
+extern "C" void* jit_sys_parse_command(void* argsPtr, void* specsPtr) {
+    JITExecutionGuard guard;
+    void* map = nullptr;
+    bool failed = false;
+    {
+        std::vector<std::string> raw = bridgeArrayToStrings(argsPtr);
+        std::unordered_map<std::string, std::string> specs = bridgeMapToStringSpecs(specsPtr);
+        nevaarize::stdlib::ParsedCliCommand parsed = nevaarize::stdlib::parseCliCommand(raw, specs);
+        void* posArr = bridgeStringArrayTry(parsed.args, failed);
+        void* flagsMap = jit_try_alloc_map(static_cast<int64_t>(parsed.values.size() + parsed.booleans.size() + 1));
+        if (!posArr || !flagsMap) {
+            failed = true;
+        } else {
+            for (const auto& [k, v] : parsed.booleans) {
+                void* kp = jit_try_alloc_string_copy(k.data(), k.size());
+                if (!kp) { failed = true; break; }
+                flagsMap = jit_map_set_typed(flagsMap, reinterpret_cast<int64_t>(kp), v ? 1 : 0, 4, 2);
+            }
+            for (const auto& [k, v] : parsed.values) {
+                if (failed) break;
+                void* kp = jit_try_alloc_string_copy(k.data(), k.size());
+                void* vp = jit_try_alloc_string_copy(v.data(), v.size());
+                if (!kp || !vp) { failed = true; break; }
+                flagsMap = jit_map_set_typed(flagsMap, reinterpret_cast<int64_t>(kp), reinterpret_cast<int64_t>(vp), 4, 4);
+            }
+            map = jit_try_alloc_map(6);
+            if (!map || failed) {
+                failed = true;
+            } else {
+                mapSetStringTry(map, "command", parsed.command, failed);
+                mapSetIntTry(map, "args", reinterpret_cast<int64_t>(posArr), 5, failed);
+                mapSetIntTry(map, "flags", reinterpret_cast<int64_t>(flagsMap), 6, failed);
+                mapSetIntTry(map, "help", parsed.help ? 1 : 0, 2, failed);
+                mapSetIntTry(map, "known", parsed.known ? 1 : 0, 2, failed);
+                mapSetStringTry(map, "error", parsed.error, failed);
+            }
+        }
+    }
+    if (failed || !map) jit_raise_runtime_error("Out of memory while allocating parsed command");
+    return map;
+}
+
+extern "C" void* jit_sys_format_help(const char* appName, const char* description, void* specsPtr) {
+    JITExecutionGuard guard;
+    std::string out = nevaarize::stdlib::formatCliHelp(
+        bridgeStringArg(appName), bridgeStringArg(description), bridgeMapToStringSpecs(specsPtr));
+    void* str = jit_try_alloc_string_copy(out.data(), out.size());
+    if (!str) jit_raise_runtime_error("Out of memory while formatting help text");
+    return str;
+}
+
 extern "C" void* jit_sys_capture(const char* program, void* argsPtr, int64_t timeoutMs) {
     return jit_sys_run_process(program, argsPtr, nullptr, timeoutMs);
 }

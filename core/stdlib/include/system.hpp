@@ -35,7 +35,22 @@ struct ParsedCliArgs {
     std::string error;
 };
 
+struct ParsedCliCommand {
+    std::string command;
+    std::vector<std::string> args;
+    std::unordered_map<std::string, std::string> values;
+    std::unordered_map<std::string, bool> booleans;
+    bool help = false;
+    bool known = false;
+    std::string error;
+};
+
 ParsedCliArgs parseCliArgs(const std::vector<std::string>& args);
+ParsedCliCommand parseCliCommand(const std::vector<std::string>& rawArgs,
+                                 const std::unordered_map<std::string, std::string>& commandSpecs);
+std::string formatCliHelp(const std::string& appName,
+                          const std::string& description,
+                          const std::unordered_map<std::string, std::string>& commandSpecs);
 
 class SystemRuntime {
 public:
