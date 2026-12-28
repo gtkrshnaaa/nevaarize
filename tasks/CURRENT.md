@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 272-g011-wave-q-capture-and-parseargs.md
-- ID: 272
+- Task: 273-g011-wave-r-csv-json-crypto.md
+- ID: 273
 - Status: done
 - Goal: G011

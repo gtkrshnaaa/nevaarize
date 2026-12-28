@@ -219,8 +219,13 @@ function main(): void {
     sys.writeAtomic(s32, "import stdlib system as sys\nfunction main(): void {\n    r = sys.capture(\"/bin/sh\", [\"-c\", \"printf ready\"], 2000)\n    print(r[\"exitCode\"], r[\"stdout\"])\n}\nmain()\n")
     checkTrueAot(bin, s32, o32, "system_capture_fork_execve", "0 ready")
 
+    s33 = sys.join(workDir, "csvjsoncrypto.nva")
+    o33 = sys.join(workDir, "csvjsoncrypto")
+    sys.writeAtomic(s33, "import stdlib csv as csv\nimport stdlib json as js\nimport stdlib crypto as cr\nfunction main(): void {\n    rows = csv.ParseCSVString(\"a,b\\n1,\\\"x,y\\\"\\n\")\n    print(rows.size(), rows[1][1])\n    obj = js.ParseJSONString(\"{\\\"code\\\":200,\\\"arr\\\":[10,20]}\")\n    print(obj[\"code\"], obj[\"arr\"][1])\n    print(len(cr.SHA256Hex(\"nevaarize\")))\n}\nmain()\n")
+    checkTrueAot(bin, s33, o33, "csv_json_sha256_freestanding", "2 x,y\n200 20\n64")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 true AOT suite: 32/32")
+    print("[SUMMARY] G011 true AOT suite: 33/33")
 }
 
 main()

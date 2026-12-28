@@ -242,7 +242,8 @@ public:
             const ASTNode& n = ast.get(ch);
             if (n.type == NodeType::IMPORT_STDLIB) {
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
-                    n.name == "baremetal" || n.name == "simd" || n.name == "system") {
+                    n.name == "baremetal" || n.name == "simd" || n.name == "system" ||
+                    n.name == "csv" || n.name == "json" || n.name == "crypto") {
                     std::string alias = n.paramNames.empty() ? n.name : n.paramNames[0];
                     stdlibAliases[alias] = n.name;
                 }
@@ -317,7 +318,8 @@ private:
                 return true;
             case NodeType::IMPORT_STDLIB:
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
-                    n.name == "baremetal" || n.name == "simd" || n.name == "system") {
+                    n.name == "baremetal" || n.name == "simd" || n.name == "system" ||
+                    n.name == "csv" || n.name == "json" || n.name == "crypto") {
                     return true;
                 }
                 return fail(n, "stdlib module '" + n.name + "' is not yet lowered in true AOT");
@@ -471,7 +473,8 @@ public:
             const ASTNode& node = ast.get(ch);
             if (node.type == NodeType::IMPORT_STDLIB) {
                 if (node.name == "time" || node.name == "math" || node.name == "string" || node.name == "io" ||
-                    node.name == "baremetal" || node.name == "simd" || node.name == "system") {
+                    node.name == "baremetal" || node.name == "simd" || node.name == "system" ||
+                    node.name == "csv" || node.name == "json" || node.name == "crypto") {
                     std::string alias = node.paramNames.empty() ? node.name : node.paramNames[0];
                     stdlibAliases_[alias] = node.name;
                 }
@@ -972,6 +975,17 @@ private:
                                 if (fn == "epollWait") return ValKind::ARRAY;
                                 return ValKind::INT;
                             }
+                            if (mod == "csv") {
+                                return ValKind::ARRAY;
+                            }
+                            if (mod == "json") {
+                                if (fn == "Stringify" || fn == "LastError") return ValKind::STRING;
+                                if (fn == "IsValid") return ValKind::BOOL;
+                                return ValKind::MAP;
+                            }
+                            if (mod == "crypto") {
+                                return ValKind::STRING;
+                            }
                             if (mod == "string") {
                                 if (fn == "charAt" || fn == "substring" || fn == "slice" ||
                                     fn == "toUpperCase" || fn == "toUpper" || fn == "upper" ||
@@ -1020,7 +1034,11 @@ private:
             if (base.type == NodeType::IDENTIFIER) {
                 auto eit = emap.find(base.name);
                 if (eit != emap.end() && eit->second == ValKind::ARRAY) {
-                    return ValKind::FLOAT; // e.g. fft["re"][0]
+                    auto kit = kmap.find(base.name);
+                    if (kit != kmap.end() && kit->second == ValKind::MAP) {
+                        return ValKind::FLOAT; // e.g. fft["re"][0]
+                    }
+                    return ValKind::STRING; // e.g. csv rows[1][1]
                 }
             }
         }
@@ -1034,6 +1052,10 @@ private:
                 }
                 if (mit != stdlibAliases_.end() && mit->second == "math" && c.name == "Solve") {
                     return ValKind::FLOAT;
+                }
+                if (mit != stdlibAliases_.end() && mit->second == "csv" &&
+                    (c.name == "ParseCSV" || c.name == "ParseCSVString")) {
+                    return ValKind::ARRAY;
                 }
                 if (mit != stdlibAliases_.end() && mit->second == "math" &&
                     (c.name == "Fft" || c.name == "Ifft")) {
@@ -3249,6 +3271,90 @@ private:
                 return true;
             }
             err = "unsupported string." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "csv") {
+            if (fn == "ParseCSVString" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.csvParseString);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "ParseCSV" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.fileRead);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.csvParseString);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            err = "unsupported csv." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "json") {
+            if (fn == "ParseJSONString" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.jsonParseString);
+                outKind = ValKind::MAP;
+                return true;
+            }
+            if (fn == "ParseJSON" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.fileRead);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.jsonParseString);
+                outKind = ValKind::MAP;
+                return true;
+            }
+            if (fn == "Stringify" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emit8(0xBE); code.emit32(static_cast<uint32_t>(a));
+                code.emitRel32Call(stubs.jsonStringify);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "IsValid" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.jsonParseString);
+                code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+                code.emit8(0x0F); code.emit8(0x95); code.emit8(0xC0);
+                code.emit8(0x0F); code.emit8(0xB6); code.emit8(0xC0);
+                outKind = ValKind::BOOL;
+                return true;
+            }
+            if (fn == "LastError" && args.empty()) {
+                size_t hdrOff = addStrObjLiteral("");
+                code.emit8(0x48); code.emit8(0xB8);
+                rodataFixups.push_back({code.offset(), hdrOff});
+                code.emit64(0);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            err = "unsupported json." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "crypto") {
+            if (fn == "SHA256Hex" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.cryptoSha256Hex);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            err = "unsupported crypto." + fn + " in true AOT build";
             return false;
         }
         err = "unsupported stdlib module in true AOT build: " + mod;
