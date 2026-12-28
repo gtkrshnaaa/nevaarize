@@ -1,0 +1,11 @@
+@section(title){{ title }}@endsection
+@section(content)
+<div class="eyebrow">{{ category }} | {{ publishedAt }} | {{ author }}</div>
+<h1>{{ title }}</h1>
+<p class="lead">{{ summary }}</p>
+<div class="article-body">
+    <p>{{ body }}</p>
+    <p class="meta">Tags: {{ tags }}</p>
+</div>
+<p style="margin-top:24px"><a class="btn" href="/blog">Back to Articles</a></p>
+@endsection

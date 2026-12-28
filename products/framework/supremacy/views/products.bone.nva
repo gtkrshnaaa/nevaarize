@@ -1,0 +1,7 @@
+@section(title)Products@endsection
+@section(content)
+<div class="eyebrow">Catalog</div>
+<h1>Products</h1>
+<p class="lead">Compact, zero-dependency software engineered for predictable production latency.</p>
+<div class="grid">{{{ itemsHtml }}}</div>
+@endsection

@@ -44,4 +44,4 @@ supremacy/
     `-- runSupremacyTests.nva
 ```
 
-Pure `.nva` database drivers live under `products/driver/` so they can be shared across frameworks.
+All Supremacy source code, engine modules, storage adapters, template engine, and CLI tooling live strictly inside `products/framework/supremacy/` (with core internals under `engine/`). No external `products/driver/` dependency is used.

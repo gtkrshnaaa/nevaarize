@@ -1,0 +1,7 @@
+@section(title)Articles@endsection
+@section(content)
+<div class="eyebrow">Engineering Journal</div>
+<h1>Articles &amp; Blog</h1>
+<p class="lead">Published insights on systems engineering, reliability, and CMS automation.</p>
+<div class="grid">{{{ itemsHtml }}}</div>
+@endsection

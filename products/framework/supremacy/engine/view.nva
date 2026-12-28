@@ -7,6 +7,10 @@ struct ViewResult {
     error: string
 }
 
+function makeViewResult(ok: bool, html: string, error: string): ViewResult {
+    return ViewResult(ok, html, error)
+}
+
 function loadTemplate(path: string): ViewResult {
     if (io.FileExists(path) != 1) {
         return ViewResult(false, "", "Template file not found: " + path)

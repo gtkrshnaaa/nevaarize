@@ -1,0 +1,63 @@
+@section(title)CMS Admin@endsection
+@section(content)
+<div class="eyebrow">Content Management &amp; AI Automation</div>
+<h1>Kestrel CMS Studio</h1>
+<p class="lead">Generate structured article drafts automatically or publish directly to atomic JSON storage.</p>
+@if(hasNotice)
+<div class="notice">{{ notice }}</div>
+@endif
+<h2>1. AI Draft Automation</h2>
+<form class="form-grid" method="POST" action="/admin/ai-draft">
+    <div>
+        <label for="aiTopic">Topic</label>
+        <input id="aiTopic" name="topic" type="text" placeholder="Zero-copy epoll gateways" required>
+    </div>
+    <div>
+        <label for="aiCategory">Category</label>
+        <input id="aiCategory" name="category" type="text" value="Systems">
+    </div>
+    <div>
+        <label for="aiTone">Tone</label>
+        <input id="aiTone" name="tone" type="text" value="technical">
+    </div>
+    <div>
+        <button class="btn btn-primary" type="submit">Generate Draft</button>
+    </div>
+</form>
+<h2>2. Publish Article</h2>
+<form class="form-grid" method="POST" action="/admin/articles">
+    <div>
+        <label for="title">Title</label>
+        <input id="title" name="title" type="text" value="{{ draftTitle }}" required>
+    </div>
+    <div>
+        <label for="slug">Slug</label>
+        <input id="slug" name="slug" type="text" value="{{ draftSlug }}">
+    </div>
+    <div>
+        <label for="category">Category</label>
+        <input id="category" name="category" type="text" value="{{ draftCategory }}">
+    </div>
+    <div>
+        <label for="author">Author</label>
+        <input id="author" name="author" type="text" value="Kestrel Editorial">
+    </div>
+    <div>
+        <label for="tags">Tags</label>
+        <input id="tags" name="tags" type="text" value="{{ draftTags }}">
+    </div>
+    <div>
+        <label for="summary">Summary</label>
+        <input id="summary" name="summary" type="text" value="{{ draftSummary }}">
+    </div>
+    <div>
+        <label for="body">Body</label>
+        <textarea id="body" name="body" required>{{ draftBody }}</textarea>
+    </div>
+    <div>
+        <button class="btn btn-primary" type="submit">Publish Article</button>
+    </div>
+</form>
+<h2>Published Articles</h2>
+<div class="grid">{{{ articlesHtml }}}</div>
+@endsection

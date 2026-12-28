@@ -1,0 +1,51 @@
+import stdlib io as io
+import stdlib json as j
+
+struct StoreResult {
+    ok: bool,
+    error: string
+}
+
+function loadCollection(path: string) {
+    if (io.FileExists(path) != 1) {
+        return []
+    }
+    raw: string = io.ReadFile(path)
+    if (len(raw) == 0) {
+        return []
+    }
+    parsed = j.ParseJSONString(raw)
+    if (len(j.LastError()) > 0) {
+        return []
+    }
+    return parsed
+}
+
+function saveCollection(path: string, items: any): StoreResult {
+    payload: string = j.Stringify(items)
+    if (len(payload) == 0) {
+        return StoreResult(false, "Failed to serialize collection JSON")
+    }
+    if (io.WriteFileAtomic(path, payload) != 1) {
+        return StoreResult(false, "Failed to write store file atomically: " + path)
+    }
+    return StoreResult(true, "")
+}
+
+function findBySlug(items: any, slug: string) {
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        if (item["slug"] == slug) {
+            return item
+        }
+        i = i + 1
+    }
+    return {}
+}
+
+function appendItem(path: string, item: any): StoreResult {
+    items = loadCollection(path)
+    items.push(item)
+    return saveCollection(path, items)
+}

@@ -1,49 +1,323 @@
 import stdlib http as srv
+import stdlib io as io
+import stdlib json as j
+import stdlib string as s
 import stdlib system as sys
 import "../engine/bone.nva" as bone
 import "../engine/errors.nva" as errors
 import "../engine/view.nva" as view
+import "../engine/store.nva" as store
+import "../engine/security.nva" as sec
+import "../engine/ai.nva" as ai
+import "../engine/assets.nva" as assets
+import "../engine/form.nva" as form
+
+function layoutFile(): string {
+    return "../views/layouts/site.bone.nva"
+}
+
+function viewFile(name: string): string {
+    return "../views/" + name + ".bone.nva"
+}
+
+function dataFile(name: string): string {
+    return "../storage/data/" + name + ".json"
+}
 
 function toHttpResponse(resp) {
     return srv.Response(resp.status, {"Content-Type": resp.contentType}, resp.body)
 }
 
-function handleHome(req) {
-    layoutPath: string = "../views/layouts/base.bone.nva"
-    pagePath: string = "../views/welcome.bone.nva"
-    features: array<string> = [
-        "Native Linux x86-64 JIT & freestanding AOT",
-        "Pure .nva .bone.nva template engine (auto HTML-escaped)",
-        "Typed MVC architecture with deep engine/ core",
-        "Zero external dependencies"
-    ]
-    res = view.renderWelcomePage(
-        layoutPath,
-        pagePath,
-        "Supremacy Web Framework",
-        "Served live from localhost by pure Nevaarize and .bone.nva templates.",
-        features,
-        true
-    )
-    if (!res.ok) {
-        errResp = errors.formatErrorDetailed(500, "Template Load Error", res.error, req["method"], req["path"], "Run from repository root or verify views/ paths exist.", "fullstack")
-        return toHttpResponse(errResp)
+function renderSite(pageName: string) {
+    layout = view.loadTemplate(layoutFile())
+    if (!layout.ok) {
+        return layout
     }
-    return srv.Response(200, {"Content-Type": "text/html; charset=utf-8"}, res.html)
+    page = view.loadTemplate(viewFile(pageName))
+    if (!page.ok) {
+        return page
+    }
+    cleanPage: string = bone.stripComments(page.html)
+    out: string = bone.renderLayout(layout.html, cleanPage, "title")
+    out = bone.renderLayout(out, cleanPage, "content")
+    return view.makeViewResult(true, out, "")
 }
 
-function handleHealth(req) {
-    body: string = "{\"status\":\"ok\",\"framework\":\"supremacy\",\"mode\":\"fullstack\",\"db\":\"sqlite\",\"path\":\"" + req["path"] + "\"}"
+function renderProductCards(items: any): string {
+    html: string = ""
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        html = html + "<article class=\"card\"><div class=\"meta\">" + bone.escapeHtml(item["tier"]) + " | " + bone.escapeHtml(item["price"]) + "</div>"
+        html = html + "<h3>" + bone.escapeHtml(item["name"]) + "</h3>"
+        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p></article>"
+        i = i + 1
+    }
+    return html
+}
+
+function renderServiceCards(items: any): string {
+    html: string = ""
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        html = html + "<article class=\"card\"><div class=\"meta\">Lead time: " + bone.escapeHtml(item["leadTime"]) + "</div>"
+        html = html + "<h3>" + bone.escapeHtml(item["name"]) + "</h3>"
+        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p></article>"
+        i = i + 1
+    }
+    return html
+}
+
+function renderArticleCards(items: any): string {
+    html: string = ""
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        html = html + "<article class=\"card\"><div class=\"meta\">" + bone.escapeHtml(item["category"]) + " | " + bone.escapeHtml(item["publishedAt"]) + "</div>"
+        html = html + "<h3>" + bone.escapeHtml(item["title"]) + "</h3>"
+        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p>"
+        html = html + "<a class=\"card-link\" href=\"/blog/" + bone.escapeHtml(item["slug"]) + "\">Read article</a></article>"
+        i = i + 1
+    }
+    return html
+}
+
+function renderAdminPage(hasNotice: bool, notice: string, draftTitle: string, draftSlug: string, draftCat: string, draftTags: string, draftSummary: string, draftBody: string, req: any) {
+    vr = renderSite("admin")
+    if (!vr.ok) {
+        return toHttpResponse(errors.formatErrorDetailed(500, "Template Load Error", vr.error, req["method"], req["path"], "Verify views/admin.bone.nva exists.", "fullstack"))
+    }
+    articles = store.loadCollection(dataFile("articles"))
+    html: string = bone.renderIf(vr.html, "hasNotice", hasNotice)
+    html = bone.renderVar(html, "notice", notice)
+    html = bone.renderVar(html, "draftTitle", draftTitle)
+    html = bone.renderVar(html, "draftSlug", draftSlug)
+    html = bone.renderVar(html, "draftCategory", draftCat)
+    html = bone.renderVar(html, "draftTags", draftTags)
+    html = bone.renderVar(html, "draftSummary", draftSummary)
+    html = bone.renderVar(html, "draftBody", draftBody)
+    html = bone.renderRaw(html, "articlesHtml", renderArticleCards(articles))
+    return srv.Response(200, {"Content-Type": "text/html; charset=utf-8"}, html)
+}
+
+function handleHome(req) {
+    vr = renderSite("home")
+    if (!vr.ok) {
+        return toHttpResponse(errors.formatErrorDetailed(500, "Template Load Error", vr.error, req["method"], req["path"], "Verify views/home.bone.nva and views/layouts/site.bone.nva exist.", "fullstack"))
+    }
+    products = store.loadCollection(dataFile("products"))
+    services = store.loadCollection(dataFile("services"))
+    articles = store.loadCollection(dataFile("articles"))
+    html: string = bone.renderVar(vr.html, "headline", "Predictable systems for modern infrastructure.")
+    html = bone.renderVar(html, "subheadline", "Kestrel Systems builds zero-dependency Linux software, resilient APIs, and AI-assisted publishing pipelines.")
+    html = bone.renderRaw(html, "productsHtml", renderProductCards(products))
+    html = bone.renderRaw(html, "servicesHtml", renderServiceCards(services))
+    html = bone.renderRaw(html, "articlesHtml", renderArticleCards(articles))
+    return srv.Response(200, {"Content-Type": "text/html; charset=utf-8"}, html)
+}
+
+function handleProducts(req) {
+    vr = renderSite("products")
+    if (!vr.ok) {
+        return toHttpResponse(errors.formatErrorDetailed(500, "Template Load Error", vr.error, req["method"], req["path"], "Verify views/products.bone.nva exists.", "fullstack"))
+    }
+    items = store.loadCollection(dataFile("products"))
+    html: string = bone.renderRaw(vr.html, "itemsHtml", renderProductCards(items))
+    return srv.Response(200, {"Content-Type": "text/html; charset=utf-8"}, html)
+}
+
+function handleServices(req) {
+    vr = renderSite("services")
+    if (!vr.ok) {
+        return toHttpResponse(errors.formatErrorDetailed(500, "Template Load Error", vr.error, req["method"], req["path"], "Verify views/services.bone.nva exists.", "fullstack"))
+    }
+    items = store.loadCollection(dataFile("services"))
+    html: string = bone.renderRaw(vr.html, "itemsHtml", renderServiceCards(items))
+    return srv.Response(200, {"Content-Type": "text/html; charset=utf-8"}, html)
+}
+
+function handleBlog(req) {
+    vr = renderSite("blog")
+    if (!vr.ok) {
+        return toHttpResponse(errors.formatErrorDetailed(500, "Template Load Error", vr.error, req["method"], req["path"], "Verify views/blog.bone.nva exists.", "fullstack"))
+    }
+    items = store.loadCollection(dataFile("articles"))
+    html: string = bone.renderRaw(vr.html, "itemsHtml", renderArticleCards(items))
+    return srv.Response(200, {"Content-Type": "text/html; charset=utf-8"}, html)
+}
+
+function handleArticleShow(req) {
+    slug: string = ""
+    fullPath: string = req["path"]
+    if (len(fullPath) > 6) {
+        slug = s.substring(fullPath, 6, len(fullPath) - 6)
+    }
+    items = store.loadCollection(dataFile("articles"))
+    art = store.findBySlug(items, slug)
+    if (type(art) != 6 || len(art) == 0) {
+        return toHttpResponse(errors.notFoundDetailed(req["method"], req["path"], "fullstack"))
+    }
+    vr = renderSite("article")
+    if (!vr.ok) {
+        return toHttpResponse(errors.formatErrorDetailed(500, "Template Load Error", vr.error, req["method"], req["path"], "Verify views/article.bone.nva exists.", "fullstack"))
+    }
+    html: string = bone.renderVar(vr.html, "title", art["title"])
+    html = bone.renderVar(html, "category", art["category"])
+    html = bone.renderVar(html, "publishedAt", art["publishedAt"])
+    html = bone.renderVar(html, "author", art["author"])
+    html = bone.renderVar(html, "summary", art["summary"])
+    html = bone.renderVar(html, "tags", art["tags"])
+    html = bone.renderVar(html, "body", art["body"])
+    return srv.Response(200, {"Content-Type": "text/html; charset=utf-8"}, html)
+}
+
+function handleAdmin(req) {
+    return renderAdminPage(false, "", "", "", "Systems", "systems, engineering", "", "", req)
+}
+
+function handleAiDraft(req) {
+    fields = form.parseFormBody(req["body"])
+    topic: string = ""
+    cat: string = "Systems"
+    tone: string = "technical"
+    if (type(fields["topic"]) == 4) {
+        topic = fields["topic"]
+    }
+    if (type(fields["category"]) == 4) {
+        cat = fields["category"]
+    }
+    if (type(fields["tone"]) == 4) {
+        tone = fields["tone"]
+    }
+    draft = ai.generateArticleDraft(topic, cat, tone)
+    notice: string = "Draft generated automatically (" + draft.source + "). Review fields below and click Publish Article."
+    return renderAdminPage(true, notice, draft.title, draft.slug, draft.category, draft.tags, draft.summary, draft.body, req)
+}
+
+function handleCreateArticle(req) {
+    fields = form.parseFormBody(req["body"])
+    title: string = ""
+    slug: string = ""
+    category: string = "Engineering"
+    author: string = "Kestrel Editorial"
+    tags: string = "engineering"
+    summary: string = ""
+    body: string = ""
+    if (type(fields["title"]) == 4) {
+        title = fields["title"]
+    }
+    if (type(fields["slug"]) == 4) {
+        slug = fields["slug"]
+    }
+    if (type(fields["category"]) == 4) {
+        category = fields["category"]
+    }
+    if (type(fields["author"]) == 4) {
+        author = fields["author"]
+    }
+    if (type(fields["tags"]) == 4) {
+        tags = fields["tags"]
+    }
+    if (type(fields["summary"]) == 4) {
+        summary = fields["summary"]
+    }
+    if (type(fields["body"]) == 4) {
+        body = fields["body"]
+    }
+    vTitle = sec.validateRequiredField(title, "title")
+    if (!vTitle.ok) {
+        return toHttpResponse(errors.formatErrorDetailed(400, "Validation Error", vTitle.error, req["method"], req["path"], "Provide a non-empty article title.", "fullstack"))
+    }
+    vBody = sec.validateRequiredField(body, "body")
+    if (!vBody.ok) {
+        return toHttpResponse(errors.formatErrorDetailed(400, "Validation Error", vBody.error, req["method"], req["path"], "Provide non-empty article body text.", "fullstack"))
+    }
+    if (len(slug) == 0) {
+        slug = ai.slugify(title)
+    }
+    if (len(summary) == 0) {
+        summary = body
+    }
+    article = {
+        "slug": slug,
+        "title": title,
+        "category": category,
+        "author": author,
+        "publishedAt": "2026-12-28",
+        "summary": summary,
+        "tags": tags,
+        "body": body
+    }
+    saved = store.appendItem(dataFile("articles"), article)
+    if (!saved.ok) {
+        return toHttpResponse(errors.formatErrorDetailed(500, "Storage Error", saved.error, req["method"], req["path"], "Verify storage/data/ directory is writable.", "fullstack"))
+    }
+    return renderAdminPage(true, "Article published: /blog/" + slug, "", "", "Systems", "systems, engineering", "", "", req)
+}
+
+function handleAsset(req) {
+    rel: string = ""
+    if (type(req["path"]) == 4) {
+        rel = req["path"]
+    }
+    subPath: string = ""
+    if (len(rel) > 8) {
+        subPath = s.substring(rel, 8, len(rel) - 8)
+    }
+    if (!assets.isSafeAssetPath(subPath)) {
+        return toHttpResponse(errors.formatErrorDetailed(400, "Invalid Asset Path", "Asset path rejected by traversal guard.", req["method"], req["path"], "Use a relative path under /assets/.", "fullstack"))
+    }
+    fullPath: string = "assets/" + subPath
+    if (io.FileExists(fullPath) != 1) {
+        return toHttpResponse(errors.notFoundDetailed(req["method"], req["path"], "fullstack"))
+    }
+    return srv.Response(200, {"Content-Type": assets.mimeTypeFor(subPath)}, io.ReadFile(fullPath))
+}
+
+function handleApiHealth(req) {
+    body: string = "{\"status\":\"ok\",\"framework\":\"supremacy\",\"site\":\"kestrel-systems\",\"mode\":\"fullstack\",\"storage\":\"atomic-json\",\"path\":\"" + req["path"] + "\"}"
     return srv.Response(200, {"Content-Type": "application/json; charset=utf-8"}, body)
 }
 
-function handleErrorDemo(req) {
-    errResp = errors.formatErrorDetailed(500, "Demo Server Error", "Simulated unhandled failure for inspecting error output.", req["method"], req["path"], "Inspect the handler function or check route configuration.", "fullstack")
-    return toHttpResponse(errResp)
+function handleApiProducts(req) {
+    return srv.Response(200, {"Content-Type": "application/json; charset=utf-8"}, j.Stringify(store.loadCollection(dataFile("products"))))
+}
+
+function handleApiServices(req) {
+    return srv.Response(200, {"Content-Type": "application/json; charset=utf-8"}, j.Stringify(store.loadCollection(dataFile("services"))))
+}
+
+function handleApiArticles(req) {
+    return srv.Response(200, {"Content-Type": "application/json; charset=utf-8"}, j.Stringify(store.loadCollection(dataFile("articles"))))
+}
+
+function handleApiAiDraft(req) {
+    fields = form.parseFormBody(req["body"])
+    topic: string = "Zero-copy networking"
+    if (type(fields["topic"]) == 4 && len(fields["topic"]) > 0) {
+        topic = fields["topic"]
+    }
+    draft = ai.generateArticleDraft(topic, "Systems", "technical")
+    payload = {
+        "title": draft.title,
+        "slug": draft.slug,
+        "category": draft.category,
+        "summary": draft.summary,
+        "seoDescription": draft.seoDescription,
+        "tags": draft.tags,
+        "body": draft.body,
+        "source": draft.source
+    }
+    return srv.Response(200, {"Content-Type": "application/json; charset=utf-8"}, j.Stringify(payload))
 }
 
 function handleNotFound(req) {
-    errResp = errors.notFoundDetailed(req["method"], req["path"], "fullstack")
+    p: string = req["path"]
+    if (s.startsWith(p, "/blog/") && len(p) > 6) {
+        return handleArticleShow(req)
+    }
+    errResp = errors.notFoundDetailed(req["method"], p, "fullstack")
     return toHttpResponse(errResp)
 }
 
@@ -55,10 +329,21 @@ function main(): void {
     }
     server = srv.Server(port)
     srv.Route(server, "GET", "/", handleHome)
-    srv.Route(server, "GET", "/api/health", handleHealth)
-    srv.Route(server, "GET", "/error-demo", handleErrorDemo)
+    srv.Route(server, "GET", "/products", handleProducts)
+    srv.Route(server, "GET", "/services", handleServices)
+    srv.Route(server, "GET", "/blog", handleBlog)
+    srv.Route(server, "GET", "/blog/:slug", handleArticleShow)
+    srv.Route(server, "GET", "/admin", handleAdmin)
+    srv.Route(server, "POST", "/admin/ai-draft", handleAiDraft)
+    srv.Route(server, "POST", "/admin/articles", handleCreateArticle)
+    srv.Route(server, "GET", "/assets/*", handleAsset)
+    srv.Route(server, "GET", "/api/health", handleApiHealth)
+    srv.Route(server, "GET", "/api/products", handleApiProducts)
+    srv.Route(server, "GET", "/api/services", handleApiServices)
+    srv.Route(server, "GET", "/api/articles", handleApiArticles)
+    srv.Route(server, "POST", "/api/ai/draft", handleApiAiDraft)
     srv.Route(server, "GET", "/*", handleNotFound)
-    print("Supremacy listening on http://127.0.0.1:" + str(port))
+    print("Kestrel Systems (Supremacy) listening on http://127.0.0.1:" + str(port))
     srv.Listen(server)
 }
 

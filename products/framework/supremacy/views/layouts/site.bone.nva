@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>@yield(title) - Kestrel Systems</title>
+    <link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+    <header class="site-header">
+        <div class="wrap nav">
+            <a class="brand" href="/">Kestrel Systems</a>
+            <nav class="nav-links" aria-label="Primary navigation">
+                <a href="/products">Products</a>
+                <a href="/services">Services</a>
+                <a href="/blog">Articles</a>
+                <a class="cta" href="/admin">CMS Admin</a>
+            </nav>
+        </div>
+    </header>
+    <main class="wrap">
+        @yield(content)
+    </main>
+    <footer class="site-footer">
+        <div class="wrap">Kestrel Systems. Powered by Supremacy and Nevaarize (zero external dependencies).</div>
+    </footer>
+</body>
+</html>

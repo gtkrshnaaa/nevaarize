@@ -5,6 +5,9 @@ import "../engine/errors.nva" as errors
 import "../engine/security.nva" as sec
 import "../engine/orm.nva" as orm
 import "../engine/kernel.nva" as kernel
+import "../engine/ai.nva" as ai
+import "../engine/assets.nva" as assets
+import "../engine/form.nva" as form
 
 function assertEqStr(label: string, got: string, expected: string): int {
     if (got != expected) {
@@ -76,6 +79,21 @@ function main(): void {
     fails = fails + assertEqStr("orm.select", q1.sql, "SELECT id, name FROM users WHERE id = ? LIMIT 1")
     q2 = orm.deleteByIdQuery("users", "7")
     fails = fails + assertEqStr("orm.delete", q2.sql, "DELETE FROM users WHERE id = ?")
+
+    // ai draft automation
+    draft = ai.generateArticleDraft("Zero-Copy Gateways", "Systems", "technical")
+    fails = fails + assertEqStr("ai.slug", draft.slug, "zero-copy-gateways")
+    fails = fails + assertEqStr("ai.source", draft.source, "local-deterministic")
+
+    // asset path traversal guard
+    fails = fails + assertEqStr("assets.safe", str(assets.isSafeAssetPath("site.css")), "true")
+    fails = fails + assertEqStr("assets.traversal", str(assets.isSafeAssetPath("../etc/passwd")), "false")
+    fails = fails + assertEqStr("assets.mime", assets.mimeTypeFor("site.css"), "text/css; charset=utf-8")
+
+    // form body parser
+    parsedForm = form.parseFormBody("title=Hello+World&topic=Edge%20Proxy")
+    fails = fails + assertEqStr("form.title", parsedForm["title"], "Hello World")
+    fails = fails + assertEqStr("form.topic", parsedForm["topic"], "Edge Proxy")
 
     if (fails > 0) {
         print("TOTAL_FAILS:", fails)

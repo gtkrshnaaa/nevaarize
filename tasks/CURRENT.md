@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 297-supremacy-live-localhost-server.md
-- ID: 297
+- Task: 298-supremacy-kestrel-cms-and-engine.md
+- ID: 298
 - Status: done
 - Goal: none

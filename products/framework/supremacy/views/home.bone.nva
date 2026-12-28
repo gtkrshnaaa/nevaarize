@@ -1,0 +1,16 @@
+@section(title)Home@endsection
+@section(content)
+<section class="hero">
+    <div class="eyebrow">Linux x86-64 Systems Engineering</div>
+    <h1>{{ headline }}</h1>
+    <p class="lead">{{ subheadline }}</p>
+    <a class="btn btn-primary" href="/products">Explore Products</a>
+    <a class="btn" href="/admin">Open CMS &amp; AI Studio</a>
+</section>
+<h2>Featured Products</h2>
+<div class="grid">{{{ productsHtml }}}</div>
+<h2>Engineering Services</h2>
+<div class="grid">{{{ servicesHtml }}}</div>
+<h2>Latest Engineering Articles</h2>
+<div class="grid">{{{ articlesHtml }}}</div>
+@endsection

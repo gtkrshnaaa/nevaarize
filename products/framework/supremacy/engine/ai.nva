@@ -1,0 +1,54 @@
+import stdlib string as s
+
+struct ArticleDraft {
+    title: string,
+    slug: string,
+    category: string,
+    summary: string,
+    seoDescription: string,
+    tags: string,
+    body: string,
+    source: string
+}
+
+function slugify(text: string): string {
+    out: string = s.toLowerCase(s.trim(text))
+    out = s.replace(out, " ", "-")
+    out = s.replace(out, "/", "-")
+    out = s.replace(out, "&", "and")
+    out = s.replace(out, "?", "")
+    out = s.replace(out, "!", "")
+    out = s.replace(out, ",", "")
+    out = s.replace(out, ".", "")
+    out = s.replace(out, ":", "")
+    out = s.replace(out, ";", "")
+    out = s.replace(out, "\"", "")
+    out = s.replace(out, "'", "")
+    out = s.replace(out, "--", "-")
+    if (len(out) == 0) {
+        return "untitled-article"
+    }
+    return out
+}
+
+function generateArticleDraft(topic: string, category: string, tone: string): ArticleDraft {
+    cleanTopic: string = s.trim(topic)
+    if (len(cleanTopic) == 0) {
+        cleanTopic = "Zero-Dependency Systems Architecture"
+    }
+    cleanCat: string = s.trim(category)
+    if (len(cleanCat) == 0) {
+        cleanCat = "Engineering"
+    }
+    cleanTone: string = s.trim(tone)
+    if (len(cleanTone) == 0) {
+        cleanTone = "technical"
+    }
+    title: string = cleanTopic + ": A Practical " + cleanCat + " Guide"
+    slug: string = slugify(cleanTopic)
+    summary: string = "Concise " + cleanTone + " briefing covering architecture trade-offs, operational guardrails, and rollout steps for " + cleanTopic + "."
+    seo: string = "Kestrel Systems explores " + cleanTopic + " with practical " + cleanCat + " patterns for reliable production teams."
+    tags: string = s.toLowerCase(cleanCat) + ", engineering, architecture, automation"
+    body: string = "In this " + cleanTone + " brief, the Kestrel Systems engineering team breaks down " + cleanTopic + ". Start with explicit latency and memory budgets, isolate external boundaries behind typed contracts, and verify every deployment with automated parity checks before promoting traffic."
+    return ArticleDraft(title, slug, cleanCat, summary, seo, tags, body, "local-deterministic")
+}
