@@ -5,9 +5,12 @@ import "../engine/migrate.nva" as migrate
 import "../app/middleware/requestLog.nva" as reqLog
 import "../app/controllers/siteController.nva" as siteCtrl
 import "../app/controllers/authController.nva" as authCtrl
-import "../app/controllers/adminController.nva" as adminCtrl
-import "../app/controllers/opsController.nva" as opsCtrl
 import "../app/controllers/apiController.nva" as apiCtrl
+import "../app/controllers/admin/adminDashboardController.nva" as adminDashCtrl
+import "../app/controllers/admin/adminManageArticleController.nva" as adminArticleCtrl
+import "../app/controllers/admin/adminManageCatalogController.nva" as adminCatalogCtrl
+import "../app/controllers/admin/adminQueueController.nva" as adminQueueCtrl
+import "../app/controllers/admin/adminUserController.nva" as adminUserCtrl
 
 function mReqLog(req: any) { return reqLog.handle(req) }
 function cHome(req: any) { return siteCtrl.home(req) }
@@ -20,23 +23,23 @@ function cNotFound(req: any) { return siteCtrl.notFound(req) }
 function cLoginGet(req: any) { return authCtrl.showLogin(req) }
 function cLoginPost(req: any) { return authCtrl.submitLogin(req) }
 function cLogout(req: any) { return authCtrl.logout(req) }
-function cAdmin(req: any) { return adminCtrl.dashboard(req) }
-function cAiDraft(req: any) { return adminCtrl.generateDraft(req) }
-function cArticleCreate(req: any) { return adminCtrl.createArticle(req) }
-function cArticleUpdate(req: any) { return adminCtrl.updateArticle(req) }
-function cArticleDelete(req: any) { return adminCtrl.deleteArticle(req) }
-function cProductCreate(req: any) { return adminCtrl.createProduct(req) }
-function cProductUpdate(req: any) { return adminCtrl.updateProduct(req) }
-function cProductDelete(req: any) { return adminCtrl.deleteProduct(req) }
-function cServiceCreate(req: any) { return adminCtrl.createService(req) }
-function cServiceUpdate(req: any) { return adminCtrl.updateService(req) }
-function cServiceDelete(req: any) { return adminCtrl.deleteService(req) }
-function cQueueWork(req: any) { return opsCtrl.runQueue(req) }
-function cQueueRetry(req: any) { return opsCtrl.retryQueue(req) }
-function cScheduleRun(req: any) { return opsCtrl.runSchedule(req) }
-function cUserCreate(req: any) { return opsCtrl.createUser(req) }
-function cUserRole(req: any) { return opsCtrl.updateUserRole(req) }
-function cUserDelete(req: any) { return opsCtrl.deleteUser(req) }
+function cAdmin(req: any) { return adminDashCtrl.dashboard(req) }
+function cAiDraft(req: any) { return adminArticleCtrl.generateDraft(req) }
+function cArticleCreate(req: any) { return adminArticleCtrl.createArticle(req) }
+function cArticleUpdate(req: any) { return adminArticleCtrl.updateArticle(req) }
+function cArticleDelete(req: any) { return adminArticleCtrl.deleteArticle(req) }
+function cProductCreate(req: any) { return adminCatalogCtrl.createProduct(req) }
+function cProductUpdate(req: any) { return adminCatalogCtrl.updateProduct(req) }
+function cProductDelete(req: any) { return adminCatalogCtrl.deleteProduct(req) }
+function cServiceCreate(req: any) { return adminCatalogCtrl.createService(req) }
+function cServiceUpdate(req: any) { return adminCatalogCtrl.updateService(req) }
+function cServiceDelete(req: any) { return adminCatalogCtrl.deleteService(req) }
+function cQueueWork(req: any) { return adminQueueCtrl.runQueue(req) }
+function cQueueRetry(req: any) { return adminQueueCtrl.retryQueue(req) }
+function cScheduleRun(req: any) { return adminQueueCtrl.runSchedule(req) }
+function cUserCreate(req: any) { return adminUserCtrl.createUser(req) }
+function cUserRole(req: any) { return adminUserCtrl.updateUserRole(req) }
+function cUserDelete(req: any) { return adminUserCtrl.deleteUser(req) }
 function cApiHealth(req: any) { return apiCtrl.health(req) }
 function cApiProducts(req: any) { return apiCtrl.products(req) }
 function cApiServices(req: any) { return apiCtrl.services(req) }

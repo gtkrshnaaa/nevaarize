@@ -7,7 +7,7 @@ import "../../models/catalog.nva" as catalog
 import "../../models/user.nva" as userModel
 import "../authController.nva" as authCtrl
 import "../shared.nva" as shared
-import "./view.nva" as adminView
+import "./adminDashboardController.nva" as adminView
 
 function requireCatalogGuard(req: any, fields: any) {
     guard = authCtrl.requireAdminPost(req, fields)

@@ -1,5 +1,1 @@
-[
-  {"slug":"kestrel-edge-router","name":"Kestrel Edge Router","tier":"Infrastructure","price":"$290/mo","summary":"Low-latency Linux x86-64 reverse proxy and TLS 1.3 edge gateway built for deterministic tail latency."},
-  {"slug":"kestrel-pulse-obs","name":"Kestrel Pulse","tier":"Observability","price":"$180/mo","summary":"Zero-overhead telemetry collector, structured log pipeline, and SLO burn-rate alerting in one static binary."},
-  {"slug":"kestrel-vault-kv","name":"Kestrel Vault KV","tier":"Storage","price":"$240/mo","summary":"WAL-backed atomic key-value store with encrypted snapshots and single-node replication guarantees."}
-]
+[{"name": "Kestrel Edge Router", "price": "$290/mo", "slug": "kestrel-edge-router", "summary": "Low-latency Linux x86-64 reverse proxy and TLS 1.3 edge gateway built for deterministic tail latency.", "tier": "Infrastructure"}, {"name": "Kestrel Pulse", "price": "$180/mo", "slug": "kestrel-pulse-obs", "summary": "Zero-overhead telemetry collector, structured log pipeline, and SLO burn-rate alerting in one static binary.", "tier": "Observability"}, {"name": "Kestrel Vault KV", "price": "$240/mo", "slug": "kestrel-vault-kv", "summary": "WAL-backed atomic key-value store with encrypted snapshots and single-node replication guarantees.", "tier": "Storage"}]

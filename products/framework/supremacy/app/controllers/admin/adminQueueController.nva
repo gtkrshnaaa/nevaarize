@@ -1,0 +1,47 @@
+import stdlib time as t
+import "../../../engine/auth.nva" as auth
+import "../../../engine/form.nva" as form
+import "../../../engine/queue.nva" as queue
+import "../../../engine/scheduler.nva" as scheduler
+import "../../../engine/security.nva" as sec
+import "../../models/user.nva" as userModel
+import "../authController.nva" as authCtrl
+import "../shared.nva" as shared
+import "./adminDashboardController.nva" as adminView
+
+function requireAdminRole(req: any, fields: any) {
+    guard = authCtrl.requireAdminPost(req, fields)
+    if (type(guard) != 4) { return guard }
+    role: string = auth.currentRole(userModel.usersPath(), req, authCtrl.getSecret())
+    if (!sec.hasRole(role, "admin")) {
+        return shared.errorPage(403, "Forbidden", "Admin role is required for this operation.", req, "Sign in with an admin account.")
+    }
+    return ""
+}
+
+function runQueue(req: any) {
+    fields = form.parseFormBody(req["body"])
+    guard = requireAdminRole(req, fields)
+    if (type(guard) != 4) { return guard }
+    rep = queue.processPendingJobs("../storage/data/jobs.json", 25, 3, "../storage/data/events.json")
+    notice: string = "Queue worker finished: processed=" + str(rep["processed"]) + " succeeded=" + str(rep["succeeded"]) + " failed=" + str(rep["failed"])
+    return adminView.renderWithNotice(notice, req)
+}
+
+function retryQueue(req: any) {
+    fields = form.parseFormBody(req["body"])
+    guard = requireAdminRole(req, fields)
+    if (type(guard) != 4) { return guard }
+    count: int = queue.retryFailedJobs("../storage/data/jobs.json")
+    return adminView.renderWithNotice("Retried failed jobs: " + str(count), req)
+}
+
+function runSchedule(req: any) {
+    fields = form.parseFormBody(req["body"])
+    guard = requireAdminRole(req, fields)
+    if (type(guard) != 4) { return guard }
+    nowSec: int = t.millis() / 1000
+    rep = scheduler.runDueTasks("../storage/data/schedules.json", "../storage/data/jobs.json", "../storage/data/events.json", nowSec)
+    notice: string = "Scheduler ran: checked=" + str(rep["checked"]) + " enqueued=" + str(rep["enqueued"])
+    return adminView.renderWithNotice(notice, req)
+}

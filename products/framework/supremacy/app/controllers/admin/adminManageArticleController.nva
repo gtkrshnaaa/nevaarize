@@ -9,7 +9,7 @@ import "../../models/article.nva" as articleModel
 import "../../models/user.nva" as userModel
 import "../authController.nva" as authCtrl
 import "../shared.nva" as shared
-import "./view.nva" as adminView
+import "./adminDashboardController.nva" as adminView
 
 function requireArticleGuard(req: any, fields: any) {
     guard = authCtrl.requireAdminPost(req, fields)

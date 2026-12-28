@@ -1,0 +1,78 @@
+import "../../../engine/auth.nva" as auth
+import "../../../engine/events.nva" as events
+import "../../../engine/form.nva" as form
+import "../../../engine/security.nva" as sec
+import "../../../engine/validator.nva" as validator
+import "../../models/user.nva" as userModel
+import "../authController.nva" as authCtrl
+import "../shared.nva" as shared
+import "./adminDashboardController.nva" as adminView
+
+function requireAdminRole(req: any, fields: any) {
+    guard = authCtrl.requireAdminPost(req, fields)
+    if (type(guard) != 4) { return guard }
+    role: string = auth.currentRole(userModel.usersPath(), req, authCtrl.getSecret())
+    if (!sec.hasRole(role, "admin")) {
+        return shared.errorPage(403, "Forbidden", "Admin role is required for this operation.", req, "Sign in with an admin account.")
+    }
+    return ""
+}
+
+function createUser(req: any) {
+    fields = form.parseFormBody(req["body"])
+    guard = requireAdminRole(req, fields)
+    if (type(guard) != 4) { return guard }
+    username: string = shared.fieldStr(fields, "username", "")
+    password: string = shared.fieldStr(fields, "password", "")
+    role: string = shared.fieldStr(fields, "role", "editor")
+    vUser = validator.checkRule("username", username, "required|slug|min:2|max:40")
+    if (!vUser.ok) { return shared.errorPage(400, "Validation Error", vUser.error, req, "Use lowercase letters, digits, and hyphens for username.") }
+    vPass = validator.checkRule("password", password, "required|min:6|max:128")
+    if (!vPass.ok) { return shared.errorPage(400, "Validation Error", vPass.error, req, "Use a password with at least 6 characters.") }
+    if (!userModel.isValidRole(role)) { return shared.errorPage(400, "Validation Error", "Role must be admin, editor, or viewer.", req, "Choose a valid role.") }
+    if (userModel.exists(username)) { return shared.errorPage(409, "Duplicate User", "User already exists: " + username, req, "Choose a unique username.") }
+    res = userModel.create(username, password, role)
+    if (!res.ok) { return shared.errorPage(500, "Storage Error", res.error, req, "Verify storage/data/ is writable.") }
+    actor: string = auth.currentUsername(req, authCtrl.getSecret())
+    events.emitEvent("../storage/data/events.json", "userCreated", actor, username + ":" + role)
+    return adminView.renderWithNotice("User created: " + username + " (" + role + ")", req)
+}
+
+function updateUserRole(req: any) {
+    fields = form.parseFormBody(req["body"])
+    guard = requireAdminRole(req, fields)
+    if (type(guard) != 4) { return guard }
+    username: string = shared.fieldStr(fields, "username", "")
+    newRole: string = shared.fieldStr(fields, "role", "")
+    if (!userModel.isValidRole(newRole)) { return shared.errorPage(400, "Validation Error", "Role must be admin, editor, or viewer.", req, "Choose a valid role.") }
+    existing = userModel.find(username)
+    if (type(existing) != 6 || len(existing) == 0) { return shared.errorPage(404, "User Not Found", "User does not exist: " + username, req, "Refresh /admin and try again.") }
+    if (str(existing["role"]) == "admin" && newRole != "admin" && userModel.adminCount() <= 1) {
+        return shared.errorPage(400, "Protected Admin", "Cannot demote the last remaining admin account.", req, "Promote another user to admin first.")
+    }
+    res = userModel.updateRole(username, newRole)
+    if (!res.ok) { return shared.errorPage(500, "Storage Error", res.error, req, "Verify storage/data/ is writable.") }
+    actor: string = auth.currentUsername(req, authCtrl.getSecret())
+    events.emitEvent("../storage/data/events.json", "userRoleUpdated", actor, username + ":" + newRole)
+    return adminView.renderWithNotice("Updated role for " + username + " -> " + newRole, req)
+}
+
+function deleteUser(req: any) {
+    fields = form.parseFormBody(req["body"])
+    guard = requireAdminRole(req, fields)
+    if (type(guard) != 4) { return guard }
+    username: string = shared.fieldStr(fields, "username", "")
+    actor: string = auth.currentUsername(req, authCtrl.getSecret())
+    if (username == actor) {
+        return shared.errorPage(400, "Protected Session", "You cannot delete the currently signed-in account.", req, "Sign in as another admin to delete this account.")
+    }
+    existing = userModel.find(username)
+    if (type(existing) != 6 || len(existing) == 0) { return shared.errorPage(404, "User Not Found", "User does not exist: " + username, req, "Refresh /admin and try again.") }
+    if (str(existing["role"]) == "admin" && userModel.adminCount() <= 1) {
+        return shared.errorPage(400, "Protected Admin", "Cannot delete the last remaining admin account.", req, "Create another admin first.")
+    }
+    res = userModel.remove(username)
+    if (!res.ok) { return shared.errorPage(500, "Storage Error", res.error, req, "Verify storage/data/ is writable.") }
+    events.emitEvent("../storage/data/events.json", "userDeleted", actor, username)
+    return adminView.renderWithNotice("User deleted: " + username, req)
+}
