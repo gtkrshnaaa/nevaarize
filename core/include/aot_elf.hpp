@@ -20,6 +20,7 @@ constexpr uint64_t kElfBaseAddr = 0x400000ULL;
 constexpr uint64_t kElfHeaderSize = 64ULL;
 constexpr uint64_t kElfPhdrSize = 56ULL;
 constexpr uint64_t kElfCodeOffset = 0x1000ULL; // page-aligned code start
+constexpr uint64_t kElfBssAddr = 0x600000ULL;    // 4 KB RW BSS for bump allocator state
 
 class CodeEmit {
 public:
@@ -91,12 +92,20 @@ bool writeStaticElf64Image(const std::string& outputPath,
 
 // Freestanding Tier 1 runtime helper offsets inside CodeEmit.
 struct RuntimeStubs {
-    size_t writeBytes = 0;   // rdi=ptr, rsi=len
-    size_t printInt = 0;     // rdi=int64 (no newline)
-    size_t printFloat = 0;   // xmm0=double (no newline)
-    size_t printNewline = 0; // no args
-    size_t printSpace = 0;   // no args
-    size_t exitZero = 0;     // no args
+    size_t writeBytes = 0;    // rdi=ptr, rsi=len
+    size_t printInt = 0;      // rdi=int64 (no newline)
+    size_t printFloat = 0;    // xmm0=double (no newline)
+    size_t printNewline = 0;  // no args
+    size_t printSpace = 0;    // no args
+    size_t exitZero = 0;      // no args
+    size_t allocBytes = 0;    // rdi=size -> rax=ptr (16-byte aligned, SYS_mmap bump)
+    size_t printStr = 0;      // rdi=StrObj* {ptr, len}
+    size_t strConcat = 0;     // rdi=StrObj* a, rsi=StrObj* b -> rax=StrObj*
+    size_t strEq = 0;         // rdi=StrObj* a, rsi=StrObj* b -> rax=0/1
+    size_t strCharAt = 0;     // rdi=StrObj* s, rsi=idx -> rax=StrObj*
+    size_t arrAlloc = 0;      // rdi=len -> rax=ArrObj* {len, cap, dataPtr}
+    size_t arrPush = 0;       // rdi=ArrObj*, rsi=val -> rax=ArrObj*
+    size_t printArr = 0;      // rdi=ArrObj*, rsi=elemKind (0=int, 1=float, 2=str)
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

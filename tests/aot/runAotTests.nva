@@ -102,8 +102,18 @@ function main(): void {
     }
     print("[PASS] fail_closed_no_engine_bundle")
 
+    s10 = sys.join(workDir, "strings.nva")
+    o10 = sys.join(workDir, "strings")
+    sys.writeAtomic(s10, "function greet(name: string): string {\n    return \"hi \" + name\n}\nfunction main(): void {\n    msg = greet(\"nva\")\n    print(msg)\n    print(len(msg))\n    print(msg == \"hi nva\")\n    print(msg != \"bye\")\n}\nmain()\n")
+    checkTrueAot(bin, s10, o10, "strings_concat_eq_and_len", "hi nva\n6\n1\n1")
+
+    s11 = sys.join(workDir, "arrays.nva")
+    o11 = sys.join(workDir, "arrays")
+    sys.writeAtomic(s11, "function sumArr(xs: array<int>): int {\n    total = 0\n    for (x in xs) {\n        total = total + x\n    }\n    return total\n}\nfunction main(): void {\n    nums = [10, 20, 30]\n    nums[1] = 25\n    nums.push(40)\n    print(len(nums))\n    print(nums[1])\n    print(sumArr(nums))\n    print(nums)\n}\nmain()\n")
+    checkTrueAot(bin, s11, o11, "arrays_literal_index_push_for", "4\n25\n105\n[10, 25, 30, 40]")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 true AOT suite: 9/9")
+    print("[SUMMARY] G011 true AOT suite: 11/11")
 }
 
 main()
