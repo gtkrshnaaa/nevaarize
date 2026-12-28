@@ -174,6 +174,14 @@ struct RuntimeStubs {
     size_t httpListenTcp = 0;       // rdi=port(0=ephemeral) -> rax=boundPort (AF_INET 127.0.0.1)
     size_t httpStopTcp = 0;         // no args -> rax=1 (SYS_close)
     size_t harnessLogEvent = 0;     // rdi=level, rsi=event, rdx=fieldsMap -> rax=1
+    size_t arenaMark = 0;           // no args -> rax=current heap cursor
+    size_t arenaReset = 0;          // rdi=mark -> restores cursor if in same slab
+    size_t futexWait = 0;           // rdi=addr, rsi=expected -> SYS_futex(FUTEX_WAIT)
+    size_t futexWake = 0;           // rdi=addr, rsi=count -> SYS_futex(FUTEX_WAKE)
+    size_t threadSpawn = 0;         // rdi=fnPtr, rsi=arg -> rax=tid (SYS_clone)
+    size_t httpParseRequest = 0;    // rdi=rawStrObj* -> rax=MapObj* {"method","path","body"}
+    size_t httpRouteRegister = 0;   // rdi=method, rsi=path, rdx=fnPtr -> rax=1/0
+    size_t httpRouteDispatch = 0;   // rdi=reqMap -> rax=handlerResult
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

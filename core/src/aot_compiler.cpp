@@ -469,6 +469,7 @@ public:
     std::unordered_map<std::string, FnSig> fnSigs;
     std::unordered_map<std::string, size_t> fnOffsets;
     std::vector<std::pair<size_t, std::string>> callFixups;
+    std::vector<std::pair<size_t, std::string>> fnAddrFixups;
     std::vector<std::pair<size_t, size_t>> rodataFixups;
     std::vector<std::pair<size_t, size_t>> rodataPtrFixups;
     size_t entryOffset = 0;
@@ -665,6 +666,14 @@ public:
                 return false;
             }
             code.patchRel32(patchOff, it->second);
+        }
+        for (const auto& [patchOff, name] : fnAddrFixups) {
+            auto it = fnOffsets.find(name);
+            if (it == fnOffsets.end()) {
+                err = "undefined handler function in true AOT build: " + name;
+                return false;
+            }
+            code.patch64(patchOff, kElfBaseAddr + kElfCodeOffset + it->second);
         }
 
         uint64_t rodataVaddr = kElfBaseAddr + kElfCodeOffset + code.offset();
@@ -923,7 +932,8 @@ private:
                 if (bk == ValKind::MAP && n.left != INVALID_NODE) {
                     if (n.right != INVALID_NODE && ast.get(n.right).type == NodeType::LITERAL_STRING) {
                         const std::string& key = std::get<std::string>(ast.get(n.right).literal.data);
-                        if (key == "stdout" || key == "stderr" || key == "body") return ValKind::STRING;
+                        if (key == "stdout" || key == "stderr" || key == "body" ||
+                            key == "method" || key == "path") return ValKind::STRING;
                         if (key == "positionals") return ValKind::ARRAY;
                         if (key == "flags" || key == "headers") return ValKind::MAP;
                     }
@@ -1018,7 +1028,8 @@ private:
                                 return ValKind::INT;
                             }
                             if (mod == "http") {
-                                if (fn == "Response" || fn == "Get" || fn == "Request" || fn == "Stats") return ValKind::MAP;
+                                if (fn == "Response" || fn == "Get" || fn == "Request" || fn == "Stats" ||
+                                    fn == "parseRequest" || fn == "dispatch") return ValKind::MAP;
                                 return ValKind::INT;
                             }
                             if (mod == "claw") {
@@ -1352,7 +1363,8 @@ private:
                     outKind = ValKind::INT;
                     if (n.right != INVALID_NODE && ast.get(n.right).type == NodeType::LITERAL_STRING) {
                         const std::string& key = std::get<std::string>(ast.get(n.right).literal.data);
-                        if (key == "stdout" || key == "stderr" || key == "body") outKind = ValKind::STRING;
+                        if (key == "stdout" || key == "stderr" || key == "body" ||
+                            key == "method" || key == "path") outKind = ValKind::STRING;
                         else if (key == "positionals") outKind = ValKind::ARRAY;
                         else if (key == "flags" || key == "headers") outKind = ValKind::MAP;
                     }
@@ -3846,11 +3858,38 @@ private:
             }
             if (fn == "Route" && args.size() == 4) {
                 ValKind a = ValKind::INT;
-                for (size_t i = 0; i < 3; ++i) {
-                    if (!emitExpr(ast, args[i], a, err)) return false;
+                if (!emitExpr(ast, args[0], a, err)) return false; // srv
+                if (!emitExpr(ast, args[1], a, err)) return false; // method
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[2], a, err)) return false; // path
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                const ASTNode& handlerNode = ast.get(args[3]);
+                if (handlerNode.type == NodeType::IDENTIFIER && fnSigs.count(handlerNode.name)) {
+                    code.emit8(0x48); code.emit8(0xBA); // mov rdx, handlerVaddr
+                    fnAddrFixups.push_back({code.offset(), handlerNode.name});
+                    code.emit64(0);
+                    code.emitRel32Call(stubs.httpRouteRegister);
+                } else {
+                    code.emit8(0xB8); code.emit32(1);
                 }
-                code.emit8(0xB8); code.emit32(1);
                 outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "parseRequest" && args.size() == 1) {
+                ValKind a = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.httpParseRequest);
+                outKind = ValKind::MAP;
+                return true;
+            }
+            if (fn == "dispatch" && args.size() == 1) {
+                ValKind a = ValKind::MAP;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.httpRouteDispatch);
+                outKind = ValKind::MAP;
                 return true;
             }
             if (fn == "Response" && args.size() == 3) {

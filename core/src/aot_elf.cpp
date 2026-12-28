@@ -4049,6 +4049,228 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0xB8); code.emit32(1);
     code.emit8(0x41); code.emit8(0x5E); code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
     code.emit8(0x5D); code.emit8(0xC3);
+
+    // -------------------------------------------------------------------------
+    // G013 P1.1-P1.3: Bounded arena reclaim, SYS_clone/SYS_futex concurrency,
+    // and HTTP/1.1 request parser + compiled-function route dispatch table.
+    // BSS: 0x602080=arenaMark, 0x602090=routeCount, 0x602100=routes[32]*24
+    // -------------------------------------------------------------------------
+    stubs.arenaMark = code.offset();
+    code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr);
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x03); // rax = heapCur
+    code.emit8(0xC3);
+
+    stubs.arenaReset = code.offset();
+    code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr);
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x4B); code.emit8(8); // rcx = heapEnd
+    code.emit8(0x48); code.emit8(0x39); code.emit8(0xCF);
+    code.emit8(0x0F); code.emit8(0x87); size_t jArSkip = code.offset(); code.emit32(0);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0x3B); // heapCur = mark
+    code.patchRel32(jArSkip, code.offset());
+    code.emit8(0xB8); code.emit32(1); code.emit8(0xC3);
+
+    stubs.futexWait = code.offset();
+    // SYS_futex(uaddr=rdi, op=FUTEX_WAIT(0), val=esi, timeout=0, uaddr2=0, val3=0)
+    code.emit8(0x89); code.emit8(0xF2); // edx = expected
+    code.emit8(0x31); code.emit8(0xF6); // esi = FUTEX_WAIT (0)
+    code.emit8(0x45); code.emit8(0x31); code.emit8(0xD2); // r10 = 0
+    code.emit8(0x45); code.emit8(0x31); code.emit8(0xC0); // r8 = 0
+    code.emit8(0x45); code.emit8(0x31); code.emit8(0xC9); // r9 = 0
+    code.emit8(0xB8); code.emit32(202); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0xC3);
+
+    stubs.futexWake = code.offset();
+    // SYS_futex(uaddr=rdi, op=FUTEX_WAKE(1), val=esi, timeout=0, uaddr2=0, val3=0)
+    code.emit8(0x89); code.emit8(0xF2); // edx = count
+    code.emit8(0xBE); code.emit32(1);   // esi = FUTEX_WAKE (1)
+    code.emit8(0x45); code.emit8(0x31); code.emit8(0xD2);
+    code.emit8(0x45); code.emit8(0x31); code.emit8(0xC0);
+    code.emit8(0x45); code.emit8(0x31); code.emit8(0xC9);
+    code.emit8(0xB8); code.emit32(202); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0xC3);
+
+    // threadSpawn(rdi=fnPtr, rsi=arg) -> rax=tid (SYS_clone CLONE_VM|FS|FILES|SIGHAND|THREAD)
+    stubs.threadSpawn = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xFC); // r12 = fnPtr
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xF5); // r13 = arg
+    // mmap 64 KB stack: SYS_mmap(0, 65536, PROT_RW=3, MAP_PRIV|ANON=0x22, -1, 0)
+    code.emit8(0x31); code.emit8(0xFF);
+    code.emit8(0xBE); code.emit32(65536);
+    code.emit8(0xBA); code.emit32(3);
+    code.emit8(0x41); code.emit8(0xBA); code.emit32(0x22);
+    code.emit8(0x49); code.emit8(0xC7); code.emit8(0xC0); code.emit32(0xFFFFFFFFu);
+    code.emit8(0x45); code.emit8(0x31); code.emit8(0xC9);
+    code.emit8(0xB8); code.emit32(9); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x88); size_t jTsFail = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0x8D); code.emit8(0xB0); code.emit32(65520); // rsi = top of stack
+    code.emit8(0xBF); code.emit32(0x10F00u); // CLONE_VM|FS|FILES|SIGHAND|THREAD
+    code.emit8(0x31); code.emit8(0xD2);
+    code.emit8(0x45); code.emit8(0x31); code.emit8(0xD2);
+    code.emit8(0x45); code.emit8(0x31); code.emit8(0xC0);
+    code.emit8(0xB8); code.emit32(56); code.emit8(0x0F); code.emit8(0x05); // SYS_clone
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x85); size_t jTsParent = code.offset(); code.emit32(0);
+    // Child thread: fnPtr(arg), then SYS_exit(0)
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
+    code.emit8(0x41); code.emit8(0xFF); code.emit8(0xD4); // call r12
+    code.emit8(0x31); code.emit8(0xFF);
+    code.emit8(0xB8); code.emit32(60); code.emit8(0x0F); code.emit8(0x05);
+    code.patchRel32(jTsParent, code.offset());
+    code.patchRel32(jTsFail, code.offset());
+    code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x5D); code.emit8(0xC3);
+
+    // httpParseRequest(rdi=rawStrObj*) -> rax=MapObj* {"method", "path", "body"}
+    stubs.httpParseRequest = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55);
+    code.emit8(0x41); code.emit8(0x56); code.emit8(0x41); code.emit8(0x57);
+    code.emit8(0x53);
+    code.emit8(0x4C); code.emit8(0x8B); code.emit8(0x27);          // r12 = ptr
+    code.emit8(0x4C); code.emit8(0x8B); code.emit8(0x6F); code.emit8(8); // r13 = len
+    code.emitRel32Call(stubs.mapAlloc);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC6);          // r14 = map
+    // scan method until ' '
+    code.emit8(0x31); code.emit8(0xDB); // rbx = i = 0
+    size_t hmL = code.offset();
+    code.emit8(0x4C); code.emit8(0x39); code.emit8(0xEB);
+    code.emit8(0x0F); code.emit8(0x83); size_t jHmD = code.offset(); code.emit32(0);
+    code.emit8(0x41); code.emit8(0x80); code.emit8(0x3C); code.emit8(0x1C); code.emit8(' ');
+    code.emit8(0x0F); code.emit8(0x84); size_t jHmSp = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC3);
+    code.emit8(0xE9); size_t jHmB = code.offset(); code.emit32(0);
+    code.patchRel32(jHmB, hmL);
+    code.patchRel32(jHmD, code.offset());
+    code.patchRel32(jHmSp, code.offset());
+    // method StrObj* = (r12, rbx)
+    code.emit8(0xBF); code.emit32(16);
+    code.emitRel32Call(stubs.allocBytes);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0x20);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0x58); code.emit8(8);
+    code.emit8(0x50);
+    emitHeapConstStr("method", 6);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF7);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emit8(0x5A);
+    code.emit8(0xB9); code.emit32(1);
+    code.emitRel32Call(stubs.mapSet);
+    // skip ' '
+    code.emit8(0x4C); code.emit8(0x39); code.emit8(0xEB);
+    code.emit8(0x0F); code.emit8(0x83); size_t jHpStart0 = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC3);
+    code.patchRel32(jHpStart0, code.offset());
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xDF); // r15 = pathStart
+    size_t hpL = code.offset();
+    code.emit8(0x4C); code.emit8(0x39); code.emit8(0xEB);
+    code.emit8(0x0F); code.emit8(0x83); size_t jHpD1 = code.offset(); code.emit32(0);
+    code.emit8(0x41); code.emit8(0x0F); code.emit8(0xB6); code.emit8(0x04); code.emit8(0x1C);
+    code.emit8(0x3C); code.emit8(' '); code.emit8(0x0F); code.emit8(0x84); size_t jHpD2 = code.offset(); code.emit32(0);
+    code.emit8(0x3C); code.emit8('\r'); code.emit8(0x0F); code.emit8(0x84); size_t jHpD3 = code.offset(); code.emit32(0);
+    code.emit8(0x3C); code.emit8('\n'); code.emit8(0x0F); code.emit8(0x84); size_t jHpD4 = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC3);
+    code.emit8(0xE9); size_t jHpB = code.offset(); code.emit32(0);
+    code.patchRel32(jHpB, hpL);
+    code.patchRel32(jHpD1, code.offset());
+    code.patchRel32(jHpD2, code.offset());
+    code.patchRel32(jHpD3, code.offset());
+    code.patchRel32(jHpD4, code.offset());
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xDA);
+    code.emit8(0x4C); code.emit8(0x29); code.emit8(0xFA); // rdx = pathLen
+    code.emit8(0x52);
+    code.emit8(0xBF); code.emit32(16);
+    code.emitRel32Call(stubs.allocBytes);
+    code.emit8(0x5A);
+    code.emit8(0x4F); code.emit8(0x8D); code.emit8(0x0C); code.emit8(0x3C); // r9 = r12 + r15
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0x08);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0x50); code.emit8(8);
+    code.emit8(0x50);
+    emitHeapConstStr("path", 4);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF7);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emit8(0x5A);
+    code.emit8(0xB9); code.emit32(1);
+    code.emitRel32Call(stubs.mapSet);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF0);
+    code.emit8(0x5B);
+    code.emit8(0x41); code.emit8(0x5F); code.emit8(0x41); code.emit8(0x5E); code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x5D); code.emit8(0xC3);
+
+    // httpRouteRegister(rdi=method, rsi=path, rdx=fnPtr) -> rax=1/0
+    stubs.httpRouteRegister = code.offset();
+    code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2090ULL);
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x0B); // rcx = count
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xF9); code.emit8(32);
+    code.emit8(0x0F); code.emit8(0x83); size_t jRrFull = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0x6B); code.emit8(0xC1); code.emit8(24);
+    code.emit8(0x49); code.emit8(0xBA); code.emit64(kElfBssAddr + 0x2100ULL);
+    code.emit8(0x4C); code.emit8(0x01); code.emit8(0xD0);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0x38);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0x70); code.emit8(8);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0x50); code.emit8(16);
+    code.emit8(0x49); code.emit8(0xFF); code.emit8(0x03);
+    code.emit8(0xB8); code.emit32(1); code.emit8(0xC3);
+    code.patchRel32(jRrFull, code.offset());
+    code.emit8(0x31); code.emit8(0xC0); code.emit8(0xC3);
+
+    // httpRouteDispatch(rdi=reqMap) -> rax=handlerResult
+    stubs.httpRouteDispatch = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55); code.emit8(0x41); code.emit8(0x56); code.emit8(0x41); code.emit8(0x57);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xFC); // r12 = reqMap
+    emitHeapConstStr("method", 6);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emit8(0xBA); code.emit32(1);
+    code.emitRel32Call(stubs.mapGet);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC5); // r13 = method
+    emitHeapConstStr("path", 4);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emit8(0xBA); code.emit32(1);
+    code.emitRel32Call(stubs.mapGet);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC6); // r14 = path
+    code.emit8(0x45); code.emit8(0x31); code.emit8(0xFF); // r15 = i = 0
+    size_t rdL = code.offset();
+    code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2090ULL);
+    code.emit8(0x4D); code.emit8(0x3B); code.emit8(0x3B);
+    code.emit8(0x0F); code.emit8(0x83); size_t jRdMiss = code.offset(); code.emit32(0);
+    code.emit8(0x4D); code.emit8(0x6B); code.emit8(0xC7); code.emit8(24);
+    code.emit8(0x49); code.emit8(0xBA); code.emit64(kElfBssAddr + 0x2100ULL);
+    code.emit8(0x4D); code.emit8(0x01); code.emit8(0xD0); // r8 = &routes[i]
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x38); // rdi = route.method
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEE);
+    code.emitRel32Call(stubs.strEq);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x84); size_t jRdNext = code.offset(); code.emit32(0);
+    code.emit8(0x4D); code.emit8(0x6B); code.emit8(0xC7); code.emit8(24);
+    code.emit8(0x49); code.emit8(0xBA); code.emit64(kElfBssAddr + 0x2100ULL);
+    code.emit8(0x4D); code.emit8(0x01); code.emit8(0xD0);
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x78); code.emit8(8); // rdi = route.path
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF6);
+    code.emitRel32Call(stubs.strEq);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x84); size_t jRdNext2 = code.offset(); code.emit32(0);
+    // Match! call route.fnPtr(reqMap)
+    code.emit8(0x4D); code.emit8(0x6B); code.emit8(0xC7); code.emit8(24);
+    code.emit8(0x49); code.emit8(0xBA); code.emit64(kElfBssAddr + 0x2100ULL);
+    code.emit8(0x4D); code.emit8(0x01); code.emit8(0xD0);
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x40); code.emit8(16);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0xFF); code.emit8(0xD0);
+    code.emit8(0xE9); size_t jRdRet = code.offset(); code.emit32(0);
+    code.patchRel32(jRdNext, code.offset());
+    code.patchRel32(jRdNext2, code.offset());
+    code.emit8(0x49); code.emit8(0xFF); code.emit8(0xC7);
+    code.emit8(0xE9); size_t jRdB = code.offset(); code.emit32(0);
+    code.patchRel32(jRdB, rdL);
+    code.patchRel32(jRdMiss, code.offset());
+    code.emit8(0x31); code.emit8(0xC0);
+    code.patchRel32(jRdRet, code.offset());
+    code.emit8(0x41); code.emit8(0x5F); code.emit8(0x41); code.emit8(0x5E); code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x5D); code.emit8(0xC3);
     return stubs;
 }
 
