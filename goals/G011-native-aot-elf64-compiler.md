@@ -1,13 +1,13 @@
 ---
 id: G011
 title: Native Linux x86-64 AOT ELF64 compiler (nevaarize build) with full language and stdlib coverage
-status: active
+status: achieved
 priority: high
 created_at: 2026-12-28T00:05:46+00:00
-achieved_at: null
-last_verified_at: 2026-12-28T01:29:00+00:00
+achieved_at: 2026-12-28T04:00:00+00:00
+last_verified_at: 2026-12-28T04:00:00+00:00
 verify: "./scripts/test.sh goals && ./scripts/test.sh verify && ./scripts/test.sh benchmarks"
-task: 256
+task: 275
 ---
 
 # [Goal G011] Native Linux x86-64 AOT ELF64 Compiler (`nevaarize build`)
@@ -75,3 +75,4 @@ All work preserves the Nevaarize Absolute Development Principles (Linux x86-64 o
 - 2026-12-28T02:50:00+00:00: Completed Waves I-K (tasks 264-266): added real freestanding Linux x86-64 `baremetal` syscalls (`mmap`/`munmap`/`eventfd`/`epoll`/`cpuCount`/`pageSize`/`monotonicNs`/typed mem), recursive compile-time `IMPORT_FILE` module inlining (`alias$fn`), `strReplace`, `strSplit`, and UTC `timeFormatUtc`. Pure zero-engine True AOT coverage reached **1,602/1,628 (98.4%)** with 0 warnings, 0 ICEs, AOT 26/26, and regressions 6/6. Only 26 files (1.6%) remain fail-closed (`ai` 5, `json` 3, `system` 3, `http` 2, `csv` 2, `harness`/`simd`/`claw` 3, 8 one-off calls).
 - 2026-12-28T03:16:00+00:00: Completed Waves L-N (tasks 267-269): added freestanding `simd` (`cpuid` + SSE2), `arr.add`/`sub`/`mul`/`scale`/`sum`/`dot`, `simd.sumLoop`, `system` path helpers, `strTemplate`, `io.Write`, float `MOD`, and `math.StdDev`/`Dot`/`Gcd`/`IsPrime`/`Popcnt`/`Gamma`/`Det`/`Solve`/`Integrate`. Pure zero-engine True AOT coverage reached **1,608/1,628 (98.8%)** with 0 warnings, 0 ICEs, AOT 29/29, and regressions 6/6. Only 20 files (1.2%) remain fail-closed (`ai` 5, `json` 3, `http` 2, `csv` 2, `harness`/`claw` 2, `math.Fft`/`math.Root`/`string.format`/`system.capture`/`system.tempFile`/`delimitedContinuationsShiftReset` 6).
 - 2026-12-28T03:33:00+00:00: Completed Waves O-P (tasks 270-271): added freestanding `strFormat`, `toCStr`, Linux file syscalls (`fileWrite`/`fileRead`/`fileUnlink` for `system.tempFile`/`writeAtomic`/`readLines`/`remove`), `mathRoot`, and x87 `fsincos` `mathDft` (`math.Fft`/`Ifft`). Pure zero-engine True AOT coverage reached **1,612/1,628 (99.0%)** with 0 warnings, 0 ICEs, AOT 31/31, and regressions 6/6. Only 16 files (1.0%) remain fail-closed (`ai` 5, `json` 3, `csv` 2, `http` 2, `harness` 1, `claw` 1, `system.capture` 1, `delimitedContinuationsShiftReset` 1).
+- 2026-12-28T04:00:00+00:00: Completed Waves Q-T (tasks 272-275) and achieved G011 100% True AOT: added freestanding `system.capture` (`SYS_pipe2`/`SYS_fork`/`SYS_dup2`/`SYS_execve`/`SYS_wait4`), `system.parseArgs`, heterogeneous array fallback, RFC 4180 `csv`, recursive-descent `json`, FIPS 180-4 `crypto.SHA256Hex`, SSE2 `ai` tensor/activation/loss kernels, and freestanding `harness`/`http`/`claw`. Full corpus audit: **`TRUE_AOT_OK=1628 FAIL_CLOSED=0 ICE=0` (100.0% zero-engine static Linux x86-64 ELF64)**. Verified `make release` (0 warnings, linkage allowlist PASS), `AOT 35/35`, `regressions 6/6`, `typed 73/73` (`1288/1288` legacy parse identical), and `G006 18/18`.

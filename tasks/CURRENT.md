@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 274-g011-wave-s-ai-freestanding.md
-- ID: 274
+- Task: 275-g011-wave-t-http-harness-claw.md
+- ID: 275
 - Status: done
 - Goal: G011

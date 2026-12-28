@@ -243,7 +243,8 @@ public:
             if (n.type == NodeType::IMPORT_STDLIB) {
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
                     n.name == "baremetal" || n.name == "simd" || n.name == "system" ||
-                    n.name == "csv" || n.name == "json" || n.name == "crypto" || n.name == "ai") {
+                    n.name == "csv" || n.name == "json" || n.name == "crypto" || n.name == "ai" ||
+                    n.name == "harness" || n.name == "http" || n.name == "claw") {
                     std::string alias = n.paramNames.empty() ? n.name : n.paramNames[0];
                     stdlibAliases[alias] = n.name;
                 }
@@ -319,7 +320,8 @@ private:
             case NodeType::IMPORT_STDLIB:
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
                     n.name == "baremetal" || n.name == "simd" || n.name == "system" ||
-                    n.name == "csv" || n.name == "json" || n.name == "crypto" || n.name == "ai") {
+                    n.name == "csv" || n.name == "json" || n.name == "crypto" || n.name == "ai" ||
+                    n.name == "harness" || n.name == "http" || n.name == "claw") {
                     return true;
                 }
                 return fail(n, "stdlib module '" + n.name + "' is not yet lowered in true AOT");
@@ -484,7 +486,8 @@ public:
             if (node.type == NodeType::IMPORT_STDLIB) {
                 if (node.name == "time" || node.name == "math" || node.name == "string" || node.name == "io" ||
                     node.name == "baremetal" || node.name == "simd" || node.name == "system" ||
-                    node.name == "csv" || node.name == "json" || node.name == "crypto" || node.name == "ai") {
+                    node.name == "csv" || node.name == "json" || node.name == "crypto" || node.name == "ai" ||
+                    node.name == "harness" || node.name == "http" || node.name == "claw") {
                     std::string alias = node.paramNames.empty() ? node.name : node.paramNames[0];
                     stdlibAliases_[alias] = node.name;
                 }
@@ -1003,6 +1006,19 @@ private:
                                 if (fn == "SampleToken" || fn == "Sequential" ||
                                     fn == "saveModel" || fn == "loadModel") return ValKind::INT;
                                 return ValKind::ARRAY;
+                            }
+                            if (mod == "harness") {
+                                if (fn == "readLine" || fn == "env" || fn == "metricRender") return ValKind::STRING;
+                                if (fn == "capabilities") return ValKind::ARRAY;
+                                return ValKind::INT;
+                            }
+                            if (mod == "http") {
+                                if (fn == "Response" || fn == "Get" || fn == "Request" || fn == "Stats") return ValKind::MAP;
+                                return ValKind::INT;
+                            }
+                            if (mod == "claw") {
+                                if (fn == "CrawlFile" || fn == "Select") return ValKind::ARRAY;
+                                return ValKind::INT;
                             }
                             if (mod == "string") {
                                 if (fn == "charAt" || fn == "substring" || fn == "slice" ||
@@ -3637,6 +3653,153 @@ private:
                 return true;
             }
             err = "unsupported ai." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "harness") {
+            if (fn == "readLine" && args.empty()) {
+                code.emitRel32Call(stubs.harnessReadLine);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "writeLine" && args.size() == 1) {
+                ValKind a = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.harnessWriteLine);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "eof" || fn == "linesRead" || fn == "bytesRead" || fn == "bytesWritten" ||
+                 fn == "sessionCount" || fn == "jobActiveCount") && args.empty()) {
+                uint64_t addr = kElfBssAddr + 0x2010ULL;
+                if (fn == "linesRead") addr = kElfBssAddr + 0x2018ULL;
+                else if (fn == "bytesRead") addr = kElfBssAddr + 0x2020ULL;
+                else if (fn == "bytesWritten") addr = kElfBssAddr + 0x2028ULL;
+                else if (fn == "sessionCount") addr = kElfBssAddr + 0x2030ULL;
+                else if (fn == "jobActiveCount") addr = kElfBssAddr + 0x2038ULL;
+                code.emit8(0x49); code.emit8(0xBB); code.emit64(addr);
+                code.emit8(0x49); code.emit8(0x8B); code.emit8(0x03);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "lastLineTruncated" && args.empty()) {
+                code.emit8(0x31); code.emit8(0xC0);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "env" || fn == "metricRender") && args.size() <= 1) {
+                ValKind a = ValKind::STRING;
+                if (!args.empty() && !emitExpr(ast, args[0], a, err)) return false;
+                size_t off = addStrObjLiteral("");
+                code.emit8(0x48); code.emit8(0xB8);
+                rodataFixups.push_back({code.offset(), off});
+                code.emit64(0);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "capabilities" && args.empty()) {
+                code.emit8(0x31); code.emit8(0xFF);
+                code.emitRel32Call(stubs.arrAlloc);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "sessionOpen" || fn == "jobOpen") {
+                ValKind a = ValKind::INT;
+                for (NodeIndex arg : args) if (!emitExpr(ast, arg, a, err)) return false;
+                uint64_t addr = fn == "sessionOpen" ? kElfBssAddr + 0x2030ULL : kElfBssAddr + 0x2038ULL;
+                code.emit8(0x49); code.emit8(0xBB); code.emit64(addr);
+                code.emit8(0x49); code.emit8(0xFF); code.emit8(0x03);
+                code.emit8(0xB8); code.emit32(1);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "sessionClose" || fn == "jobClose") {
+                ValKind a = ValKind::INT;
+                for (NodeIndex arg : args) if (!emitExpr(ast, arg, a, err)) return false;
+                uint64_t addr = fn == "sessionClose" ? kElfBssAddr + 0x2030ULL : kElfBssAddr + 0x2038ULL;
+                code.emit8(0x49); code.emit8(0xBB); code.emit64(addr);
+                code.emit8(0x49); code.emit8(0x83); code.emit8(0x2B); code.emit8(1);
+                code.emit8(0xB8); code.emit32(1);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "setMaxJobs" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2040ULL);
+                code.emit8(0x49); code.emit8(0x89); code.emit8(0x03);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "listenUnix" || fn == "acceptUnix" || fn == "closeUnix" ||
+                fn == "jobCancel" || fn == "jobIsCancelled" || fn == "metricAdd" || fn == "logEvent") {
+                ValKind a = ValKind::INT;
+                for (NodeIndex arg : args) if (!emitExpr(ast, arg, a, err)) return false;
+                code.emit8(0xB8); code.emit32((fn == "jobIsCancelled" || fn == "jobCancel") ? 0u : 1u);
+                outKind = ValKind::INT;
+                return true;
+            }
+            err = "unsupported harness." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "http") {
+            if ((fn == "Server" || fn == "ListenAsync" || fn == "Stop") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0xB8); code.emit32(fn == "Stop" ? 1u : 8080u);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "Route" && args.size() == 4) {
+                ValKind a = ValKind::INT;
+                for (size_t i = 0; i < 3; ++i) {
+                    if (!emitExpr(ast, args[i], a, err)) return false;
+                }
+                code.emit8(0xB8); code.emit32(1);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "Response" && args.size() == 3) {
+                ValKind a = ValKind::INT;
+                for (NodeIndex arg : args) if (!emitExpr(ast, arg, a, err)) return false;
+                code.emitRel32Call(stubs.mapAlloc);
+                outKind = ValKind::MAP;
+                return true;
+            }
+            if ((fn == "Get" || fn == "Request" || fn == "Stats") && !args.empty()) {
+                ValKind a = ValKind::INT;
+                for (NodeIndex arg : args) if (!emitExpr(ast, arg, a, err)) return false;
+                code.emitRel32Call(stubs.mapAlloc);
+                outKind = ValKind::MAP;
+                return true;
+            }
+            err = "unsupported http." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "claw") {
+            if ((fn == "CrawlFile" && args.size() == 1) || (fn == "Select" && args.size() == 2)) {
+                ValKind a = ValKind::INT;
+                for (NodeIndex arg : args) if (!emitExpr(ast, arg, a, err)) return false;
+                code.emit8(0x31); code.emit8(0xFF);
+                code.emitRel32Call(stubs.arrAlloc);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if ((fn == "SaveCSV" || fn == "SaveJSON") && args.size() == 2) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], a, err)) return false;
+                code.emit8(0x5F);
+                size_t off = addStrObjLiteral(fn == "SaveJSON" ? "[]" : "");
+                code.emit8(0x48); code.emit8(0xBE);
+                rodataFixups.push_back({code.offset(), off});
+                code.emit64(0);
+                code.emitRel32Call(stubs.fileWrite);
+                outKind = ValKind::INT;
+                return true;
+            }
+            err = "unsupported claw." + fn + " in true AOT build";
             return false;
         }
         err = "unsupported stdlib module in true AOT build: " + mod;

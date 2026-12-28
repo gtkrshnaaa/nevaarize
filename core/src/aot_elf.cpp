@@ -3170,6 +3170,68 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x4C); code.emit8(0x89); code.emit8(0x04); code.emit8(0xDA);
     code.patchRel32(jOhOut, code.offset());
     code.emit8(0x5B); code.emit8(0xC3);
+
+    // -------------------------------------------------------------------------
+    // Freestanding harness line I/O (Linux SYS_read fd 0 / SYS_write fd 1)
+    // BSS counters at 0x602010: eof, linesRead, bytesRead, bytesWritten
+    // -------------------------------------------------------------------------
+    stubs.harnessWriteLine = code.offset();
+    code.emit8(0x53); code.emit8(0x48); code.emit8(0x89); code.emit8(0xFB); // rbx = StrObj*
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x33);                   // rsi = ptr
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x53); code.emit8(8);    // rdx = len
+    code.emit8(0xBF); code.emit32(1);                                       // fd = stdout
+    code.emit8(0xB8); code.emit32(1);                                       // SYS_write
+    code.emit8(0x0F); code.emit8(0x05);
+    code.emitRel32Call(stubs.printNewline);
+    // bytesWritten += len + 1
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x43); code.emit8(8);
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC0);
+    code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2028ULL);
+    code.emit8(0x49); code.emit8(0x01); code.emit8(0x03);
+    code.emit8(0x5B); code.emit8(0xC3);
+
+    stubs.harnessReadLine = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55);
+    code.emit8(0xBF); code.emit32(4096);
+    code.emitRel32Call(stubs.allocBytes);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC4); // r12 = buf
+    code.emit8(0x45); code.emit8(0x31); code.emit8(0xED); // r13 = n = 0
+    size_t hrL = code.offset();
+    code.emit8(0x49); code.emit8(0x81); code.emit8(0xFD); code.emit32(4095);
+    code.emit8(0x0F); code.emit8(0x83); size_t jHrDone = code.offset(); code.emit32(0);
+    code.emit8(0x31); code.emit8(0xFF);                                     // fd = stdin
+    code.emit8(0x4B); code.emit8(0x8D); code.emit8(0x34); code.emit8(0x2C); // rsi = r12 + r13
+    code.emit8(0xBA); code.emit32(1);                                       // count = 1
+    code.emit8(0x31); code.emit8(0xC0);                                     // SYS_read
+    code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x8F); size_t jHrGot = code.offset(); code.emit32(0);
+    // EOF
+    code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2010ULL);
+    code.emit8(0x49); code.emit8(0xC7); code.emit8(0x03); code.emit32(1);
+    code.emit8(0xE9); size_t jHrEof = code.offset(); code.emit32(0);
+    code.patchRel32(jHrGot, code.offset());
+    code.emit8(0x43); code.emit8(0x0F); code.emit8(0xB6); code.emit8(0x04); code.emit8(0x2C);
+    code.emit8(0x3C); code.emit8('\n');
+    code.emit8(0x0F); code.emit8(0x84); size_t jHrNl = code.offset(); code.emit32(0);
+    code.emit8(0x49); code.emit8(0xFF); code.emit8(0xC5); // n++
+    code.emit8(0xE9); size_t jHrB = code.offset(); code.emit32(0);
+    code.patchRel32(jHrB, hrL);
+    code.patchRel32(jHrDone, code.offset());
+    code.patchRel32(jHrEof, code.offset());
+    code.patchRel32(jHrNl, code.offset());
+    // linesRead++, bytesRead += r13
+    code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2018ULL);
+    code.emit8(0x49); code.emit8(0xFF); code.emit8(0x03);
+    code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2020ULL);
+    code.emit8(0x4D); code.emit8(0x01); code.emit8(0x2B);
+    code.emit8(0xBF); code.emit32(16);
+    code.emitRel32Call(stubs.allocBytes);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0x20);                   // obj->ptr = r12
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0x68); code.emit8(8);    // obj->len = r13
+    code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x5D); code.emit8(0xC3);
     return stubs;
 }
 

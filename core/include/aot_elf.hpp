@@ -154,6 +154,8 @@ struct RuntimeStubs {
     size_t aiL1 = 0;            // rdi=pred, rsi=target -> rax=doubleBits
     size_t aiReduce = 0;        // rdi=a, rsi=0(max)|1(min)|2(argmax)|3(argmin) -> rax=val/idx
     size_t aiOneHot = 0;        // rdi=idx, rsi=size -> rax=ArrObj*
+    size_t harnessReadLine = 0; // no args -> rax=StrObj* (SYS_read fd 0 until '\n' or EOF)
+    size_t harnessWriteLine = 0;// rdi=StrObj* (SYS_write fd 1 + '\n')
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);
