@@ -1,5 +1,10 @@
 import stdlib string as s
 
+struct ValidationResult {
+    ok: bool,
+    error: string
+}
+
 function isNonEmpty(value: string): bool {
     return len(s.trim(value)) > 0
 }
@@ -12,9 +17,9 @@ function hasMaxLength(value: string, maxLen: int): bool {
     return len(value) <= maxLen
 }
 
-function validateRequiredField(value: string, fieldName: string): map<string, any> {
+function validateRequiredField(value: string, fieldName: string): ValidationResult {
     if (!isNonEmpty(value)) {
-        return {"ok": false, "error": fieldName + " is required"}
+        return ValidationResult(false, fieldName + " is required")
     }
-    return {"ok": true, "error": ""}
+    return ValidationResult(true, "")
 }

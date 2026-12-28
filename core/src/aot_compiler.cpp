@@ -49,12 +49,29 @@ std::string joinRelPath(const std::string& dir, const std::string& rel) {
     return dir + "/" + rel;
 }
 
+void rewriteTypeExpr(TypeExpr& t, const std::unordered_set<std::string>& localDecls,
+                     const std::string& selfPrefix) {
+    if (selfPrefix.empty()) return;
+    if (t.kind == TypeKind::STRUCT && localDecls.count(t.name) > 0) {
+        t.name = selfPrefix + "$" + t.name;
+    }
+    for (TypeExpr& arg : t.args) rewriteTypeExpr(arg, localDecls, selfPrefix);
+}
+
 void rewriteModuleRefs(AST& ast, NodeIndex idx,
                        const std::unordered_map<std::string, std::string>& aliasPrefix,
                        const std::unordered_set<std::string>& localDecls,
                        const std::string& selfPrefix) {
     if (idx == INVALID_NODE || idx >= ast.size()) return;
     ASTNode& n = ast.get(idx);
+    if (!selfPrefix.empty() && !localDecls.empty()) {
+        if (n.hasTypeAnnotations) {
+            rewriteTypeExpr(n.declaredType, localDecls, selfPrefix);
+        }
+        for (TypeExpr& pt : n.paramTypes) {
+            rewriteTypeExpr(pt, localDecls, selfPrefix);
+        }
+    }
     if (n.type == NodeType::CALL && n.left != INVALID_NODE) {
         const ASTNode& callee = ast.get(n.left);
         if (callee.type == NodeType::MEMBER_ACCESS && callee.left != INVALID_NODE &&
@@ -221,6 +238,7 @@ ValKind typeExprToKind(const TypeExpr& t) {
 
 ValKind typeExprElemKind(const TypeExpr& t) {
     if (t.kind == TypeKind::ARRAY && !t.args.empty()) return typeExprToKind(t.args[0]);
+    if (t.kind == TypeKind::MAP && t.args.size() >= 2) return typeExprToKind(t.args[1]);
     return ValKind::INT;
 }
 
@@ -506,6 +524,15 @@ public:
                 std::unordered_map<std::string, size_t> fmap;
                 for (size_t i = 0; i < node.paramNames.size(); ++i) {
                     fmap[node.paramNames[i]] = i;
+                    if (i < node.paramTypes.size()) {
+                        ValKind fk = typeExprToKind(node.paramTypes[i]);
+                        auto existing = fieldKinds_.find(node.paramNames[i]);
+                        if (existing == fieldKinds_.end()) {
+                            fieldKinds_[node.paramNames[i]] = fk;
+                        } else if (existing->second != fk) {
+                            fieldKinds_[node.paramNames[i]] = ValKind::INT;
+                        }
+                    }
                 }
                 structFields_[node.name] = std::move(fmap);
                 continue;
@@ -701,6 +728,11 @@ private:
     std::unordered_map<std::string, ValKind>* elems_ = nullptr;
     std::unordered_map<std::string, std::unordered_map<std::string, size_t>> structFields_;
     std::unordered_map<std::string, size_t> fieldOffsets_; // global fallback field->slot index
+    std::unordered_map<std::string, ValKind> fieldKinds_;
+    ValKind lookupFieldKind(const std::string& name) const {
+        auto it = fieldKinds_.find(name);
+        return it == fieldKinds_.end() ? ValKind::INT : it->second;
+    }
     std::unordered_map<std::string, std::string> stdlibAliases_;
     std::unordered_map<std::string, uint64_t> globalAddrs_;
     std::unordered_map<std::string, ValKind> globalKinds_;
@@ -928,7 +960,7 @@ private:
                     if (mit != stdlibAliases_.end() && mit->second == "math") return ValKind::FLOAT;
                 }
                 if (n.name == "length" || n.name == "len" || n.name == "Len") return ValKind::INT;
-                return ValKind::INT;
+                return lookupFieldKind(n.name);
             case NodeType::INDEX_ACCESS: {
                 ValKind bk = exprKind(ast, n.left, kmap, emap);
                 if (bk == ValKind::STRING) return ValKind::STRING;
@@ -1309,7 +1341,7 @@ private:
                 size_t fIdx = lookupFieldOffset(n.name);
                 code.emit8(0x48); code.emit8(0x8B); code.emit8(0x80);
                 code.emit32(static_cast<uint32_t>(fIdx * 8));
-                outKind = ValKind::INT;
+                outKind = lookupFieldKind(n.name);
                 return true;
             }
             case NodeType::STRUCT_INIT: {
@@ -1881,7 +1913,19 @@ private:
                 if (name == "str" && n.children.size() == 1) {
                     ValKind ak = ValKind::INT;
                     if (!emitExpr(ast, n.children[0], ak, err)) return false;
-                    if (ak != ValKind::STRING) {
+                    if (ak == ValKind::BOOL) {
+                        size_t trueOff = addStrObjLiteral("true");
+                        size_t falseOff = addStrObjLiteral("false");
+                        code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0); // test rax, rax
+                        code.emit8(0x75); code.emit8(12); // jnz .true (mov rax, imm64 [10] + jmp rel8 [2])
+                        code.emit8(0x48); code.emit8(0xB8);
+                        rodataFixups.push_back({code.offset(), falseOff});
+                        code.emit64(0);
+                        code.emit8(0xEB); code.emit8(10); // jmp .done (mov rax, imm64 [10])
+                        code.emit8(0x48); code.emit8(0xB8);
+                        rodataFixups.push_back({code.offset(), trueOff});
+                        code.emit64(0);
+                    } else if (ak != ValKind::STRING) {
                         if (ak == ValKind::FLOAT) {
                             emitRaxToXmm0(ValKind::FLOAT);
                             code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2C); code.emit8(0xC0);

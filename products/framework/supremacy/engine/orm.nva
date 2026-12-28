@@ -1,22 +1,24 @@
-function selectQuery(table: string, columns: string, whereCol: string, whereVal: string, limitCount: int): map<string, any> {
+struct QuerySpec {
+    sql: string,
+    paramCount: int,
+    firstParam: string
+}
+
+function selectQuery(table: string, columns: string, whereCol: string, whereVal: string, limitCount: int): QuerySpec {
     sql: string = "SELECT " + columns + " FROM " + table
-    params = []
+    pCount: int = 0
+    first: string = ""
     if (whereCol != "") {
         sql = sql + " WHERE " + whereCol + " = ?"
-        params = [whereVal]
+        pCount = 1
+        first = whereVal
     }
     if (limitCount > 0) {
         sql = sql + " LIMIT " + str(limitCount)
     }
-    return {
-        "sql": sql,
-        "params": params
-    }
+    return QuerySpec(sql, pCount, first)
 }
 
-function deleteByIdQuery(table: string, idVal: string): map<string, any> {
-    return {
-        "sql": "DELETE FROM " + table + " WHERE id = ?",
-        "params": [idVal]
-    }
+function deleteByIdQuery(table: string, idVal: string): QuerySpec {
+    return QuerySpec("DELETE FROM " + table + " WHERE id = ?", 1, idVal)
 }

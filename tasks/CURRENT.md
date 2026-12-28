@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 294-supremacy-core-engine-v01.md
-- ID: 294
+- Task: 295-supremacy-typed-structs-and-aot-fixes.md
+- ID: 295
 - Status: done
 - Goal: none

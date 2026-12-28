@@ -1,6 +1,6 @@
 import "../engine/router.nva" as router
 
-function webRoutes(): array<any> {
+function webRoutes(): array<map<string, string>> {
     return [
         router.makeRoute("GET", "/", "homeController"),
         router.makeRoute("GET", "/users/:id", "userController"),

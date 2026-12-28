@@ -1,10 +1,9 @@
 import "./bone.nva" as bone
 import "./http.nva" as http
 
-function formatError(status: int, message: string, mode: string): map<string, any> {
+function formatError(status: int, message: string, mode: string) {
     if (mode == "api") {
-        safeMsg: string = message
-        body: string = "{\"status\":" + str(status) + ",\"error\":\"" + safeMsg + "\"}"
+        body: string = "{\"status\":" + str(status) + ",\"error\":\"" + message + "\"}"
         return http.jsonResponse(status, body)
     }
     escaped: string = bone.escapeHtml(message)
@@ -12,6 +11,6 @@ function formatError(status: int, message: string, mode: string): map<string, an
     return http.htmlResponse(status, html)
 }
 
-function notFound(path: string, mode: string): map<string, any> {
+function notFound(path: string, mode: string) {
     return formatError(404, "Route not found: " + path, mode)
 }

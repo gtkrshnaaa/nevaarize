@@ -1,5 +1,13 @@
 import stdlib string as s
 
+struct RouteMatch {
+    found: bool,
+    handler: string,
+    pattern: string,
+    paramKey: string,
+    paramVal: string
+}
+
 function makeRoute(method: string, pattern: string, handlerName: string): map<string, string> {
     return {
         "method": s.toUpperCase(method),
@@ -8,64 +16,56 @@ function makeRoute(method: string, pattern: string, handlerName: string): map<st
     }
 }
 
-function matchPattern(pattern: string, path: string): map<string, any> {
+function matchPattern(pattern: string, path: string, handlerName: string): RouteMatch {
     if (pattern == path) {
-        return {"matched": true, "params": {}}
+        return RouteMatch(true, handlerName, pattern, "", "")
     }
     pLen: int = len(pattern)
     if (pLen > 0 && s.endsWith(pattern, "*")) {
         prefix: string = s.substring(pattern, 0, pLen - 1)
         if (s.startsWith(path, prefix)) {
-            return {"matched": true, "params": {"wildcard": s.substring(path, len(prefix), len(path) - len(prefix))}}
+            wild: string = s.substring(path, len(prefix), len(path) - len(prefix))
+            return RouteMatch(true, handlerName, pattern, "wildcard", wild)
         }
-        return {"matched": false, "params": {}}
+        return RouteMatch(false, "", "", "", "")
     }
     pParts = s.split(pattern, "/")
     uParts = s.split(path, "/")
     if (len(pParts) != len(uParts)) {
-        return {"matched": false, "params": {}}
+        return RouteMatch(false, "", "", "", "")
     }
-    params = {}
+    pKey: string = ""
+    pVal: string = ""
     i: int = 0
     while (i < len(pParts)) {
         seg: string = pParts[i]
         val: string = uParts[i]
         if (len(seg) > 1 && s.startsWith(seg, ":")) {
             if (val == "") {
-                return {"matched": false, "params": {}}
+                return RouteMatch(false, "", "", "", "")
             }
-            key: string = s.substring(seg, 1, len(seg) - 1)
-            params[key] = val
+            pKey = s.substring(seg, 1, len(seg) - 1)
+            pVal = val
         } elif (seg != val) {
-            return {"matched": false, "params": {}}
+            return RouteMatch(false, "", "", "", "")
         }
         i = i + 1
     }
-    return {"matched": true, "params": params}
+    return RouteMatch(true, handlerName, pattern, pKey, pVal)
 }
 
-function matchRoute(routes: array<any>, method: string, path: string): map<string, any> {
+function matchRoute(routes: array<map<string, string>>, method: string, path: string): RouteMatch {
     upperMethod: string = s.toUpperCase(method)
     i: int = 0
     while (i < len(routes)) {
         r = routes[i]
         if (r["method"] == upperMethod) {
-            res = matchPattern(r["pattern"], path)
-            if (res["matched"]) {
-                return {
-                    "found": true,
-                    "handler": r["handler"],
-                    "pattern": r["pattern"],
-                    "params": res["params"]
-                }
+            res: RouteMatch = matchPattern(r["pattern"], path, r["handler"])
+            if (res.found) {
+                return res
             }
         }
         i = i + 1
     }
-    return {
-        "found": false,
-        "handler": "",
-        "pattern": "",
-        "params": {}
-    }
+    return RouteMatch(false, "", "", "", "")
 }

@@ -1,5 +1,6 @@
 import "../config/app.nva" as cfg
 import "../engine/kernel.nva" as kernel
+import "../engine/http.nva" as http
 import "../routes/web.nva" as web
 import "../routes/api.nva" as api
 
@@ -12,7 +13,7 @@ function main(): void {
         routes = api.apiRoutes()
     }
     res = kernel.dispatch(routes, "GET", "/", mode)
-    print("status:", res["status"], "type:", res["contentType"])
+    print("status:", res.status, "type:", res.contentType)
 }
 
 main()
