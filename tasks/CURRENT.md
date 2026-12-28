@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 305-supremacy-real-mvc-edit-ui-scaffolder.md
-- ID: 305
+- Task: 306-supremacy-query-engine-transactions.md
+- ID: 306
 - Status: active
 - Goal: none
