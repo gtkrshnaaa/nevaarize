@@ -209,8 +209,13 @@ function main(): void {
     sys.writeAtomic(s30, "import stdlib system as sys\nimport stdlib string as s\nfunction main(): void {\n    p = sys.tempFile(\"nvaaot\")\n    print(sys.writeAtomic(p, \"alpha\\nbeta\\ngamma\"))\n    lines = sys.readLines(p)\n    print(len(lines))\n    print(sys.remove(p))\n    print(s.format(\"[{}] {}\", [\"OK\", \"done\"]))\n}\nmain()\n")
     checkTrueAot(bin, s30, o30, "system_fs_syscalls_and_str_format", "1\n3\n1\n[OK] done")
 
+    s31 = sys.join(workDir, "fftroot.nva")
+    o31 = sys.join(workDir, "fftroot")
+    sys.writeAtomic(s31, "import stdlib math as m\nfunction main(): void {\n    print(m.Root([0.0, 1.0, 2.0, 3.0], [-4.0, -3.0, 0.0, 5.0]))\n    freq = m.Fft([1.0, 2.0, 3.0, 4.0], [0.0, 0.0, 0.0, 0.0])\n    back = m.Ifft(freq[\"re\"], freq[\"im\"])\n    bre = back[\"re\"]\n    print(m.Round(bre[0]), m.Round(bre[3]))\n}\nmain()\n")
+    checkTrueAot(bin, s31, o31, "math_root_and_fft_ifft", "2.0\n1.0 4.0")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 true AOT suite: 30/30")
+    print("[SUMMARY] G011 true AOT suite: 31/31")
 }
 
 main()

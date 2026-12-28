@@ -940,7 +940,11 @@ private:
                         if (mit != stdlibAliases_.end()) {
                             const std::string& mod = mit->second;
                             const std::string& fn = c.name;
-                            if (mod == "math") return (fn == "Solve") ? ValKind::ARRAY : ValKind::FLOAT;
+                            if (mod == "math") {
+                                if (fn == "Solve") return ValKind::ARRAY;
+                                if (fn == "Fft" || fn == "Ifft") return ValKind::MAP;
+                                return ValKind::FLOAT;
+                            }
                             if (mod == "simd") {
                                 if (fn == "detect" || fn == "Detect") return ValKind::STRING;
                                 if (fn == "add" || fn == "sub" || fn == "mul" ||
@@ -1003,6 +1007,15 @@ private:
             auto it = emap.find(n.name);
             if (it != emap.end()) return it->second;
         }
+        if (n.type == NodeType::INDEX_ACCESS && n.left != INVALID_NODE) {
+            const ASTNode& base = ast.get(n.left);
+            if (base.type == NodeType::IDENTIFIER) {
+                auto eit = emap.find(base.name);
+                if (eit != emap.end() && eit->second == ValKind::ARRAY) {
+                    return ValKind::FLOAT; // e.g. fft["re"][0]
+                }
+            }
+        }
         if (n.type == NodeType::CALL && n.left != INVALID_NODE) {
             const ASTNode& c = ast.get(n.left);
             if (c.type == NodeType::MEMBER_ACCESS && c.left != INVALID_NODE &&
@@ -1013,6 +1026,10 @@ private:
                 }
                 if (mit != stdlibAliases_.end() && mit->second == "math" && c.name == "Solve") {
                     return ValKind::FLOAT;
+                }
+                if (mit != stdlibAliases_.end() && mit->second == "math" &&
+                    (c.name == "Fft" || c.name == "Ifft")) {
+                    return ValKind::ARRAY;
                 }
             }
             if (c.type == NodeType::IDENTIFIER) {
@@ -1036,6 +1053,9 @@ private:
                 if (emap.count(n.name) == 0 || ek != ValKind::INT) emap[n.name] = ek;
             } else if (k == ValKind::MAP && n.hasTypeAnnotations && n.declaredType.args.size() >= 2) {
                 emap[n.name] = typeExprToKind(n.declaredType.args[1]);
+            } else if (k == ValKind::MAP) {
+                ValKind ek = exprElemKind(ast, n.left, kmap, emap);
+                if (ek != ValKind::INT) emap[n.name] = ek;
             }
         } else if (n.type == NodeType::FOR_STMT) {
             if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::CALL &&
@@ -2954,6 +2974,29 @@ private:
                 code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x11); code.emit8(0x3A);
                 code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x11); code.emit8(0x42); code.emit8(8);
                 outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "Root" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.mathRoot);
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            if ((fn == "Fft" || fn == "Ifft") && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emit8(0xBA); code.emit32(fn == "Ifft" ? 1u : 0u);
+                code.emitRel32Call(stubs.mathDft);
+                outKind = ValKind::MAP;
                 return true;
             }
             if (fn == "Integrate" && args.size() == 3) {

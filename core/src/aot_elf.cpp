@@ -1826,6 +1826,184 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x0F); code.emit8(0x94); code.emit8(0xC0);
     code.emit8(0x0F); code.emit8(0xB6); code.emit8(0xC0);
     code.emit8(0x5D); code.emit8(0xC3);
+
+    // mathRoot(rdi=xs, rsi=ys) -> rax=IEEE754 double (linear interpolation of first sign change)
+    stubs.mathRoot = code.offset();
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x0F);                   // rcx = len
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x7F); code.emit8(16);   // rdi = xs->data
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x76); code.emit8(16);   // rsi = ys->data
+    code.emit8(0x66); code.emit8(0x0F); code.emit8(0x57); code.emit8(0xC0); // xmm0 = 0
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xF9); code.emit8(2);
+    code.emit8(0x0F); code.emit8(0x8C); size_t jRtNone = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC9);                   // rcx = len - 1
+    code.emit8(0x31); code.emit8(0xC0);                                     // i = 0
+    size_t rtL = code.offset();
+    code.emit8(0x48); code.emit8(0x39); code.emit8(0xC8);
+    code.emit8(0x0F); code.emit8(0x83); size_t jRtNone2 = code.offset(); code.emit32(0);
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x0C); code.emit8(0xC6); // xmm1 = y0
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x54); code.emit8(0xC6); code.emit8(8); // xmm2 = y1
+    // if y0 == 0 return x0
+    code.emit8(0x66); code.emit8(0x0F); code.emit8(0x57); code.emit8(0xDB);
+    code.emit8(0x66); code.emit8(0x0F); code.emit8(0x2E); code.emit8(0xCB);
+    code.emit8(0x0F); code.emit8(0x84); size_t jRtHit0 = code.offset(); code.emit32(0);
+    // if y1 == 0 return x1
+    code.emit8(0x66); code.emit8(0x0F); code.emit8(0x2E); code.emit8(0xD3);
+    code.emit8(0x0F); code.emit8(0x84); size_t jRtHit1 = code.offset(); code.emit32(0);
+    // sign change if (y0 < 0 && y1 > 0) || (y0 > 0 && y1 < 0) -> y0 * y1 < 0
+    code.emit8(0x66); code.emit8(0x0F); code.emit8(0x28); code.emit8(0xE1);
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x59); code.emit8(0xE2);
+    code.emit8(0x66); code.emit8(0x0F); code.emit8(0x2E); code.emit8(0xE3);
+    code.emit8(0x0F); code.emit8(0x82); size_t jRtCross = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC0);
+    code.emit8(0xE9); size_t jRtB = code.offset(); code.emit32(0);
+    code.patchRel32(jRtB, rtL);
+    // Hit x0
+    code.patchRel32(jRtHit0, code.offset());
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x04); code.emit8(0xC7);
+    code.emit8(0xE9); size_t jRtEnd1 = code.offset(); code.emit32(0);
+    // Hit x1
+    code.patchRel32(jRtHit1, code.offset());
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x44); code.emit8(0xC7); code.emit8(8);
+    code.emit8(0xE9); size_t jRtEnd2 = code.offset(); code.emit32(0);
+    // Linear interp: x0 - y0 * (x1 - x0) / (y1 - y0)
+    code.patchRel32(jRtCross, code.offset());
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x04); code.emit8(0xC7); // xmm0 = x0
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x5C); code.emit8(0xC7); code.emit8(8); // xmm3 = x1
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x5C); code.emit8(0xD8); // x1 - x0
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x59); code.emit8(0xD9); // * y0
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x5C); code.emit8(0xD1); // y1 - y0
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x5E); code.emit8(0xDA); // / (y1 - y0)
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x5C); code.emit8(0xC3); // x0 - ...
+    code.patchRel32(jRtNone, code.offset());
+    code.patchRel32(jRtNone2, code.offset());
+    code.patchRel32(jRtEnd1, code.offset());
+    code.patchRel32(jRtEnd2, code.offset());
+    code.emit8(0x66); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x7E); code.emit8(0xC0); // movq rax, xmm0
+    code.emit8(0xC3);
+
+    // mathDft(rdi=re, rsi=im, rdx=inverse) -> rax=MapObj* {"re": outRe, "im": outIm}
+    stubs.mathDft = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xEC); code.emit8(64);
+    code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55);
+    code.emit8(0x41); code.emit8(0x56); code.emit8(0x41); code.emit8(0x57);
+    code.emit8(0x53);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xFC); // r12 = re
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xF5); // r13 = im
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xD6); // r14 = inverse
+    code.emit8(0x4D); code.emit8(0x8B); code.emit8(0x3C); code.emit8(0x24); // r15 = N
+    // outRe = arrAlloc(N) -> [rbp-8]
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xFF);
+    code.emitRel32Call(stubs.arrAlloc);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0x45); code.emit8(0xF8);
+    // outIm = arrAlloc(N) -> [rbp-16]
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xFF);
+    code.emitRel32Call(stubs.arrAlloc);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0x45); code.emit8(0xF0);
+    // Store sign*2*pi/N in [rbp-24]
+    code.emit8(0x4D); code.emit8(0x85); code.emit8(0xFF);
+    code.emit8(0x0F); code.emit8(0x84); size_t jDfZero = code.offset(); code.emit32(0);
+    double twoPi = 6.28318530717958647692;
+    uint64_t tpBits = 0; std::memcpy(&tpBits, &twoPi, 8);
+    code.emit8(0x48); code.emit8(0xB8); code.emit64(tpBits);
+    code.emit8(0x4D); code.emit8(0x85); code.emit8(0xF6);
+    code.emit8(0x0F); code.emit8(0x85); size_t jDfInvSign = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0xB9); code.emit64(0x8000000000000000ULL);
+    code.emit8(0x48); code.emit8(0x31); code.emit8(0xC8);
+    code.patchRel32(jDfInvSign, code.offset());
+    code.emit8(0x66); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x6E); code.emit8(0xC0); // xmm0 = +/-2pi
+    code.emit8(0xF2); code.emit8(0x49); code.emit8(0x0F); code.emit8(0x2A); code.emit8(0xCF); // xmm1 = N
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x5E); code.emit8(0xC1);                   // xmm0 /= N
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x11); code.emit8(0x45); code.emit8(0xE8); // [rbp-24] = baseAngle
+    // k = 0 (rbx)
+    code.emit8(0x31); code.emit8(0xDB);
+    size_t dfK = code.offset();
+    code.emit8(0x4C); code.emit8(0x39); code.emit8(0xFB);
+    code.emit8(0x0F); code.emit8(0x83); size_t jDfDone = code.offset(); code.emit32(0);
+    // sumRe = 0 ([rbp-32]), sumIm = 0 ([rbp-40])
+    code.emit8(0x48); code.emit8(0xC7); code.emit8(0x45); code.emit8(0xE0); code.emit32(0);
+    code.emit8(0x48); code.emit8(0xC7); code.emit8(0x45); code.emit8(0xD8); code.emit32(0);
+    code.emit8(0x31); code.emit8(0xC9); // n = 0 (rcx)
+    size_t dfN = code.offset();
+    code.emit8(0x4C); code.emit8(0x39); code.emit8(0xF9);
+    code.emit8(0x0F); code.emit8(0x83); size_t jDfNDone = code.offset(); code.emit32(0);
+    // angle = baseAngle * double(k * n)
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xD8);
+    code.emit8(0x48); code.emit8(0x0F); code.emit8(0xAF); code.emit8(0xC1);
+    code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2A); code.emit8(0xC0);
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x59); code.emit8(0x45); code.emit8(0xE8);
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x11); code.emit8(0x45); code.emit8(0xD0); // [rbp-48] = angle
+    // x87 fsincos: pushes sin, then cos
+    code.emit8(0xDD); code.emit8(0x45); code.emit8(0xD0); // fld angle
+    code.emit8(0xD9); code.emit8(0xFB);                   // fsincos
+    code.emit8(0xDD); code.emit8(0x5D); code.emit8(0xC8); // fstp [rbp-56] = cos
+    code.emit8(0xDD); code.emit8(0x5D); code.emit8(0xC0); // fstp [rbp-64] = sin
+    // Load re[n] -> xmm0, im[n] -> xmm1, cos -> xmm2, sin -> xmm3
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x44); code.emit8(0x24); code.emit8(16);
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x04); code.emit8(0xC8);
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x45); code.emit8(16);
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x0C); code.emit8(0xC8);
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x55); code.emit8(0xC8);
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x5D); code.emit8(0xC0);
+    // sumRe += re*c - im*s
+    code.emit8(0x66); code.emit8(0x0F); code.emit8(0x28); code.emit8(0xE0); // xmm4 = re
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x59); code.emit8(0xE2); // re*c
+    code.emit8(0x66); code.emit8(0x0F); code.emit8(0x28); code.emit8(0xE9); // xmm5 = im
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x59); code.emit8(0xEB); // im*s
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x5C); code.emit8(0xE5); // re*c - im*s
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x58); code.emit8(0x65); code.emit8(0xE0);
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x11); code.emit8(0x65); code.emit8(0xE0);
+    // sumIm += re*s + im*c
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x59); code.emit8(0xC3); // re*s
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x59); code.emit8(0xCA); // im*c
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x58); code.emit8(0xC1); // re*s + im*c
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x58); code.emit8(0x45); code.emit8(0xD8);
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x11); code.emit8(0x45); code.emit8(0xD8);
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC1);
+    code.emit8(0xE9); size_t jDfNB = code.offset(); code.emit32(0);
+    code.patchRel32(jDfNB, dfN);
+    code.patchRel32(jDfNDone, code.offset());
+    // Scale by 1/N if inverse
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x45); code.emit8(0xE0);
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x4D); code.emit8(0xD8);
+    code.emit8(0x4D); code.emit8(0x85); code.emit8(0xF6);
+    code.emit8(0x0F); code.emit8(0x84); size_t jDfNoScale = code.offset(); code.emit32(0);
+    code.emit8(0xF2); code.emit8(0x49); code.emit8(0x0F); code.emit8(0x2A); code.emit8(0xD7);
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x5E); code.emit8(0xC2);
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x5E); code.emit8(0xCA);
+    code.patchRel32(jDfNoScale, code.offset());
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x45); code.emit8(0xF8);
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x40); code.emit8(16);
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x11); code.emit8(0x04); code.emit8(0xD8);
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x45); code.emit8(0xF0);
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x40); code.emit8(16);
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x11); code.emit8(0x0C); code.emit8(0xD8);
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC3);
+    code.emit8(0xE9); size_t jDfKB = code.offset(); code.emit32(0);
+    code.patchRel32(jDfKB, dfK);
+    code.patchRel32(jDfDone, code.offset());
+    code.patchRel32(jDfZero, code.offset());
+    // Build MapObj {"re": outRe, "im": outIm}
+    code.emitRel32Call(stubs.mapAlloc);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC4); // r12 = map
+    emitHeapConstStr("re", 2);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x55); code.emit8(0xF8);
+    code.emit8(0xB9); code.emit32(1);
+    code.emitRel32Call(stubs.mapSet);
+    emitHeapConstStr("im", 2);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x55); code.emit8(0xF0);
+    code.emit8(0xB9); code.emit32(1);
+    code.emitRel32Call(stubs.mapSet);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE0);
+    code.emit8(0x5B);
+    code.emit8(0x41); code.emit8(0x5F); code.emit8(0x41); code.emit8(0x5E);
+    code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(64);
+    code.emit8(0x5D); code.emit8(0xC3);
     return stubs;
 }
 
