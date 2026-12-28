@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 304-g015-p1-p3-security-validator-router.md
-- ID: 304
-- Status: done
-- Goal: G015
+- Task: 305-supremacy-real-mvc-edit-ui-scaffolder.md
+- ID: 305
+- Status: active
+- Goal: none
