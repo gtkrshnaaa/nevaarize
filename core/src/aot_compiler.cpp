@@ -578,11 +578,16 @@ public:
 
         // Entry point `_start`
         entryOffset = code.offset();
-        // Capture process envp from Linux initial stack: [rsp]=argc, [rsp+argc*8+16]=&envp[0]
-        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x04); code.emit8(0x24);
+        // Capture process argc/argv/envp from Linux initial stack: [rsp]=argc, [rsp+8]=&argv[0], [rsp+argc*8+16]=&envp[0]
+        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x04); code.emit8(0x24); // rax = argc
+        code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2038ULL);
+        code.emit8(0x49); code.emit8(0x89); code.emit8(0x03);                   // [0x602038] = argc
+        code.emit8(0x48); code.emit8(0x8D); code.emit8(0x54); code.emit8(0x24); code.emit8(8); // rdx = &argv[0]
+        code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2040ULL);
+        code.emit8(0x49); code.emit8(0x89); code.emit8(0x13);                   // [0x602040] = argv
         code.emit8(0x48); code.emit8(0x8D); code.emit8(0x4C); code.emit8(0xC4); code.emit8(16);
         code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2048ULL);
-        code.emit8(0x49); code.emit8(0x89); code.emit8(0x0B);
+        code.emit8(0x49); code.emit8(0x89); code.emit8(0x0B);                   // [0x602048] = envp
         code.emit8(0x55);                                     // push rbp
         code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5); // mov rbp, rsp
         std::unordered_map<std::string, int32_t> topLocals;
@@ -1034,7 +1039,7 @@ private:
                             if (mod == "system") {
                                 if (fn == "join" || fn == "dirname" || fn == "basename" || fn == "ext" ||
                                     fn == "normalize" || fn == "tempDir" || fn == "tempFile") return ValKind::STRING;
-                                if (fn == "readLines") return ValKind::ARRAY;
+                                if (fn == "readLines" || fn == "args" || fn == "argv") return ValKind::ARRAY;
                                 if (fn == "capture" || fn == "parseArgs") return ValKind::MAP;
                                 return ValKind::INT;
                             }
@@ -1138,6 +1143,10 @@ private:
                 ast.get(c.left).type == NodeType::IDENTIFIER) {
                 auto mit = stdlibAliases_.find(ast.get(c.left).name);
                 if (mit != stdlibAliases_.end() && mit->second == "string" && c.name == "split") {
+                    return ValKind::STRING;
+                }
+                if (mit != stdlibAliases_.end() && mit->second == "system" &&
+                    (c.name == "args" || c.name == "argv" || c.name == "readLines")) {
                     return ValKind::STRING;
                 }
                 if (mit != stdlibAliases_.end() && mit->second == "math" && c.name == "Solve") {
@@ -1910,6 +1919,20 @@ private:
                     outKind = ValKind::ARRAY;
                     return true;
                 }
+                if (name == "type" && n.children.size() == 1) {
+                    ValKind ak = ValKind::INT;
+                    if (!emitExpr(ast, n.children[0], ak, err)) return false;
+                    int64_t tag = 0;
+                    if (ak == ValKind::FLOAT) tag = 1;
+                    else if (ak == ValKind::BOOL) tag = 2;
+                    else if (ak == ValKind::STRING) tag = 4;
+                    else if (ak == ValKind::ARRAY) tag = 5;
+                    else if (ak == ValKind::MAP) tag = 6;
+                    else if (ak == ValKind::STRUCT) tag = 7;
+                    emitMovRaxImm64(static_cast<uint64_t>(tag));
+                    outKind = ValKind::INT;
+                    return true;
+                }
                 if (name == "str" && n.children.size() == 1) {
                     ValKind ak = ValKind::INT;
                     if (!emitExpr(ast, n.children[0], ak, err)) return false;
@@ -2639,6 +2662,19 @@ private:
                 if (!emitExpr(ast, args[0], a, err)) return false;
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
                 code.emitRel32Call(stubs.fileExists);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "args" || fn == "argv") && args.empty()) {
+                code.emitRel32Call(stubs.sysArgs);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "isDir" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.sysIsDir);
                 outKind = ValKind::INT;
                 return true;
             }
