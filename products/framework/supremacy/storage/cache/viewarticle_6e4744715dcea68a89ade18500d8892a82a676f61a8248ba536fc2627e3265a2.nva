@@ -1,0 +1,3 @@
+function viewarticle(): string {
+    return "@section(title){{ title }}@endsection\n@section(content)\n<div class=\"eyebrow\">{{ category }} | {{ publishedAt }} | {{ author }}</div>\n<h1>{{ title }}</h1>\n<p class=\"lead\">{{ summary }}</p>\n<div class=\"article-body\">\n    <p>{{ body }}</p>\n    <p class=\"meta\">Tags: {{ tags }}</p>\n</div>\n<p style=\"margin-top:24px\"><a class=\"btn\" href=\"/blog\">Back to Articles</a></p>\n@endsection\n"
+}

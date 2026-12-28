@@ -1,4 +1,7 @@
+import stdlib io as io
 import stdlib system as sys
+import "../migrate.nva" as migrate
+import "../cache.nva" as cache
 import "../../routes/web.nva" as web
 import "../../routes/api.nva" as api
 
@@ -6,6 +9,15 @@ function commandSpecs(): map<string, string> {
     return {
         "version": "Print framework version",
         "routes": "List registered web and api routes",
+        "migrate": "Run pending collection migrations",
+        "migrateStatus": "Show applied migration history",
+        "cacheClear": "Clear compiled .bone.nva cache files",
+        "makeController": "Scaffold a controller under app/controllers/",
+        "makeModel": "Scaffold a model under app/models/",
+        "makeView": "Scaffold a .bone.nva view under views/",
+        "makeMigration": "Scaffold a migration descriptor under database/migrations/",
+        "serve": "Show command to boot the live localhost HTTP server",
+        "test": "Show command to run the Supremacy test suite",
         "help": "Show this help message"
     }
 }
@@ -27,6 +39,18 @@ function printRoutes(): void {
     }
 }
 
+function writeScaffold(targetPath: string, content: string): void {
+    if (io.FileExists(targetPath) == 1) {
+        print("Error: File already exists:", targetPath)
+        sys.exit(1)
+    }
+    if (io.WriteFileAtomic(targetPath, content) != 1) {
+        print("Error: Failed to write file:", targetPath)
+        sys.exit(1)
+    }
+    print("Created:", targetPath)
+}
+
 function main(): void {
     specs: map<string, string> = commandSpecs()
     parsed = sys.parseCommand(sys.args(), specs)
@@ -39,12 +63,87 @@ function main(): void {
         print(sys.formatHelp("sovereign", "Supremacy CLI (pure Nevaarize web framework)", specs))
         sys.exit(1)
     }
-    if (parsed["command"] == "version") {
-        print("supremacy 0.1.0-dev (sovereign cli)")
+    cmd: string = parsed["command"]
+    args = parsed["args"]
+    if (cmd == "version") {
+        print("supremacy 0.2.0 (sovereign cli)")
         return
     }
-    if (parsed["command"] == "routes") {
+    if (cmd == "routes") {
         printRoutes()
+        return
+    }
+    if (cmd == "migrate") {
+        rep = migrate.runMigrations("../../storage/data")
+        if (!rep.ok) {
+            print("Error:", rep.error)
+            sys.exit(1)
+        }
+        print("Migrations ok: applied=" + str(rep.appliedCount) + " total=" + str(rep.totalCount))
+        return
+    }
+    if (cmd == "migrateStatus") {
+        applied = migrate.migrationStatus("../../storage/data")
+        print("Applied migrations:", len(applied))
+        i: int = 0
+        while (i < len(applied)) {
+            row = applied[i]
+            print("  -", row["slug"], "(" + row["table"] + ")")
+            i = i + 1
+        }
+        return
+    }
+    if (cmd == "cacheClear") {
+        removed: int = cache.clearCache("../../storage/cache")
+        print("Cleared cache files:", removed)
+        return
+    }
+    if (cmd == "makeController") {
+        if (len(args) == 0) {
+            print("Usage: sovereign makeController <Name>")
+            sys.exit(1)
+        }
+        name: string = args[0]
+        src: string = "function " + name + "Index(req: any): string {\n    return \"" + name + " controller ready\"\n}\n"
+        writeScaffold("../../app/controllers/" + name + ".nva", src)
+        return
+    }
+    if (cmd == "makeModel") {
+        if (len(args) == 0) {
+            print("Usage: sovereign makeModel <Name>")
+            sys.exit(1)
+        }
+        name: string = args[0]
+        src: string = "struct " + name + " {\n    slug: string,\n    name: string\n}\n"
+        writeScaffold("../../app/models/" + name + ".nva", src)
+        return
+    }
+    if (cmd == "makeView") {
+        if (len(args) == 0) {
+            print("Usage: sovereign makeView <name>")
+            sys.exit(1)
+        }
+        name: string = args[0]
+        src: string = "@section(title)" + name + "@endsection\n@section(content)\n<h1>{{ title }}</h1>\n@endsection\n"
+        writeScaffold("../../views/" + name + ".bone.nva", src)
+        return
+    }
+    if (cmd == "makeMigration") {
+        if (len(args) == 0) {
+            print("Usage: sovereign makeMigration <name>")
+            sys.exit(1)
+        }
+        name: string = args[0]
+        src: string = "function migrationName(): string {\n    return \"" + name + "\"\n}\n"
+        writeScaffold("../../database/migrations/" + name + ".nva", src)
+        return
+    }
+    if (cmd == "serve") {
+        print("Run: nevaarize products/framework/supremacy/public/serve.nva 8088")
+        return
+    }
+    if (cmd == "test") {
+        print("Run: nevaarize products/framework/supremacy/tests/runSupremacyTests.nva")
         return
     }
 }

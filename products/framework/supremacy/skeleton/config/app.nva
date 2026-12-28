@@ -1,0 +1,7 @@
+function appConfig(): map<string, string> {
+    return {
+        "name": "MySupremacyApp",
+        "mode": "fullstack",
+        "dbDriver": "atomic-json"
+    }
+}

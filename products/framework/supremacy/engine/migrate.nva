@@ -1,0 +1,70 @@
+import "./store.nva" as store
+
+struct MigrationReport {
+    ok: bool,
+    appliedCount: int,
+    totalCount: int,
+    error: string
+}
+
+function hasApplied(applied: any, id: string): bool {
+    i: int = 0
+    while (i < len(applied)) {
+        entry = applied[i]
+        if (entry["slug"] == id) {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+function ensureCollectionFile(dataDir: string, name: string) {
+    path: string = dataDir + "/" + name + ".json"
+    existing = store.loadCollection(path)
+    if (len(existing) > 0) {
+        return store.makeStoreResult(true, "")
+    }
+    return store.saveCollection(path, [])
+}
+
+function runMigrations(dataDir: string): MigrationReport {
+    metaPath: string = dataDir + "/migrations.json"
+    applied = store.loadCollection(metaPath)
+    names: array<string> = [
+        "001_products",
+        "002_services",
+        "003_articles",
+        "004_users"
+    ]
+    tables: array<string> = [
+        "products",
+        "services",
+        "articles",
+        "users"
+    ]
+    newlyApplied: int = 0
+    i: int = 0
+    while (i < len(names)) {
+        migId: string = names[i]
+        if (!hasApplied(applied, migId)) {
+            res = ensureCollectionFile(dataDir, tables[i])
+            if (!res.ok) {
+                return MigrationReport(false, newlyApplied, len(applied), res.error)
+            }
+            rec = {"slug": migId, "table": tables[i], "appliedAt": "2026-12-28"}
+            applied.push(rec)
+            newlyApplied = newlyApplied + 1
+        }
+        i = i + 1
+    }
+    saved = store.saveCollection(metaPath, applied)
+    if (!saved.ok) {
+        return MigrationReport(false, newlyApplied, len(applied), saved.error)
+    }
+    return MigrationReport(true, newlyApplied, len(applied), "")
+}
+
+function migrationStatus(dataDir: string) {
+    return store.loadCollection(dataDir + "/migrations.json")
+}

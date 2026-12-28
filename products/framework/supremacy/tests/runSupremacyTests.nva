@@ -1,6 +1,6 @@
 import "../engine/bone.nva" as bone
 import "../engine/router.nva" as router
-import "../engine/http.nva" as http
+import "../engine/http.nva" as shttp
 import "../engine/errors.nva" as errors
 import "../engine/security.nva" as sec
 import "../engine/orm.nva" as orm
@@ -8,6 +8,10 @@ import "../engine/kernel.nva" as kernel
 import "../engine/ai.nva" as ai
 import "../engine/assets.nva" as assets
 import "../engine/form.nva" as form
+import "../engine/auth.nva" as auth
+import "../engine/migrate.nva" as migrate
+import "../engine/cache.nva" as cache
+import "../engine/middleware.nva" as mw
 
 function assertEqStr(label: string, got: string, expected: string): int {
     if (got != expected) {
@@ -63,7 +67,7 @@ function main(): void {
     fails = fails + assertEqStr("kernel.404.status", str(d3.status), "404")
 
     // http & errors
-    h1 = http.redirectResponse("/login", 302)
+    h1 = shttp.redirectResponse("/login", 302)
     fails = fails + assertEqStr("http.redirect", h1.location, "/login")
     e1 = errors.formatError(500, "<boom>", "fullstack")
     fails = fails + assertEqStr("errors.html.status", str(e1.status), "500")
@@ -94,6 +98,35 @@ function main(): void {
     parsedForm = form.parseFormBody("title=Hello+World&topic=Edge%20Proxy")
     fails = fails + assertEqStr("form.title", parsedForm["title"], "Hello World")
     fails = fails + assertEqStr("form.topic", parsedForm["topic"], "Edge Proxy")
+
+    // security PBKDF2 + signed session + CSRF
+    h1Hash: string = sec.hashPassword("secret123", "salt456")
+    fails = fails + assertEqStr("sec.pbkdf2.len", str(len(h1Hash)), "64")
+    tok: string = sec.signSession("admin", "unit-test-secret-key-0123456789")
+    if (sec.verifySession(tok, "unit-test-secret-key-0123456789")) {
+        print("PASS: sec.session.valid")
+    } else {
+        print("FAIL: sec.session.valid")
+        fails = fails + 1
+    }
+    if (!sec.verifySession(tok + "x", "unit-test-secret-key-0123456789")) {
+        print("PASS: sec.session.invalid")
+    } else {
+        print("FAIL: sec.session.invalid")
+        fails = fails + 1
+    }
+    csrf1: string = sec.csrfToken(tok, "unit-test-secret-key-0123456789")
+    fails = fails + assertEqStr("sec.csrf.len", str(len(csrf1)), "64")
+
+    // middleware headers
+    secHdrs = mw.defaultSecurityHeaders()
+    fails = fails + assertEqStr("mw.nosniff", secHdrs["X-Content-Type-Options"], "nosniff")
+    fails = fails + assertEqStr("mw.frame", secHdrs["X-Frame-Options"], "DENY")
+
+    // template cache key determinism
+    k1: string = cache.cacheKey("home", "<h1>hi</h1>")
+    k2: string = cache.cacheKey("home", "<h1>hi</h1>")
+    fails = fails + assertEqStr("cache.key.stable", k1, k2)
 
     if (fails > 0) {
         print("TOTAL_FAILS:", fails)

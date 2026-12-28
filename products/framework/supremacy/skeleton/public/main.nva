@@ -1,0 +1,8 @@
+import "../config/app.nva" as cfg
+
+function main(): void {
+    config: map<string, string> = cfg.appConfig()
+    print(config["name"], "ready in", config["mode"], "mode")
+}
+
+main()
