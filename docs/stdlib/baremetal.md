@@ -44,3 +44,12 @@ introspection, kernel event file descriptors, and zero-copy I/O.
 - `sendfile(outHandle, inHandle, count)`, `splice(inHandle, outHandle, count)`
 - `ftruncateFd(handle, length)`, `lseekFd(handle, offset, whence)`
 - `closeFd(handle)`, `activeRegions()`, `activeFds()`
+
+## AOT Freestanding Arena and `io_uring` Helpers (G013-G014)
+
+When compiled with `nevaarize build` (zero-engine static Linux x86-64 ELF64):
+
+- `arenaMark()`: returns the current bump-heap cursor address.
+- `arenaReset(mark)`: restores the bump-heap cursor to `mark` in O(1) when inside the current slab (no-op when `mark == 0`).
+- `ioUringSetup(entries)`: invokes Linux `SYS_io_uring_setup` (425) and returns the ring fd (or negative errno if restricted by seccomp).
+- `ioUringSupported()`: probes `SYS_io_uring_setup(2)` and returns `1` if available or `0` otherwise.

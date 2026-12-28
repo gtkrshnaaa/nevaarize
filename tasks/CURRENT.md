@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 283-g014-arena-wire-gelu-and-claw-text.md
-- ID: 283
+- Task: 284-docs-sync-and-json-mode.md
+- ID: 284
 - Status: done
-- Goal: G014
+- Goal: none

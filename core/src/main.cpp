@@ -540,12 +540,13 @@ __attribute__((noinline)) void printUsage(const char* program) {
     nevaarize::console::out << "  --verify-jit      Cross-check optimized JIT, no-opt JIT, and reference evaluator parity" << nevaarize::console::endl;
     nevaarize::console::out << nevaarize::console::endl;
     nevaarize::console::out << "Developer documentation:" << nevaarize::console::endl;
-    nevaarize::console::out << "  " << program << " docs              Show the terminal documentation index" << nevaarize::console::endl;
+    nevaarize::console::out << "  " << program << " docs [--json]     Show the terminal documentation index (or JSON)" << nevaarize::console::endl;
     nevaarize::console::out << "  " << program << " docs list         List topics, aliases, and stdlib modules" << nevaarize::console::endl;
     nevaarize::console::out << "  " << program << " docs <topic>      Print a topic guide (cli, language, types, testing, ...)" << nevaarize::console::endl;
     nevaarize::console::out << "  " << program << " docs module <m>   Print a standard library module reference" << nevaarize::console::endl;
     nevaarize::console::out << "  " << program << " docs search <q>   Search built-in documentation" << nevaarize::console::endl;
     nevaarize::console::out << "  " << program << " docs all          Print the complete embedded manual" << nevaarize::console::endl;
+    nevaarize::console::out << "  Append --json to any docs subcommand for machine-readable AI-agent output." << nevaarize::console::endl;
 }
 
 /**

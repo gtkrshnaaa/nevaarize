@@ -83,6 +83,157 @@ void printDivider() {
     nevaarize::console::out << "\n================================================================================\n";
 }
 
+std::string jsonEscape(std::string_view s) {
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string out;
+    out.reserve(s.size() + 16);
+    for (unsigned char c : s) {
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    out += "\\u00";
+                    out += kHex[(c >> 4) & 0x0Fu];
+                    out += kHex[c & 0x0Fu];
+                } else {
+                    out += static_cast<char>(c);
+                }
+        }
+    }
+    return out;
+}
+
+std::string findDocsRoot(const char* program);
+
+std::string moduleContent(const ModuleDoc& module, const char* program, std::string& sourceOut) {
+    std::string docsRoot = findDocsRoot(program);
+    if (!docsRoot.empty()) {
+        std::string path = nevaarize::path_util::joinPath(
+            nevaarize::path_util::joinPath(docsRoot, "stdlib"),
+            std::string(module.name) + ".md");
+        std::string content;
+        if (nevaarize::stdio_io::readFile(path, content) && !content.empty()) {
+            sourceOut = path;
+            return content;
+        }
+    }
+    sourceOut = "embedded";
+    return std::string(module.content);
+}
+
+void printTopicListJson() {
+    const auto& mods = detail::modules();
+    nevaarize::console::out << "{\"schema\":\"nevaarize.docs.v1\",\"command\":\"list\",\"topics\":[";
+    bool first = true;
+    for (const TopicDoc& topic : kTopics) {
+        if (!first) nevaarize::console::out << ",";
+        first = false;
+        nevaarize::console::out << "{\"name\":\"" << jsonEscape(topic.name)
+                                << "\",\"summary\":\"" << jsonEscape(topic.summary)
+                                << "\",\"aliases\":[";
+        bool af = true;
+        for (std::string_view alias : splitAliases(topic.aliases)) {
+            if (!af) nevaarize::console::out << ",";
+            af = false;
+            nevaarize::console::out << "\"" << jsonEscape(alias) << "\"";
+        }
+        nevaarize::console::out << "]}";
+    }
+    nevaarize::console::out << "],\"moduleCount\":" << mods.size() << ",\"modules\":[";
+    first = true;
+    for (const ModuleDoc& module : mods) {
+        if (!first) nevaarize::console::out << ",";
+        first = false;
+        nevaarize::console::out << "{\"name\":\"" << jsonEscape(module.name)
+                                << "\",\"summary\":\"" << jsonEscape(module.summary) << "\"}";
+    }
+    nevaarize::console::out << "]}\n";
+}
+
+void printModulesListJson() {
+    const auto& mods = detail::modules();
+    nevaarize::console::out << "{\"schema\":\"nevaarize.docs.v1\",\"command\":\"modules\",\"moduleCount\":"
+                            << mods.size() << ",\"modules\":[";
+    bool first = true;
+    for (const ModuleDoc& module : mods) {
+        if (!first) nevaarize::console::out << ",";
+        first = false;
+        nevaarize::console::out << "{\"name\":\"" << jsonEscape(module.name)
+                                << "\",\"summary\":\"" << jsonEscape(module.summary) << "\"}";
+    }
+    nevaarize::console::out << "]}\n";
+}
+
+void printAllJson() {
+    nevaarize::console::out << "{\"schema\":\"nevaarize.docs.v1\",\"command\":\"all\",\"topics\":[";
+    bool first = true;
+    for (const TopicDoc& topic : kTopics) {
+        if (!first) nevaarize::console::out << ",";
+        first = false;
+        nevaarize::console::out << "{\"name\":\"" << jsonEscape(topic.name)
+                                << "\",\"summary\":\"" << jsonEscape(topic.summary)
+                                << "\",\"content\":\"" << jsonEscape(topic.content()) << "\"}";
+    }
+    nevaarize::console::out << "],\"modules\":[";
+    first = true;
+    for (const ModuleDoc& module : detail::modules()) {
+        if (!first) nevaarize::console::out << ",";
+        first = false;
+        nevaarize::console::out << "{\"name\":\"" << jsonEscape(module.name)
+                                << "\",\"summary\":\"" << jsonEscape(module.summary)
+                                << "\",\"content\":\"" << jsonEscape(module.content) << "\"}";
+    }
+    nevaarize::console::out << "]}\n";
+}
+
+void printSearchJson(const std::string& query) {
+    std::string needle = asciiLower(query);
+    nevaarize::console::out << "{\"schema\":\"nevaarize.docs.v1\",\"command\":\"search\",\"query\":\""
+                            << jsonEscape(query) << "\",\"results\":[";
+    bool first = true;
+    auto searchContent = [&](std::string_view kind, std::string_view name, std::string_view summary, std::string_view content) {
+        bool metaMatch = asciiLower(name).find(needle) != std::string::npos ||
+                         asciiLower(summary).find(needle) != std::string::npos;
+        std::vector<std::string> hits;
+        size_t pos = 0;
+        while (pos < content.size()) {
+            size_t end = content.find('\n', pos);
+            if (end == std::string_view::npos) end = content.size();
+            std::string_view line = content.substr(pos, end - pos);
+            if (asciiLower(line).find(needle) != std::string::npos) {
+                std::string text(line);
+                if (text.size() > 180) text = text.substr(0, 177) + "...";
+                hits.push_back(std::move(text));
+                if (hits.size() >= 8) break;
+            }
+            pos = end + 1;
+        }
+        if (!metaMatch && hits.empty()) return;
+        if (!first) nevaarize::console::out << ",";
+        first = false;
+        nevaarize::console::out << "{\"kind\":\"" << kind << "\",\"name\":\"" << jsonEscape(name)
+                                << "\",\"summary\":\"" << jsonEscape(summary) << "\",\"matches\":[";
+        for (size_t i = 0; i < hits.size(); ++i) {
+            if (i > 0) nevaarize::console::out << ",";
+            nevaarize::console::out << "\"" << jsonEscape(hits[i]) << "\"";
+        }
+        nevaarize::console::out << "]}";
+    };
+    for (const TopicDoc& topic : kTopics) {
+        searchContent("topic", topic.name, topic.summary, topic.content());
+    }
+    for (const ModuleDoc& module : detail::modules()) {
+        searchContent("module", module.name, module.summary, module.content);
+    }
+    nevaarize::console::out << "]}\n";
+}
+
 void printTopicList() {
     nevaarize::console::out << "Nevaarize documentation topics:\n\n";
     for (const TopicDoc& topic : kTopics) {
@@ -94,35 +245,36 @@ void printTopicList() {
             nevaarize::console::out << "      aliases: " << topic.aliases << "\n";
         }
     }
-    nevaarize::console::out << "\nStandard library module topics (19):\n  ";
+    const auto& mods = detail::modules();
+    nevaarize::console::out << "\nStandard library module topics (" << mods.size() << "):\n  ";
     bool first = true;
-    for (const ModuleDoc& module : detail::modules()) {
+    for (const ModuleDoc& module : mods) {
         if (!first) nevaarize::console::out << ", ";
         first = false;
         nevaarize::console::out << module.name;
     }
     nevaarize::console::out << "\n\nCommands:\n";
-    nevaarize::console::out << "  nevaarize docs                    Show the documentation index\n";
-    nevaarize::console::out << "  nevaarize docs list               List topics, aliases, and modules\n";
-    nevaarize::console::out << "  nevaarize docs <topic>            Print a topic or module guide\n";
+    nevaarize::console::out << "  nevaarize docs [--json]           Show the documentation index\n";
+    nevaarize::console::out << "  nevaarize docs list [--json]      List topics, aliases, and modules\n";
+    nevaarize::console::out << "  nevaarize docs <topic> [--json]   Print a topic or module guide\n";
     nevaarize::console::out << "  nevaarize docs module <name>      Print a standard library module reference\n";
     nevaarize::console::out << "  nevaarize docs stdlib <name>      Alias for docs module <name>\n";
-    nevaarize::console::out << "  nevaarize docs search <query>     Search embedded topics and module summaries\n";
-    nevaarize::console::out << "  nevaarize docs all                Print the complete embedded manual\n";
-    nevaarize::console::out << "  nevaarize guide [topic]           Alias for nevaarize docs [topic]\n";
+    nevaarize::console::out << "  nevaarize docs search <q> [--json] Search embedded topics and module summaries\n";
+    nevaarize::console::out << "  nevaarize docs all [--json]       Print the complete embedded manual\n";
+    nevaarize::console::out << "  nevaarize guide [topic] [--json]  Alias for nevaarize docs [topic]\n";
 }
 
 void printDocsUsage(const char* program) {
     const char* exe = program ? program : "nevaarize";
     nevaarize::console::out << "Nevaarize terminal documentation\n\n";
     nevaarize::console::out << "Usage:\n";
-    nevaarize::console::out << "  " << exe << " docs [topic]\n";
-    nevaarize::console::out << "  " << exe << " guide [topic]\n";
-    nevaarize::console::out << "  " << exe << " docs list\n";
-    nevaarize::console::out << "  " << exe << " docs all\n";
-    nevaarize::console::out << "  " << exe << " docs search <query terms>\n";
-    nevaarize::console::out << "  " << exe << " docs module <module-name>\n";
-    nevaarize::console::out << "  " << exe << " docs stdlib <module-name>\n\n";
+    nevaarize::console::out << "  " << exe << " docs [topic] [--json]\n";
+    nevaarize::console::out << "  " << exe << " guide [topic] [--json]\n";
+    nevaarize::console::out << "  " << exe << " docs list [--json]\n";
+    nevaarize::console::out << "  " << exe << " docs all [--json]\n";
+    nevaarize::console::out << "  " << exe << " docs search <query terms> [--json]\n";
+    nevaarize::console::out << "  " << exe << " docs module <module-name> [--json]\n";
+    nevaarize::console::out << "  " << exe << " docs stdlib <module-name> [--json]\n\n";
     nevaarize::console::out << "Environment:\n";
     nevaarize::console::out << "  NEVAARIZE_DOCS_DIR   Override the docs root used for canonical stdlib module pages.\n";
     nevaarize::console::out << "                       When unset, docs/stdlib is discovered relative to the binary or CWD.\n";
@@ -278,9 +430,20 @@ int unknownTopic(const std::string& token, const char* program) {
 
 } // namespace
 
-int runDocs(const std::vector<std::string>& args, const char* program) {
+int runDocs(const std::vector<std::string>& rawArgs, const char* program) {
+    bool jsonMode = false;
+    std::vector<std::string> args;
+    args.reserve(rawArgs.size());
+    for (const std::string& tok : rawArgs) {
+        if (tok == "--json") {
+            jsonMode = true;
+        } else {
+            args.push_back(tok);
+        }
+    }
     if (args.empty()) {
-        printTopicList();
+        if (jsonMode) printTopicListJson();
+        else printTopicList();
         return 0;
     }
     std::string command = asciiLower(args[0]);
@@ -289,16 +452,22 @@ int runDocs(const std::vector<std::string>& args, const char* program) {
         return 0;
     }
     if (command == "list" || command == "topics" || command == "index") {
-        printTopicList();
+        if (jsonMode) printTopicListJson();
+        else printTopicList();
         return 0;
     }
     if (command == "all") {
-        printAll();
+        if (jsonMode) printAllJson();
+        else printAll();
         return 0;
     }
     if (command == "search") {
         if (args.size() < 2) {
-            nevaarize::console::err << "Usage: " << (program ? program : "nevaarize") << " docs search <query terms>\n";
+            if (jsonMode) {
+                nevaarize::console::out << "{\"schema\":\"nevaarize.docs.v1\",\"error\":\"missing_query\"}\n";
+            } else {
+                nevaarize::console::err << "Usage: " << (program ? program : "nevaarize") << " docs search <query terms>\n";
+            }
             return 1;
         }
         std::string query = args[1];
@@ -306,39 +475,94 @@ int runDocs(const std::vector<std::string>& args, const char* program) {
             query += " ";
             query += args[i];
         }
-        printSearch(query);
+        if (jsonMode) printSearchJson(query);
+        else printSearch(query);
         return 0;
     }
     if (command == "module" || command == "modules") {
         if (command == "modules") {
-            printModulesList();
+            if (jsonMode) printModulesListJson();
+            else printModulesList();
             return 0;
         }
         if (args.size() < 2) {
-            printModulesList();
+            if (jsonMode) printModulesListJson();
+            else printModulesList();
             return 1;
         }
         const ModuleDoc* module = findModule(args[1]);
-        if (!module) return unknownTopic(args[1], program);
+        if (!module) {
+            if (jsonMode) {
+                nevaarize::console::out << "{\"schema\":\"nevaarize.docs.v1\",\"error\":\"unknown_topic\",\"topic\":\""
+                                        << jsonEscape(args[1]) << "\"}\n";
+                return 1;
+            }
+            return unknownTopic(args[1], program);
+        }
+        if (jsonMode) {
+            std::string source;
+            std::string body = moduleContent(*module, program, source);
+            nevaarize::console::out << "{\"schema\":\"nevaarize.docs.v1\",\"kind\":\"module\",\"name\":\""
+                                    << jsonEscape(module->name) << "\",\"summary\":\"" << jsonEscape(module->summary)
+                                    << "\",\"source\":\"" << jsonEscape(source)
+                                    << "\",\"content\":\"" << jsonEscape(body) << "\"}\n";
+            return 0;
+        }
         printModuleDoc(*module, program);
         return 0;
     }
     if (command == "stdlib" && args.size() > 1) {
         const ModuleDoc* module = findModule(args[1]);
-        if (!module) return unknownTopic(args[1], program);
+        if (!module) {
+            if (jsonMode) {
+                nevaarize::console::out << "{\"schema\":\"nevaarize.docs.v1\",\"error\":\"unknown_topic\",\"topic\":\""
+                                        << jsonEscape(args[1]) << "\"}\n";
+                return 1;
+            }
+            return unknownTopic(args[1], program);
+        }
+        if (jsonMode) {
+            std::string source;
+            std::string body = moduleContent(*module, program, source);
+            nevaarize::console::out << "{\"schema\":\"nevaarize.docs.v1\",\"kind\":\"module\",\"name\":\""
+                                    << jsonEscape(module->name) << "\",\"summary\":\"" << jsonEscape(module->summary)
+                                    << "\",\"source\":\"" << jsonEscape(source)
+                                    << "\",\"content\":\"" << jsonEscape(body) << "\"}\n";
+            return 0;
+        }
         printModuleDoc(*module, program);
         return 0;
     }
     if (const ModuleDoc* module = findModule(args[0])) {
+        if (jsonMode) {
+            std::string source;
+            std::string body = moduleContent(*module, program, source);
+            nevaarize::console::out << "{\"schema\":\"nevaarize.docs.v1\",\"kind\":\"module\",\"name\":\""
+                                    << jsonEscape(module->name) << "\",\"summary\":\"" << jsonEscape(module->summary)
+                                    << "\",\"source\":\"" << jsonEscape(source)
+                                    << "\",\"content\":\"" << jsonEscape(body) << "\"}\n";
+            return 0;
+        }
         printModuleDoc(*module, program);
         return 0;
     }
     if (const TopicDoc* topic = findTopic(args[0])) {
+        if (jsonMode) {
+            nevaarize::console::out << "{\"schema\":\"nevaarize.docs.v1\",\"kind\":\"topic\",\"name\":\""
+                                    << jsonEscape(topic->name) << "\",\"summary\":\"" << jsonEscape(topic->summary)
+                                    << "\",\"content\":\"" << jsonEscape(topic->content()) << "\"}\n";
+            return 0;
+        }
         nevaarize::console::out << topic->content();
         if (topic->content().empty() || topic->content().back() != '\n') {
             nevaarize::console::out << "\n";
         }
         return 0;
+    }
+    if (jsonMode) {
+        nevaarize::console::out << "{\"schema\":\"nevaarize.docs.v1\",\"error\":\"unknown_topic\",\"topic\":\""
+                                << jsonEscape(args[0]) << "\"}\n";
+        return 1;
     }
     return unknownTopic(args[0], program);
 }
