@@ -94,7 +94,7 @@ function main(): void {
 
     s9 = sys.join(workDir, "unsup.nva")
     o9 = sys.join(workDir, "unsup")
-    sys.writeAtomic(s9, "import stdlib math as m\nfunction main(): void {\n    print(m.Sqrt(9.0))\n}\nmain()\n")
+    sys.writeAtomic(s9, "import stdlib http as h\nfunction main(): void {\n    print(h.get(\"http://localhost\"))\n}\nmain()\n")
     b9 = sys.capture(bin, ["build", s9, "-o", o9, "--json-diagnostics"], 30000)
     if (b9["exitCode"] == 0 || !str.contains(b9["stderr"], "\"rule\":\"aot.unsupported\"")) {
         print("[FAIL] expected fail-closed aot.unsupported on stdlib import, got:", b9["stderr"])
@@ -132,8 +132,18 @@ function main(): void {
     sys.writeAtomic(s15, "function divMod(a: int, b: int): (int, int) {\n    return [a / b, a % b]\n}\nfunction main(): void {\n    q, r = divMod(17, 5)\n    print(q)\n    print(r)\n}\nmain()\n")
     checkTrueAot(bin, s15, o15, "tuples_g006_lowering", "3\n2")
 
+    s16 = sys.join(workDir, "stdlib.nva")
+    o16 = sys.join(workDir, "stdlib")
+    sys.writeAtomic(s16, "import stdlib math as m\nimport stdlib string as s\nimport stdlib io as io\nimport stdlib time as t\nfunction main(): void {\n    io.print(m.Sqrt(16.0))\n    io.print(m.Abs(-9))\n    io.print(m.Floor(3.9))\n    io.print(m.Ceil(3.1))\n    io.print(s.toUpperCase(\"hello\"))\n    io.print(s.toLowerCase(\"WORLD\"))\n    io.print(s.indexOf(\"abcdef\", \"cd\"))\n    io.print(s.contains(\"abcdef\", \"ef\"))\n    io.print(s.startsWith(\"abcdef\", \"ab\"))\n    io.print(s.endsWith(\"abcdef\", \"ef\"))\n    io.print(s.substring(\"abcdef\", 1, 4))\n    io.print(s.charCodeAt(\"A\", 0))\n    io.print(s.trim(\"  ok  \"))\n    io.print(t.millis() > 0)\n}\nmain()\n")
+    checkTrueAot(bin, s16, o16, "stdlib_math_string_io_time", "4.0\n9.0\n3.0\n4.0\nHELLO\nworld\n2\n1\n1\n1\nbcde\n65\nok\n1")
+
+    s17 = sys.join(workDir, "globals.nva")
+    o17 = sys.join(workDir, "globals")
+    sys.writeAtomic(s17, "base = 100\nfunction addBase(x: int): int {\n    return base + x\n}\nfunction main(): void {\n    print(addBase(23))\n}\nmain()\n")
+    checkTrueAot(bin, s17, o17, "module_globals_bss", "123")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 true AOT suite: 15/15")
+    print("[SUMMARY] G011 true AOT suite: 17/17")
 }
 
 main()

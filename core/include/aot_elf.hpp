@@ -20,7 +20,7 @@ constexpr uint64_t kElfBaseAddr = 0x400000ULL;
 constexpr uint64_t kElfHeaderSize = 64ULL;
 constexpr uint64_t kElfPhdrSize = 56ULL;
 constexpr uint64_t kElfCodeOffset = 0x1000ULL; // page-aligned code start
-constexpr uint64_t kElfBssAddr = 0x600000ULL;    // 4 KB RW BSS for bump allocator state
+constexpr uint64_t kElfBssAddr = 0x600000ULL;    // 4 KB RW BSS: [0..15] heapCur/End, [16..4095] globals
 
 class CodeEmit {
 public:
@@ -109,6 +109,15 @@ struct RuntimeStubs {
     size_t mapAlloc = 0;      // no args -> rax=MapObj* {len, cap, entriesPtr}
     size_t mapSet = 0;        // rdi=MapObj*, rsi=key, rdx=val, rcx=isStrKey
     size_t mapGet = 0;        // rdi=MapObj*, rsi=key, rdx=isStrKey -> rax=val
+    size_t timeNowNs = 0;     // no args -> rax=monotonic nanos (SYS_clock_gettime)
+    size_t timeSleepMs = 0;   // rdi=ms (SYS_nanosleep)
+    size_t strSubstr = 0;     // rdi=StrObj*, rsi=start, rdx=end -> rax=StrObj*
+    size_t strCharCodeAt = 0; // rdi=StrObj*, rsi=idx -> rax=byte (or -1)
+    size_t strIndexOf = 0;    // rdi=StrObj* hay, rsi=StrObj* needle -> rax=idx (or -1)
+    size_t strToCase = 0;     // rdi=StrObj*, rsi=0(lower)|1(upper) -> rax=StrObj*
+    size_t strEndsWith = 0;   // rdi=StrObj* s, rsi=StrObj* suf -> rax=0/1
+    size_t strStartsWith = 0; // rdi=StrObj* s, rsi=StrObj* pre -> rax=0/1
+    size_t strTrim = 0;       // rdi=StrObj* -> rax=StrObj*
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

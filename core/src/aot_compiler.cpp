@@ -78,11 +78,24 @@ public:
     std::string reason;
     int32_t line = 0;
     int32_t column = 0;
+    std::unordered_map<std::string, std::string> stdlibAliases;
 
     bool check(const AST& ast) {
         if (ast.root() == INVALID_NODE || ast.root() >= ast.size()) {
             reason = "empty AST";
             return false;
+        }
+        // Pre-pass: record supported stdlib imports
+        const ASTNode& root = ast.get(ast.root());
+        for (NodeIndex ch : root.children) {
+            if (ch == INVALID_NODE || ch >= ast.size()) continue;
+            const ASTNode& n = ast.get(ch);
+            if (n.type == NodeType::IMPORT_STDLIB) {
+                if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io") {
+                    std::string alias = n.paramNames.empty() ? n.name : n.paramNames[0];
+                    stdlibAliases[alias] = n.name;
+                }
+            }
         }
         return checkNode(ast, ast.root());
     }
@@ -149,6 +162,11 @@ private:
             case NodeType::STRUCT_DECL:
             case NodeType::ENUM_DECL:
                 return true;
+            case NodeType::IMPORT_STDLIB:
+                if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io") {
+                    return true;
+                }
+                return fail(n, "stdlib module '" + n.name + "' is not yet lowered in true AOT");
             case NodeType::MAP_LITERAL:
                 for (NodeIndex ch : n.children) {
                     if (!checkNode(ast, ch)) return false;
@@ -210,6 +228,15 @@ private:
                 }
                 const ASTNode& callee = ast.get(n.left);
                 if (callee.type == NodeType::MEMBER_ACCESS) {
+                    if (callee.left != INVALID_NODE && ast.get(callee.left).type == NodeType::IDENTIFIER) {
+                        auto mit = stdlibAliases.find(ast.get(callee.left).name);
+                        if (mit != stdlibAliases.end()) {
+                            for (NodeIndex arg : n.children) {
+                                if (!checkNode(ast, arg)) return false;
+                            }
+                            return true;
+                        }
+                    }
                     if ((callee.name == "push" || callee.name == "Push") && n.children.size() == 1) {
                         return checkNode(ast, callee.left) && checkNode(ast, n.children[0]);
                     }
@@ -269,6 +296,13 @@ public:
         for (NodeIndex ch : root.children) {
             if (ch == INVALID_NODE) continue;
             const ASTNode& node = ast.get(ch);
+            if (node.type == NodeType::IMPORT_STDLIB) {
+                if (node.name == "time" || node.name == "math" || node.name == "string" || node.name == "io") {
+                    std::string alias = node.paramNames.empty() ? node.name : node.paramNames[0];
+                    stdlibAliases_[alias] = node.name;
+                }
+                continue;
+            }
             if (node.type == NodeType::STRUCT_DECL) {
                 std::unordered_map<std::string, size_t> fmap;
                 for (size_t i = 0; i < node.paramNames.size(); ++i) {
@@ -326,6 +360,17 @@ public:
         int32_t topNextSlot = -8;
         for (NodeIndex s : topStmts) collectLocals(ast, s, topLocals, topNextSlot);
         for (NodeIndex s : topStmts) inferStmtKinds(ast, s, topKinds, topElems);
+        // Mirror top-level variables into RW BSS globals so functions can read/write them.
+        for (const auto& [name, slot] : topLocals) {
+            (void)slot;
+            if (!name.empty() && name[0] != '$' && globalAddrs_.size() < 500) {
+                globalAddrs_[name] = kElfBssAddr + 16ULL + globalAddrs_.size() * 8ULL;
+                auto kit = topKinds.find(name);
+                globalKinds_[name] = (kit == topKinds.end()) ? ValKind::INT : kit->second;
+                auto eit = topElems.find(name);
+                if (eit != topElems.end()) globalElems_[name] = eit->second;
+            }
+        }
         int32_t topFrame = alignFrame(-topNextSlot);
         if (topFrame > 0) {
             code.emit8(0x48); code.emit8(0x81); code.emit8(0xEC);
@@ -441,6 +486,10 @@ private:
     std::unordered_map<std::string, ValKind>* elems_ = nullptr;
     std::unordered_map<std::string, std::unordered_map<std::string, size_t>> structFields_;
     std::unordered_map<std::string, size_t> fieldOffsets_; // global fallback field->slot index
+    std::unordered_map<std::string, std::string> stdlibAliases_;
+    std::unordered_map<std::string, uint64_t> globalAddrs_;
+    std::unordered_map<std::string, ValKind> globalKinds_;
+    std::unordered_map<std::string, ValKind> globalElems_;
     ValKind curRetKind_ = ValKind::INT;
 
     size_t lookupFieldOffset(const std::string& name) {
@@ -652,6 +701,10 @@ private:
             case NodeType::MAP_LITERAL: return ValKind::MAP;
             case NodeType::STRUCT_INIT: return ValKind::STRUCT;
             case NodeType::MEMBER_ACCESS:
+                if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER) {
+                    auto mit = stdlibAliases_.find(ast.get(n.left).name);
+                    if (mit != stdlibAliases_.end() && mit->second == "math") return ValKind::FLOAT;
+                }
                 if (n.name == "length" || n.name == "len" || n.name == "Len") return ValKind::INT;
                 return ValKind::INT;
             case NodeType::INDEX_ACCESS: {
@@ -691,6 +744,23 @@ private:
                 if (n.left == INVALID_NODE) return ValKind::INT;
                 const ASTNode& c = ast.get(n.left);
                 if (c.type == NodeType::MEMBER_ACCESS) {
+                    if (c.left != INVALID_NODE && ast.get(c.left).type == NodeType::IDENTIFIER) {
+                        auto mit = stdlibAliases_.find(ast.get(c.left).name);
+                        if (mit != stdlibAliases_.end()) {
+                            const std::string& mod = mit->second;
+                            const std::string& fn = c.name;
+                            if (mod == "math") return ValKind::FLOAT;
+                            if (mod == "string") {
+                                if (fn == "charAt" || fn == "substring" || fn == "slice" ||
+                                    fn == "toUpperCase" || fn == "toUpper" || fn == "upper" ||
+                                    fn == "toLowerCase" || fn == "toLower" || fn == "lower" ||
+                                    fn == "trim") return ValKind::STRING;
+                                if (fn == "contains" || fn == "startsWith" || fn == "endsWith") return ValKind::BOOL;
+                                return ValKind::INT;
+                            }
+                            return ValKind::INT;
+                        }
+                    }
                     if (c.name == "push" || c.name == "Push") return ValKind::ARRAY;
                     return ValKind::INT;
                 }
@@ -850,6 +920,27 @@ private:
                 return true;
             }
             case NodeType::MEMBER_ACCESS: {
+                if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER) {
+                    auto mit = stdlibAliases_.find(ast.get(n.left).name);
+                    if (mit != stdlibAliases_.end() && mit->second == "math") {
+                        double c = 0.0;
+                        if (n.name == "PI" || n.name == "Pi") c = 3.14159265358979323846;
+                        else if (n.name == "E") c = 2.71828182845904523536;
+                        else if (n.name == "Tau" || n.name == "TAU") c = 6.28318530717958647692;
+                        else if (n.name == "Ln2") c = 0.69314718055994530942;
+                        else if (n.name == "Ln10") c = 2.30258509299404568402;
+                        else if (n.name == "Sqrt2") c = 1.41421356237309504880;
+                        else {
+                            err = "unsupported math constant in true AOT build: " + n.name;
+                            return false;
+                        }
+                        uint64_t bits = 0;
+                        std::memcpy(&bits, &c, sizeof(bits));
+                        emitMovRaxImm64(bits);
+                        outKind = ValKind::FLOAT;
+                        return true;
+                    }
+                }
                 ValKind bk = ValKind::INT;
                 if (!emitExpr(ast, n.left, bk, err)) return false;
                 if (n.name == "length" || n.name == "len" || n.name == "Len") {
@@ -936,14 +1027,22 @@ private:
             }
             case NodeType::IDENTIFIER: {
                 auto it = locals_->find(n.name);
-                if (it == locals_->end()) {
-                    err = "undefined variable in true AOT build: " + n.name;
-                    return false;
+                if (it != locals_->end()) {
+                    emitLoadSlot(it->second);
+                    auto kit = kinds_->find(n.name);
+                    outKind = (kit == kinds_->end()) ? ValKind::INT : kit->second;
+                    return true;
                 }
-                emitLoadSlot(it->second);
-                auto kit = kinds_->find(n.name);
-                outKind = (kit == kinds_->end()) ? ValKind::INT : kit->second;
-                return true;
+                auto git = globalAddrs_.find(n.name);
+                if (git != globalAddrs_.end()) {
+                    code.emit8(0x49); code.emit8(0xBB); code.emit64(git->second); // mov r11, addr
+                    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x03);         // mov rax, [r11]
+                    auto kit = globalKinds_.find(n.name);
+                    outKind = (kit == globalKinds_.end()) ? ValKind::INT : kit->second;
+                    return true;
+                }
+                err = "undefined variable in true AOT build: " + n.name;
+                return false;
             }
             case NodeType::UNARY_OP: {
                 ValKind k = ValKind::INT;
@@ -1117,6 +1216,12 @@ private:
             case NodeType::CALL: {
                 const ASTNode& callee = ast.get(n.left);
                 if (callee.type == NodeType::MEMBER_ACCESS) {
+                    if (callee.left != INVALID_NODE && ast.get(callee.left).type == NodeType::IDENTIFIER) {
+                        auto mit = stdlibAliases_.find(ast.get(callee.left).name);
+                        if (mit != stdlibAliases_.end()) {
+                            return emitStdlibCall(ast, mit->second, callee.name, n.children, outKind, err);
+                        }
+                    }
                     if ((callee.name == "push" || callee.name == "Push") && n.children.size() == 1) {
                         ValKind ak = ValKind::INT, vk = ValKind::INT;
                         if (!emitExpr(ast, callee.left, ak, err)) return false;
@@ -1343,6 +1448,272 @@ private:
         }
     }
 
+    bool emitStdlibCall(const AST& ast, const std::string& mod, const std::string& fn,
+                        const std::vector<NodeIndex>& args, ValKind& outKind, std::string& err) {
+        if (mod == "time") {
+            if (fn == "millis" || fn == "Now" || fn == "now" || fn == "nowMs") {
+                code.emitRel32Call(stubs.timeNowNs);
+                code.emit8(0x31); code.emit8(0xD2);
+                code.emit8(0xB9); code.emit32(1000000u);
+                code.emit8(0x48); code.emit8(0xF7); code.emit8(0xF1);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "micros" || fn == "nowUs") {
+                code.emitRel32Call(stubs.timeNowNs);
+                code.emit8(0x31); code.emit8(0xD2);
+                code.emit8(0xB9); code.emit32(1000u);
+                code.emit8(0x48); code.emit8(0xF7); code.emit8(0xF1);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "nanos" || fn == "Nano" || fn == "nowNs") {
+                code.emitRel32Call(stubs.timeNowNs);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "sleep" && args.size() == 1) {
+                ValKind ak = ValKind::INT;
+                if (!emitExpr(ast, args[0], ak, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.timeSleepMs);
+                outKind = ValKind::INT;
+                return true;
+            }
+            err = "unsupported time." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "io") {
+            if (fn == "print" || fn == "Println" || fn == "Print" || fn == "println") {
+                bool nl = (fn != "Print");
+                for (size_t i = 0; i < args.size(); ++i) {
+                    if (i > 0) code.emitRel32Call(stubs.printSpace);
+                    ValKind ak = ValKind::INT;
+                    if (!emitExpr(ast, args[i], ak, err)) return false;
+                    if (ak == ValKind::FLOAT) {
+                        emitRaxToXmm0(ValKind::FLOAT);
+                        code.emitRel32Call(stubs.printFloat);
+                    } else if (ak == ValKind::STRING) {
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                        code.emitRel32Call(stubs.printStr);
+                    } else if (ak == ValKind::ARRAY) {
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                        code.emit8(0xBE);
+                        code.emit32(static_cast<uint32_t>(printArrElemCode(exprElemKind(ast, args[i], *kinds_, *elems_))));
+                        code.emitRel32Call(stubs.printArr);
+                    } else {
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                        code.emitRel32Call(stubs.printInt);
+                    }
+                }
+                if (nl) code.emitRel32Call(stubs.printNewline);
+                emitMovRaxImm64(0);
+                outKind = ValKind::INT;
+                return true;
+            }
+            err = "unsupported io." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "math") {
+            if ((fn == "Sqrt" || fn == "sqrt") && args.size() == 1) {
+                ValKind ak = ValKind::INT;
+                if (!emitExpr(ast, args[0], ak, err)) return false;
+                emitRaxToXmm0(ak);
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x51); code.emit8(0xC0); // sqrtsd xmm0, xmm0
+                emitXmm0ToRax();
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            if ((fn == "Abs" || fn == "abs") && args.size() == 1) {
+                ValKind ak = ValKind::INT;
+                if (!emitExpr(ast, args[0], ak, err)) return false;
+                if (ak != ValKind::FLOAT) {
+                    emitRaxToXmm0(ak);
+                    emitXmm0ToRax();
+                }
+                code.emit8(0x48); code.emit8(0xB9); code.emit64(0x7FFFFFFFFFFFFFFFULL);
+                code.emit8(0x48); code.emit8(0x21); code.emit8(0xC8);
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            if ((fn == "Round" || fn == "round" || fn == "Floor" || fn == "floor" ||
+                 fn == "Ceil" || fn == "ceil" || fn == "Trunc" || fn == "trunc") && args.size() == 1) {
+                ValKind ak = ValKind::INT;
+                if (!emitExpr(ast, args[0], ak, err)) return false;
+                emitRaxToXmm0(ak);
+                uint8_t mode = 0; // nearest
+                if (fn == "Floor" || fn == "floor") mode = 1;
+                else if (fn == "Ceil" || fn == "ceil") mode = 2;
+                else if (fn == "Trunc" || fn == "trunc") mode = 3;
+                // SSE4.1 roundsd xmm0, xmm0, mode (part of x86-64-v2 baseline)
+                code.emit8(0x66); code.emit8(0x0F); code.emit8(0x3A); code.emit8(0x0B); code.emit8(0xC0); code.emit8(mode);
+                emitXmm0ToRax();
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            if ((fn == "Min" || fn == "min" || fn == "Max" || fn == "max") && args.size() == 2) {
+                ValKind lk = ValKind::INT, rk = ValKind::INT;
+                if (!emitExpr(ast, args[0], lk, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], rk, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC1);
+                code.emit8(0x58);
+                emitRaxToXmm0(lk);
+                if (rk == ValKind::FLOAT) {
+                    code.emit8(0x66); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x6E); code.emit8(0xC9);
+                } else {
+                    code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2A); code.emit8(0xC9);
+                }
+                uint8_t op = (fn == "Min" || fn == "min") ? 0x5D : 0x5F;
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(op); code.emit8(0xC1);
+                emitXmm0ToRax();
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            if ((fn == "Sin" || fn == "sin" || fn == "Cos" || fn == "cos" ||
+                 fn == "Tan" || fn == "tan" || fn == "Log" || fn == "log" ||
+                 fn == "Exp" || fn == "exp") && args.size() == 1) {
+                ValKind ak = ValKind::INT;
+                if (!emitExpr(ast, args[0], ak, err)) return false;
+                emitRaxToXmm0(ak);
+                emitXmm0ToRax();
+                code.emit8(0x50);                                     // push double bits
+                code.emit8(0xDD); code.emit8(0x04); code.emit8(0x24); // fld qword [rsp]
+                if (fn == "Sin" || fn == "sin") {
+                    code.emit8(0xD9); code.emit8(0xFE);               // fsin
+                } else if (fn == "Cos" || fn == "cos") {
+                    code.emit8(0xD9); code.emit8(0xFF);               // fcos
+                } else if (fn == "Tan" || fn == "tan") {
+                    code.emit8(0xD9); code.emit8(0xF2);               // fptan
+                    code.emit8(0xDD); code.emit8(0xD8);               // fstp st0 (pop 1.0)
+                } else if (fn == "Log" || fn == "log") {
+                    code.emit8(0xD9); code.emit8(0xED);               // fldln2
+                    code.emit8(0xD9); code.emit8(0xC9);               // fxch st1
+                    code.emit8(0xD9); code.emit8(0xF1);               // fyl2x
+                } else {
+                    // exp(x) = 2^(x * log2(e))
+                    code.emit8(0xD9); code.emit8(0xEA);               // fldl2e
+                    code.emit8(0xDE); code.emit8(0xC9);               // fmulp
+                    code.emit8(0xD9); code.emit8(0xC0);               // fld st0
+                    code.emit8(0xD9); code.emit8(0xFC);               // frndint
+                    code.emit8(0xDC); code.emit8(0xE9);               // fsubr st1, st0
+                    code.emit8(0xD9); code.emit8(0xC9);               // fxch
+                    code.emit8(0xD9); code.emit8(0xF0);               // f2xm1
+                    code.emit8(0xD9); code.emit8(0xE8);               // fld1
+                    code.emit8(0xDE); code.emit8(0xC1);               // faddp
+                    code.emit8(0xD9); code.emit8(0xFD);               // fscale
+                    code.emit8(0xDD); code.emit8(0xD9);               // fstp st1
+                }
+                code.emit8(0xDD); code.emit8(0x1C); code.emit8(0x24); // fstp qword [rsp]
+                code.emit8(0x58);                                     // pop rax
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            err = "unsupported math." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "string") {
+            if ((fn == "length" || fn == "Len" || fn == "len") && args.size() == 1) {
+                ValKind ak = ValKind::INT;
+                if (!emitExpr(ast, args[0], ak, err)) return false;
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x40); code.emit8(8);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "charAt" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.strCharAt);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "charCodeAt" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.strCharCodeAt);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "substring" || fn == "slice") && args.size() == 3) {
+                ValKind a = ValKind::INT, b = ValKind::INT, c = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[2], c, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2); // rdx = len
+                code.emit8(0x5E);                                     // rsi = start
+                code.emit8(0x5F);                                     // rdi = s
+                if (fn == "substring") {
+                    code.emit8(0x48); code.emit8(0x01); code.emit8(0xF2); // end = start + len
+                }
+                code.emitRel32Call(stubs.strSubstr);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if ((fn == "indexOf" || fn == "contains") && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.strIndexOf);
+                if (fn == "contains") {
+                    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+                    code.emit8(0x0F); code.emit8(0x99); code.emit8(0xC0);
+                    code.emit8(0x0F); code.emit8(0xB6); code.emit8(0xC0);
+                    outKind = ValKind::BOOL;
+                } else {
+                    outKind = ValKind::INT;
+                }
+                return true;
+            }
+            if ((fn == "startsWith" || fn == "endsWith") && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(fn == "startsWith" ? stubs.strStartsWith : stubs.strEndsWith);
+                outKind = ValKind::BOOL;
+                return true;
+            }
+            if ((fn == "toUpperCase" || fn == "toUpper" || fn == "upper" ||
+                 fn == "toLowerCase" || fn == "toLower" || fn == "lower") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                bool up = (fn == "toUpperCase" || fn == "toUpper" || fn == "upper");
+                code.emit8(0xBE); code.emit32(up ? 1u : 0u);
+                code.emitRel32Call(stubs.strToCase);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "trim" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.strTrim);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            err = "unsupported string." + fn + " in true AOT build";
+            return false;
+        }
+        err = "unsupported stdlib module in true AOT build: " + mod;
+        return false;
+    }
+
     bool emitStmt(const AST& ast, NodeIndex idx, std::string& err) {
         if (idx == INVALID_NODE || idx >= ast.size()) return true;
         const ASTNode& n = ast.get(idx);
@@ -1370,6 +1741,12 @@ private:
                     (*elems_)[n.name] = exprElemKind(ast, n.left, *kinds_, *elems_);
                 }
                 emitStoreSlot((*locals_)[n.name]);
+                auto git = globalAddrs_.find(n.name);
+                if (git != globalAddrs_.end()) {
+                    code.emit8(0x49); code.emit8(0xBB); code.emit64(git->second);
+                    code.emit8(0x49); code.emit8(0x89); code.emit8(0x03);
+                    globalKinds_[n.name] = targetKind;
+                }
                 return true;
             }
             case NodeType::INDEX_ASSIGN: {
