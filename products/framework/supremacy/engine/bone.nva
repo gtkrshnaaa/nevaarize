@@ -9,6 +9,38 @@ function escapeHtml(raw: string): string {
     return out
 }
 
+function escapeNvaString(raw: string): string {
+    out: string = s.replace(raw, "\\", "\\\\")
+    out = s.replace(out, "\"", "\\\"")
+    out = s.replace(out, "\n", "\\n")
+    out = s.replace(out, "\r", "\\r")
+    out = s.replace(out, "\t", "\\t")
+    return out
+}
+
+function stripComments(tpl: string): string {
+    cur: string = tpl
+    openTag: string = "{{--"
+    closeTag: string = "--}}"
+    while (true) {
+        startIdx: int = s.indexOf(cur, openTag)
+        if (startIdx < 0) {
+            return cur
+        }
+        afterStart: int = startIdx + len(openTag)
+        rest: string = s.substring(cur, afterStart, len(cur) - afterStart)
+        relEnd: int = s.indexOf(rest, closeTag)
+        if (relEnd < 0) {
+            return cur
+        }
+        prefix: string = s.substring(cur, 0, startIdx)
+        suffixStart: int = afterStart + relEnd + len(closeTag)
+        suffix: string = s.substring(cur, suffixStart, len(cur) - suffixStart)
+        cur = prefix + suffix
+    }
+    return cur
+}
+
 function renderVar(tpl: string, key: string, value: string): string {
     token: string = "{{ " + key + " }}"
     return s.replace(tpl, token, escapeHtml(value))
@@ -21,7 +53,41 @@ function renderRaw(tpl: string, key: string, value: string): string {
 
 function renderIf(tpl: string, flagName: string, condition: bool): string {
     openTag: string = "@if(" + flagName + ")"
+    elseTag: string = "@else"
     closeTag: string = "@endif"
+    startIdx: int = s.indexOf(tpl, openTag)
+    if (startIdx < 0) {
+        return tpl
+    }
+    bodyStart: int = startIdx + len(openTag)
+    afterOpen: string = s.substring(tpl, bodyStart, len(tpl) - bodyStart)
+    relEnd: int = s.indexOf(afterOpen, closeTag)
+    if (relEnd < 0) {
+        return tpl
+    }
+    prefix: string = s.substring(tpl, 0, startIdx)
+    block: string = s.substring(afterOpen, 0, relEnd)
+    suffixStart: int = bodyStart + relEnd + len(closeTag)
+    suffix: string = s.substring(tpl, suffixStart, len(tpl) - suffixStart)
+    elseIdx: int = s.indexOf(block, elseTag)
+    if (elseIdx >= 0) {
+        trueBranch: string = s.substring(block, 0, elseIdx)
+        falseStart: int = elseIdx + len(elseTag)
+        falseBranch: string = s.substring(block, falseStart, len(block) - falseStart)
+        if (condition) {
+            return prefix + trueBranch + suffix
+        }
+        return prefix + falseBranch + suffix
+    }
+    if (condition) {
+        return prefix + block + suffix
+    }
+    return prefix + suffix
+}
+
+function renderFor(tpl: string, itemName: string, items: array<string>): string {
+    openTag: string = "@for(" + itemName + ")"
+    closeTag: string = "@endfor"
     startIdx: int = s.indexOf(tpl, openTag)
     if (startIdx < 0) {
         return tpl
@@ -36,8 +102,44 @@ function renderIf(tpl: string, flagName: string, condition: bool): string {
     inner: string = s.substring(afterOpen, 0, relEnd)
     suffixStart: int = bodyStart + relEnd + len(closeTag)
     suffix: string = s.substring(tpl, suffixStart, len(tpl) - suffixStart)
-    if (condition) {
-        return prefix + inner + suffix
+    acc: string = ""
+    i: int = 0
+    while (i < len(items)) {
+        acc = acc + renderVar(inner, itemName, items[i])
+        i = i + 1
     }
-    return prefix + suffix
+    return prefix + acc + suffix
+}
+
+function extractSection(tpl: string, sectionName: string): string {
+    openTag: string = "@section(" + sectionName + ")"
+    closeTag: string = "@endsection"
+    startIdx: int = s.indexOf(tpl, openTag)
+    if (startIdx < 0) {
+        return ""
+    }
+    bodyStart: int = startIdx + len(openTag)
+    afterOpen: string = s.substring(tpl, bodyStart, len(tpl) - bodyStart)
+    relEnd: int = s.indexOf(afterOpen, closeTag)
+    if (relEnd < 0) {
+        return ""
+    }
+    return s.substring(afterOpen, 0, relEnd)
+}
+
+function renderLayout(layoutTpl: string, pageTpl: string, sectionName: string): string {
+    yieldTag: string = "@yield(" + sectionName + ")"
+    content: string = extractSection(pageTpl, sectionName)
+    return s.replace(layoutTpl, yieldTag, content)
+}
+
+function renderInclude(tpl: string, partialName: string, partialBody: string): string {
+    tag: string = "@include(" + partialName + ")"
+    return s.replace(tpl, tag, partialBody)
+}
+
+function compileToNvaFunction(fnName: string, rawTpl: string): string {
+    cleaned: string = stripComments(rawTpl)
+    escaped: string = escapeNvaString(cleaned)
+    return "function " + fnName + "(): string {\n    return \"" + escaped + "\"\n}\n"
 }

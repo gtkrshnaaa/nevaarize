@@ -18,11 +18,23 @@ function assertEqStr(label: string, got: string, expected: string): int {
 function main(): void {
     fails: int = 0
 
-    // bone escaping, raw, and @if
+    // bone escaping, raw, comments, @if/@else, @for, @section/@yield, @include, compileToNvaFunction
     fails = fails + assertEqStr("bone.renderVar", bone.renderVar("<h1>{{ t }}</h1>", "t", "A <B>"), "<h1>A &lt;B&gt;</h1>")
     fails = fails + assertEqStr("bone.renderRaw", bone.renderRaw("<div>{{{ h }}}</div>", "h", "<b>ok</b>"), "<div><b>ok</b></div>")
+    fails = fails + assertEqStr("bone.stripComments", bone.stripComments("hi{{-- secret --}}!"), "hi!")
     fails = fails + assertEqStr("bone.renderIf(true)", bone.renderIf("a@if(show)b@endifc", "show", true), "abc")
     fails = fails + assertEqStr("bone.renderIf(false)", bone.renderIf("a@if(show)b@endifc", "show", false), "ac")
+    fails = fails + assertEqStr("bone.renderIfElse(true)", bone.renderIf("@if(ok)YES@elseNO@endif", "ok", true), "YES")
+    fails = fails + assertEqStr("bone.renderIfElse(false)", bone.renderIf("@if(ok)YES@elseNO@endif", "ok", false), "NO")
+    items: array<string> = ["fast", "<safe>"]
+    fails = fails + assertEqStr("bone.renderFor", bone.renderFor("<ul>@for(x)<li>{{ x }}</li>@endfor</ul>", "x", items), "<ul><li>fast</li><li>&lt;safe&gt;</li></ul>")
+    pageTpl: string = "@section(body)<p>{{ msg }}</p>@endsection"
+    layoutTpl: string = "<div>@yield(body)</div>"
+    renderedLayout: string = bone.renderLayout(layoutTpl, pageTpl, "body")
+    fails = fails + assertEqStr("bone.renderLayout", bone.renderVar(renderedLayout, "msg", "Hi"), "<div><p>Hi</p></div>")
+    fails = fails + assertEqStr("bone.renderInclude", bone.renderInclude("[@include(nav)]", "nav", "<a>Home</a>"), "[<a>Home</a>]")
+    compiled: string = bone.compileToNvaFunction("renderHome", "<h1>{{-- c --}}ok</h1>")
+    fails = fails + assertEqStr("bone.compileToNvaFunction", compiled, "function renderHome(): string {\n    return \"<h1>ok</h1>\"\n}\n")
 
     // router exact, :param, wildcard, miss
     routes = [

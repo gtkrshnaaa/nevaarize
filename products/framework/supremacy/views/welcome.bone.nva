@@ -1,11 +1,15 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>{{ title }}</title>
-</head>
-<body>
+{{-- Supremacy default welcome view --}}
+@section(title){{ title }}@endsection
+@section(content)
+<main>
     <h1>{{ title }}</h1>
     <p>{{ message }}</p>
-</body>
-</html>
+    @if(showFeatures)
+    <ul>
+        @for(item)<li>{{ item }}</li>@endfor
+    </ul>
+    @else
+    <p>Minimal API mode active.</p>
+    @endif
+</main>
+@endsection
