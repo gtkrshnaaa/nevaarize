@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 290-reorganize-supremacy-mvc-engine-layout.md
-- ID: 290
+- Task: 292-revert-cli-path-coupling-and-policy.md
+- ID: 292
 - Status: done
 - Goal: none
