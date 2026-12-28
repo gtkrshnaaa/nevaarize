@@ -76,7 +76,11 @@
                             <a href="/">View Public Site</a>
                         </div>
                     </details>
-                    <span class="admin-page-label">@yield(title)</span>
+                    <nav class="breadcrumb admin-breadcrumb" aria-label="Breadcrumb">
+                        <a href="/admin">CMS</a>
+                        <span class="bc-sep" aria-hidden="true">/</span>
+                        <span class="bc-current">@yield(title)</span>
+                    </nav>
                 </div>
                 <details class="user-menu">
                     <summary class="user-trigger" aria-label="User menu">

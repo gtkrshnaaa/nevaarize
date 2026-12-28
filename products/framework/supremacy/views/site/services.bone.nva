@@ -1,5 +1,6 @@
 @section(title)Services@endsection
 @section(content)
+<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="bc-sep" aria-hidden="true">/</span><span class="bc-current">Services</span></nav>
 <div class="eyebrow">Advisory &amp; Delivery</div>
 <h1>Engineering Services</h1>
 <p class="lead">Architecture audits, zero-dependency migrations, and automated content pipelines.</p>

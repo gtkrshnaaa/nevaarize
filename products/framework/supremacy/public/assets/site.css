@@ -440,6 +440,20 @@ body.admin-body{background:var(--surface)}
 }
 .admin-topbar-left{display:flex;align-items:center;gap:12px}
 .admin-page-label{font-size:15px;font-weight:650;color:var(--text);letter-spacing:-.01em}
+.breadcrumb{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+  font-size:13px;
+  color:var(--muted);
+  margin:0 0 18px;
+}
+.breadcrumb a{color:var(--text-secondary);font-weight:500;transition:color .15s ease}
+.breadcrumb a:hover{color:var(--text)}
+.bc-sep{color:var(--border-strong);user-select:none}
+.bc-current{color:var(--text);font-weight:600;overflow-wrap:anywhere}
+.admin-breadcrumb{margin:0;font-size:14px}
 .admin-mobile-nav{display:none;position:relative}
 .admin-drawer{left:0;right:auto;top:50px}
 

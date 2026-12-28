@@ -1,5 +1,6 @@
 @section(title)Sign In@endsection
 @section(content)
+<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="bc-sep" aria-hidden="true">/</span><span class="bc-current">Sign In</span></nav>
 <div class="eyebrow">CMS Access</div>
 <h1>Sign In to Kestrel CMS</h1>
 <p class="lead">Authenticated session required to manage articles, products, services, and AI drafts.</p>
