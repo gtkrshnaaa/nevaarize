@@ -2408,6 +2408,47 @@ private:
                 outKind = ValKind::INT;
                 return true;
             }
+            if (fn == "ioUringSetup" && args.size() == 1) {
+                ValKind k = ValKind::INT;
+                if (!emitExpr(ast, args[0], k, err)) return false;
+                // struct io_uring_params = 120 bytes zeroed on stack
+                code.emit8(0x48); code.emit8(0x81); code.emit8(0xEC); code.emit32(128);
+                code.emit8(0x49); code.emit8(0x89); code.emit8(0xC0); // r8 = entries
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xE7);
+                code.emit8(0xB9); code.emit32(128);
+                code.emit8(0x31); code.emit8(0xC0);
+                code.emit8(0xF3); code.emit8(0xAA);
+                code.emit8(0x4C); code.emit8(0x89); code.emit8(0xC7); // rdi = entries
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xE6); // rsi = &params
+                code.emit8(0xB8); code.emit32(425);                   // SYS_io_uring_setup
+                code.emit8(0x0F); code.emit8(0x05);
+                code.emit8(0x48); code.emit8(0x81); code.emit8(0xC4); code.emit32(128);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "ioUringSupported" && args.empty()) {
+                code.emit8(0x48); code.emit8(0x81); code.emit8(0xEC); code.emit32(128);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xE7);
+                code.emit8(0xB9); code.emit32(128);
+                code.emit8(0x31); code.emit8(0xC0);
+                code.emit8(0xF3); code.emit8(0xAA);
+                code.emit8(0xBF); code.emit32(2);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xE6);
+                code.emit8(0xB8); code.emit32(425); // SYS_io_uring_setup
+                code.emit8(0x0F); code.emit8(0x05);
+                code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+                code.emit8(0x0F); code.emit8(0x88); size_t jUrNo = code.offset(); code.emit32(0);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emit8(0xB8); code.emit32(3); code.emit8(0x0F); code.emit8(0x05); // close(fd)
+                code.emit8(0xB8); code.emit32(1);
+                code.emit8(0xE9); size_t jUrDone = code.offset(); code.emit32(0);
+                code.patchRel32(jUrNo, code.offset());
+                code.emit8(0x31); code.emit8(0xC0);
+                code.patchRel32(jUrDone, code.offset());
+                code.emit8(0x48); code.emit8(0x81); code.emit8(0xC4); code.emit32(128);
+                outKind = ValKind::INT;
+                return true;
+            }
             err = "unsupported baremetal." + fn + " in true AOT build";
             return false;
         }
@@ -3621,6 +3662,10 @@ private:
                 if (!emitExpr(ast, args[0], a, err)) return false;
                 code.emit8(0x50);
                 if (!emitExpr(ast, args[1], al, err)) return false;
+                if (al == ValKind::INT) {
+                    code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2A); code.emit8(0xC0);
+                    code.emit8(0x66); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x7E); code.emit8(0xC0);
+                }
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
                 code.emit8(0x5F);
                 code.emitRel32Call(stubs.aiRelu);
