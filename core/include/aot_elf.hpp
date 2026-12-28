@@ -167,6 +167,10 @@ struct RuntimeStubs {
     size_t harnessCloseUnix = 0;    // no args -> rax=1
     size_t httpMakeResponse = 0;    // rdi=status, rsi=headers, rdx=body -> rax=MapObj*
     size_t httpMakeStats = 0;       // no args -> rax=MapObj*
+    size_t aiRandU = 0;             // rdi=count -> rax=ArrObj* of [0,1) doubles (SYS_getrandom)
+    size_t aiSoftmax = 0;           // rdi=ArrObj* -> rax=ArrObj* (stable exp/sum)
+    size_t clawCrawlFile = 0;       // rdi=path -> rax=ArrObj* of MapObj* {"tag","text","attrs"}
+    size_t clawSelect = 0;          // rdi=ArrObj*, rsi=selector -> rax=ArrObj*
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

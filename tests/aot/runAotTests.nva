@@ -244,8 +244,15 @@ function main(): void {
     sys.writeAtomic(s37, "import stdlib harness as h\nimport stdlib http as http\nfunction main(): void {\n    h.metricAdd(\"reqs\", 3)\n    h.metricAdd(\"reqs\", 2)\n    print(h.metricRender())\n    res = http.Response(201, {}, \"created\")\n    print(res[\"status\"], res[\"body\"])\n}\nmain()\n")
     checkTrueAot(bin, s37, o37, "harness_metrics_and_http_response", "reqs 5\n\n201 created")
 
+    s38 = sys.join(workDir, "softmaxclaw.nva")
+    o38 = sys.join(workDir, "softmaxclaw")
+    htmlPath = sys.join(workDir, "page.html")
+    sys.writeAtomic(htmlPath, "<div><p>hi</p><p>bye</p></div>")
+    sys.writeAtomic(s38, "import stdlib ai as ai\nimport stdlib math as m\nimport stdlib claw as claw\nfunction main(): void {\n    sm = ai.Softmax([0.0, 0.0])\n    print(m.Round(sm[0] * 100.0), m.Round(sm[1] * 100.0))\n    u = ai.RandU(1, 3)\n    print(len(u), u[0] >= 0.0)\n    els = claw.CrawlFile(\"" + htmlPath + "\")\n    ps = claw.Select(els, \"p\")\n    print(len(ps))\n}\nmain()\n")
+    checkTrueAot(bin, s38, o38, "ai_softmax_randu_and_claw_html", "50.0 50.0\n3 1\n2")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 37/37")
+    print("[SUMMARY] G011/G012 true AOT suite: 38/38")
 }
 
 main()

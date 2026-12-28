@@ -3481,7 +3481,18 @@ private:
             return false;
         }
         if (mod == "ai") {
-            if ((fn == "Zeros" || fn == "RandU" || fn == "RandN") && args.size() == 2) {
+            if (fn == "RandU" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x5F);
+                code.emit8(0x48); code.emit8(0x0F); code.emit8(0xAF); code.emit8(0xF8);
+                code.emitRel32Call(stubs.aiRandU);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if ((fn == "Zeros" || fn == "RandN") && args.size() == 2) {
                 ValKind a = ValKind::INT, b = ValKind::INT;
                 if (!emitExpr(ast, args[0], a, err)) return false;
                 code.emit8(0x50);
@@ -3576,7 +3587,15 @@ private:
                 outKind = ValKind::FLOAT;
                 return true;
             }
-            if ((fn == "ReLU" || fn == "GELU" || fn == "SiLU" || fn == "Softmax") && args.size() == 1) {
+            if (fn == "Softmax" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.aiSoftmax);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if ((fn == "ReLU" || fn == "GELU" || fn == "SiLU") && args.size() == 1) {
                 ValKind a = ValKind::INT;
                 if (!emitExpr(ast, args[0], a, err)) return false;
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
@@ -3840,11 +3859,22 @@ private:
             return false;
         }
         if (mod == "claw") {
-            if ((fn == "CrawlFile" && args.size() == 1) || (fn == "Select" && args.size() == 2)) {
-                ValKind a = ValKind::INT;
-                for (NodeIndex arg : args) if (!emitExpr(ast, arg, a, err)) return false;
-                code.emit8(0x31); code.emit8(0xFF);
-                code.emitRel32Call(stubs.arrAlloc);
+            if (fn == "CrawlFile" && args.size() == 1) {
+                ValKind a = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.clawCrawlFile);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "Select" && args.size() == 2) {
+                ValKind a = ValKind::ARRAY, b = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.clawSelect);
                 outKind = ValKind::ARRAY;
                 return true;
             }
