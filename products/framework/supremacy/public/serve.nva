@@ -6,6 +6,7 @@ import "../app/middleware/requestLog.nva" as reqLog
 import "../app/controllers/siteController.nva" as siteCtrl
 import "../app/controllers/authController.nva" as authCtrl
 import "../app/controllers/adminController.nva" as adminCtrl
+import "../app/controllers/opsController.nva" as opsCtrl
 import "../app/controllers/apiController.nva" as apiCtrl
 
 function mReqLog(req: any) { return reqLog.handle(req) }
@@ -25,9 +26,17 @@ function cArticleCreate(req: any) { return adminCtrl.createArticle(req) }
 function cArticleUpdate(req: any) { return adminCtrl.updateArticle(req) }
 function cArticleDelete(req: any) { return adminCtrl.deleteArticle(req) }
 function cProductCreate(req: any) { return adminCtrl.createProduct(req) }
+function cProductUpdate(req: any) { return adminCtrl.updateProduct(req) }
 function cProductDelete(req: any) { return adminCtrl.deleteProduct(req) }
 function cServiceCreate(req: any) { return adminCtrl.createService(req) }
+function cServiceUpdate(req: any) { return adminCtrl.updateService(req) }
 function cServiceDelete(req: any) { return adminCtrl.deleteService(req) }
+function cQueueWork(req: any) { return opsCtrl.runQueue(req) }
+function cQueueRetry(req: any) { return opsCtrl.retryQueue(req) }
+function cScheduleRun(req: any) { return opsCtrl.runSchedule(req) }
+function cUserCreate(req: any) { return opsCtrl.createUser(req) }
+function cUserRole(req: any) { return opsCtrl.updateUserRole(req) }
+function cUserDelete(req: any) { return opsCtrl.deleteUser(req) }
 function cApiHealth(req: any) { return apiCtrl.health(req) }
 function cApiProducts(req: any) { return apiCtrl.products(req) }
 function cApiServices(req: any) { return apiCtrl.services(req) }
@@ -59,9 +68,17 @@ function main(): void {
     srv.Route(server, "POST", "/admin/articles/update", cArticleUpdate)
     srv.Route(server, "POST", "/admin/articles/delete", cArticleDelete)
     srv.Route(server, "POST", "/admin/products", cProductCreate)
+    srv.Route(server, "POST", "/admin/products/update", cProductUpdate)
     srv.Route(server, "POST", "/admin/products/delete", cProductDelete)
     srv.Route(server, "POST", "/admin/services", cServiceCreate)
+    srv.Route(server, "POST", "/admin/services/update", cServiceUpdate)
     srv.Route(server, "POST", "/admin/services/delete", cServiceDelete)
+    srv.Route(server, "POST", "/admin/queue/work", cQueueWork)
+    srv.Route(server, "POST", "/admin/queue/retry", cQueueRetry)
+    srv.Route(server, "POST", "/admin/schedule/run", cScheduleRun)
+    srv.Route(server, "POST", "/admin/users", cUserCreate)
+    srv.Route(server, "POST", "/admin/users/role", cUserRole)
+    srv.Route(server, "POST", "/admin/users/delete", cUserDelete)
     srv.Route(server, "GET", "/assets/*", cAsset)
     srv.Route(server, "GET", "/api/health", cApiHealth)
     srv.Route(server, "GET", "/api/products", cApiProducts)

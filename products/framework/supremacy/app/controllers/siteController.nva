@@ -4,6 +4,7 @@ import stdlib string as s
 import "../../engine/assets.nva" as assets
 import "../../engine/bone.nva" as bone
 import "../../engine/errors.nva" as errors
+import "../../engine/query.nva" as queryEngine
 import "../models/article.nva" as articleModel
 import "../models/catalog.nva" as catalog
 import "./shared.nva" as shared
@@ -39,12 +40,54 @@ function services(req: any) {
     return shared.htmlResp(200, html)
 }
 
+function renderPaginationLinks(basePath: string, qText: string, page: int, totalPages: int, hasPrev: bool, hasNext: bool): string {
+    if (totalPages <= 1) {
+        return ""
+    }
+    html: string = "<nav style=\"display:flex;gap:10px;align-items:center;margin-top:20px\">"
+    qParam: string = ""
+    if (len(qText) > 0) {
+        qParam = "&q=" + bone.escapeHtml(qText)
+    }
+    if (hasPrev) {
+        html = html + "<a class=\"btn\" href=\"" + basePath + "?page=" + str(page - 1) + qParam + "\">Previous</a>"
+    }
+    html = html + "<span class=\"meta\">Page " + str(page) + " of " + str(totalPages) + "</span>"
+    if (hasNext) {
+        html = html + "<a class=\"btn\" href=\"" + basePath + "?page=" + str(page + 1) + qParam + "\">Next</a>"
+    }
+    html = html + "</nav>"
+    return html
+}
+
 function blog(req: any) {
     vr = shared.renderSite("blog")
     if (!vr.ok) {
         return shared.errorPage(500, "Template Load Error", vr.error, req, "Verify views/blog.bone.nva exists.")
     }
-    html: string = bone.renderRaw(vr.html, "itemsHtml", shared.renderArticleCards(articleModel.all()))
+    qText: string = ""
+    page: int = 1
+    perPage: int = 4
+    q = req["query"]
+    if (type(q) == 6) {
+        qText = shared.fieldStr(q, "q", "")
+        pageStr: string = shared.fieldStr(q, "page", "1")
+        if (len(pageStr) > 0) {
+            page = int(pageStr)
+        }
+    }
+    paged = queryEngine.queryCollection("../storage/data/articles.json", "", "", "title", qText, "publishedAt", "desc", page, perPage)
+    hasPrev: bool = false
+    if (paged["hasPrev"]) {
+        hasPrev = true
+    }
+    hasNext: bool = false
+    if (paged["hasNext"]) {
+        hasNext = true
+    }
+    html: string = bone.renderVar(vr.html, "query", qText)
+    html = bone.renderRaw(html, "itemsHtml", shared.renderArticleCards(paged["items"]))
+    html = bone.renderRaw(html, "paginationHtml", renderPaginationLinks("/blog", qText, paged["page"], paged["totalPages"], hasPrev, hasNext))
     return shared.htmlResp(200, html)
 }
 

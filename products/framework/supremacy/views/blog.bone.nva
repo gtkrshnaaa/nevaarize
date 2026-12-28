@@ -3,5 +3,11 @@
 <div class="eyebrow">Engineering Journal</div>
 <h1>Articles &amp; Blog</h1>
 <p class="lead">Published insights on systems engineering, reliability, and CMS automation.</p>
+<form method="GET" action="/blog" style="display:flex;gap:10px;margin:18px 0 24px;flex-wrap:wrap">
+    <input name="q" type="text" value="{{ query }}" placeholder="Search articles by title..." style="max-width:340px">
+    <button class="btn btn-primary" type="submit">Search</button>
+    <a class="btn" href="/blog">Reset</a>
+</form>
 <div class="grid">{{{ itemsHtml }}}</div>
+{{{ paginationHtml }}}
 @endsection

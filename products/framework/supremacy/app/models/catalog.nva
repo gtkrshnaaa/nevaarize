@@ -12,12 +12,20 @@ function allProducts() {
     return store.loadCollection(productsPath())
 }
 
+function findProduct(slug: string) {
+    return store.findBySlug(allProducts(), slug)
+}
+
 function productExists(slug: string): bool {
     return store.slugExists(productsPath(), slug)
 }
 
 function createProduct(item: any) {
     return store.appendItem(productsPath(), item)
+}
+
+function updateProduct(slug: string, item: any) {
+    return store.updateBySlug(productsPath(), slug, item)
 }
 
 function removeProduct(slug: string) {
@@ -28,12 +36,20 @@ function allServices() {
     return store.loadCollection(servicesPath())
 }
 
+function findService(slug: string) {
+    return store.findBySlug(allServices(), slug)
+}
+
 function serviceExists(slug: string): bool {
     return store.slugExists(servicesPath(), slug)
 }
 
 function createService(item: any) {
     return store.appendItem(servicesPath(), item)
+}
+
+function updateService(slug: string, item: any) {
+    return store.updateBySlug(servicesPath(), slug, item)
 }
 
 function removeService(slug: string) {
