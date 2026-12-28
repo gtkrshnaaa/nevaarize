@@ -840,127 +840,145 @@ int runBuildCli(const std::vector<std::string>& args, const char* exePath) {
 
     std::string source;
     if (!readFileText(inputPath, source)) {
-        BuildDiagnostic d{"error", "io.read", inputPath, 0, 0,
+        BuildDiagnostic d{"error", "user", "io.read", inputPath, 0, 0,
                           "could not read input file", "verify the path exists and is readable"};
         renderBuildDiagnostics({d}, "", jsonDiag);
         renderBuildSummary(1, 0, inputPath, jsonDiag);
         return 1;
     }
 
-    Lexer lexer(source);
-    auto tokens = lexer.tokenize();
-    if (!lexer.errors().empty()) {
-        std::vector<BuildDiagnostic> diags;
-        for (const auto& msg : lexer.errors()) {
-            int32_t ln = 0, col = 0;
-            extractLineCol(msg, ln, col);
-            diags.push_back({"error", "lex.invalid", inputPath, ln, col, msg,
-                             "fix the invalid token or identifier (no underscores allowed)"});
-        }
-        renderBuildDiagnostics(diags, source, jsonDiag);
-        renderBuildSummary(diags.size(), 0, inputPath, jsonDiag);
-        return 1;
-    }
-    Parser parser(tokens, source);
-    parser.parse();
-    if (parser.hasErrors()) {
-        std::vector<BuildDiagnostic> diags;
-        for (const auto& msg : parser.errors()) {
-            int32_t ln = 0, col = 0;
-            extractLineCol(msg, ln, col);
-            diags.push_back({"error", "parse.syntax", inputPath, ln, col, msg,
-                             "check matching braces, parentheses, and statement syntax"});
-        }
-        renderBuildDiagnostics(diags, source, jsonDiag);
-        renderBuildSummary(diags.size(), 0, inputPath, jsonDiag);
-        return 1;
-    }
-    AST ast = std::move(parser.getAST());
-    if (TypeChecker::astHasTypeAnnotations(ast)) {
-        TypeChecker tc;
-        TypeCheckResult tr = tc.check(ast);
-        if (!tr.ok()) {
+    const std::string modeLabel = forcePure ? "pure" : (forceBundle ? "bundle" : "auto");
+    const std::string reproCmd = std::string(exePath ? exePath : "nevaarize") + " build " + inputPath +
+                                 " -o " + outputPath + (forcePure ? " --aot-pure" : (forceBundle ? " --aot-bundle" : ""));
+    std::string currentPhase = "lexer";
+
+    try {
+        Lexer lexer(source);
+        auto tokens = lexer.tokenize();
+        if (!lexer.errors().empty()) {
             std::vector<BuildDiagnostic> diags;
-            for (const auto& td : tr.diagnostics) {
-                diags.push_back({"error", td.ruleId, inputPath, td.line, td.column, td.message,
-                                 "align the expression or parameter type with its declared annotation"});
+            for (const auto& msg : lexer.errors()) {
+                int32_t ln = 0, col = 0;
+                extractLineCol(msg, ln, col);
+                diags.push_back({"error", "user", "lex.invalid", inputPath, ln, col, msg,
+                                 "fix the invalid token or identifier (no underscores allowed)"});
             }
             renderBuildDiagnostics(diags, source, jsonDiag);
             renderBuildSummary(diags.size(), 0, inputPath, jsonDiag);
             return 1;
         }
-    }
-
-    // Compile-time static checks (before constant folding / optimization).
-    std::unordered_map<std::string, size_t> fnArities;
-    collectUserFnArities(ast, fnArities);
-    std::vector<BuildDiagnostic> staticDiags;
-    runStaticChecksNode(ast, ast.root(), inputPath, fnArities, staticDiags);
-    size_t errCount = 0;
-    size_t warnCount = 0;
-    for (const auto& d : staticDiags) {
-        if (d.severity == "error") ++errCount;
-        else ++warnCount;
-    }
-    if (!staticDiags.empty()) {
-        renderBuildDiagnostics(staticDiags, source, jsonDiag);
-        renderBuildSummary(errCount, warnCount, inputPath, jsonDiag);
-        if (errCount > 0) return 1;
-    }
-
-    AstOptimizer::optimize(ast);
-
-    PureEligibility elig;
-    bool pureOk = !forceBundle && elig.check(ast);
-    if (pureOk) {
-        Tier1Emitter emitter;
-        std::string err;
-        if (!emitter.compile(ast, err)) {
-            if (forcePure) {
-                BuildDiagnostic d{"error", "aot.pure", inputPath, 0, 0, err,
-                                  "remove --aot-pure to build a standalone Tier 2 binary with full runtime"};
-                renderBuildDiagnostics({d}, source, jsonDiag);
-                renderBuildSummary(1, warnCount, inputPath, jsonDiag);
-                return 1;
+        currentPhase = "parser";
+        Parser parser(tokens, source);
+        parser.parse();
+        if (parser.hasErrors()) {
+            std::vector<BuildDiagnostic> diags;
+            for (const auto& msg : parser.errors()) {
+                int32_t ln = 0, col = 0;
+                extractLineCol(msg, ln, col);
+                diags.push_back({"error", "user", "parse.syntax", inputPath, ln, col, msg,
+                                 "check matching braces, parentheses, and statement syntax"});
             }
-            pureOk = false;
-            elig.reason = err;
-        } else {
-            if (!writeStaticElf64Image(outputPath, emitter.code.data(), emitter.rodata, emitter.entryOffset, err)) {
-                BuildDiagnostic d{"error", "io.write", outputPath, 0, 0, err,
-                                  "check output directory permissions and free disk space"};
-                renderBuildDiagnostics({d}, "", jsonDiag);
-                renderBuildSummary(1, warnCount, inputPath, jsonDiag);
-                return 1;
-            }
-            size_t totalBytes = static_cast<size_t>(kElfCodeOffset) + emitter.code.data().size() + emitter.rodata.size();
-            console::out << "[OK] Built pure static Linux x86-64 ELF64: " << outputPath
-                         << " (" << totalBytes << " bytes, zero runtime)" << console::endl;
-            return 0;
+            renderBuildDiagnostics(diags, source, jsonDiag);
+            renderBuildSummary(diags.size(), 0, inputPath, jsonDiag);
+            return 1;
         }
-    }
+        AST ast = std::move(parser.getAST());
+        currentPhase = "type-checker";
+        if (TypeChecker::astHasTypeAnnotations(ast)) {
+            TypeChecker tc;
+            TypeCheckResult tr = tc.check(ast);
+            if (!tr.ok()) {
+                std::vector<BuildDiagnostic> diags;
+                for (const auto& td : tr.diagnostics) {
+                    diags.push_back({"error", "user", td.ruleId, inputPath, td.line, td.column, td.message,
+                                     "align the expression or parameter type with its declared annotation"});
+                }
+                renderBuildDiagnostics(diags, source, jsonDiag);
+                renderBuildSummary(diags.size(), 0, inputPath, jsonDiag);
+                return 1;
+            }
+        }
 
-    if (forcePure) {
-        BuildDiagnostic d{"error", "aot.pure", inputPath, 0, 0,
-                          "program requires Tier 2 runtime: " + elig.reason,
-                          "remove --aot-pure to emit a standalone Tier 2 executable supporting all 20 stdlib modules"};
-        renderBuildDiagnostics({d}, source, jsonDiag);
-        renderBuildSummary(1, warnCount, inputPath, jsonDiag);
-        return 1;
-    }
+        currentPhase = "static-checks";
+        std::unordered_map<std::string, size_t> fnArities;
+        collectUserFnArities(ast, fnArities);
+        std::vector<BuildDiagnostic> staticDiags;
+        runStaticChecksNode(ast, ast.root(), inputPath, fnArities, staticDiags);
+        size_t errCount = 0;
+        size_t warnCount = 0;
+        for (const auto& d : staticDiags) {
+            if (d.severity == "error") ++errCount;
+            else ++warnCount;
+        }
+        if (!staticDiags.empty()) {
+            renderBuildDiagnostics(staticDiags, source, jsonDiag);
+            renderBuildSummary(errCount, warnCount, inputPath, jsonDiag);
+            if (errCount > 0) return 1;
+        }
 
-    std::string selfExe = "/proc/self/exe";
-    std::string err;
-    if (!writeBundledExecutable(selfExe, source, outputPath, err)) {
-        BuildDiagnostic d{"error", "io.write", outputPath, 0, 0, err,
-                          "check output directory permissions and free disk space"};
-        renderBuildDiagnostics({d}, "", jsonDiag);
-        renderBuildSummary(1, warnCount, inputPath, jsonDiag);
-        return 1;
+        currentPhase = "optimizer";
+        AstOptimizer::optimize(ast);
+
+        currentPhase = "tier1-emitter";
+        PureEligibility elig;
+        bool pureOk = !forceBundle && elig.check(ast);
+        if (pureOk) {
+            Tier1Emitter emitter;
+            std::string err;
+            if (!emitter.compile(ast, err)) {
+                if (forcePure) {
+                    BuildDiagnostic d{"error", "user", "aot.pure", inputPath, 0, 0, err,
+                                      "remove --aot-pure to build a standalone Tier 2 binary with full runtime"};
+                    renderBuildDiagnostics({d}, source, jsonDiag);
+                    renderBuildSummary(1, warnCount, inputPath, jsonDiag);
+                    return 1;
+                }
+                pureOk = false;
+                elig.reason = err;
+            } else {
+                if (!writeStaticElf64Image(outputPath, emitter.code.data(), emitter.rodata, emitter.entryOffset, err)) {
+                    BuildDiagnostic d{"error", "user", "io.write", outputPath, 0, 0, err,
+                                      "check output directory permissions and free disk space"};
+                    renderBuildDiagnostics({d}, "", jsonDiag);
+                    renderBuildSummary(1, warnCount, inputPath, jsonDiag);
+                    return 1;
+                }
+                size_t totalBytes = static_cast<size_t>(kElfCodeOffset) + emitter.code.data().size() + emitter.rodata.size();
+                console::out << "[OK] Built pure static Linux x86-64 ELF64: " << outputPath
+                             << " (" << totalBytes << " bytes, zero runtime)" << console::endl;
+                return 0;
+            }
+        }
+
+        if (forcePure) {
+            BuildDiagnostic d{"error", "user", "aot.pure", inputPath, 0, 0,
+                              "program requires Tier 2 runtime: " + elig.reason,
+                              "remove --aot-pure to emit a standalone Tier 2 executable supporting all 20 stdlib modules"};
+            renderBuildDiagnostics({d}, source, jsonDiag);
+            renderBuildSummary(1, warnCount, inputPath, jsonDiag);
+            return 1;
+        }
+
+        currentPhase = "tier2-bundler";
+        std::string selfExe = "/proc/self/exe";
+        std::string err;
+        if (!writeBundledExecutable(selfExe, source, outputPath, err)) {
+            BuildDiagnostic d{"error", "user", "io.write", outputPath, 0, 0, err,
+                              "check output directory permissions and free disk space"};
+            renderBuildDiagnostics({d}, "", jsonDiag);
+            renderBuildSummary(1, warnCount, inputPath, jsonDiag);
+            return 1;
+        }
+        console::out << "[OK] Built standalone Linux x86-64 ELF64: " << outputPath
+                     << " (full runtime + stdlib)" << console::endl;
+        return 0;
+    } catch (const std::exception& e) {
+        renderIceReport({currentPhase, inputPath, modeLabel, e.what(), reproCmd}, jsonDiag);
+        return 2;
+    } catch (...) {
+        renderIceReport({currentPhase, inputPath, modeLabel, "unknown non-std exception", reproCmd}, jsonDiag);
+        return 2;
     }
-    console::out << "[OK] Built standalone Linux x86-64 ELF64: " << outputPath
-                 << " (full runtime + stdlib)" << console::endl;
-    return 0;
 }
 
 } // namespace aot

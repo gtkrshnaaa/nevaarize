@@ -94,6 +94,7 @@ void renderBuildDiagnostics(const std::vector<BuildDiagnostic>& diags,
             const BuildDiagnostic& d = diags[i];
             if (i > 0) console::err << ",";
             console::err << "{\"severity\":\"" << jsonEscape(d.severity)
+                         << "\",\"kind\":\"" << jsonEscape(d.kind)
                          << "\",\"rule\":\"" << jsonEscape(d.rule)
                          << "\",\"file\":\"" << jsonEscape(d.file)
                          << "\",\"line\":" << d.line
@@ -133,6 +134,32 @@ void renderBuildDiagnostics(const std::vector<BuildDiagnostic>& diags,
         }
         console::err << console::endl;
     }
+}
+
+void renderIceReport(const IceReport& report, bool jsonMode) {
+    if (jsonMode) {
+        console::err << "[{\"severity\":\"error\",\"kind\":\"ice\",\"rule\":\"ice.engine\""
+                     << ",\"version\":\"v0.5.0\",\"target\":\"linux-x86_64\""
+                     << ",\"phase\":\"" << jsonEscape(report.phase)
+                     << "\",\"file\":\"" << jsonEscape(report.file)
+                     << "\",\"mode\":\"" << jsonEscape(report.mode)
+                     << "\",\"message\":\"" << jsonEscape(report.reason)
+                     << "\",\"repro\":\"" << jsonEscape(report.reproCommand)
+                     << "\",\"help\":\"this is a Nevaarize engine bug; save a minimal reproduction under tests/regressions/\"}]"
+                     << console::endl;
+        return;
+    }
+    console::err << "internal compiler error[ice.engine]: unexpected failure in Nevaarize engine" << console::endl;
+    console::err << "  version : v0.5.0 (linux-x86_64)" << console::endl;
+    console::err << "  phase   : " << report.phase << console::endl;
+    console::err << "  file    : " << report.file << console::endl;
+    console::err << "  mode    : " << report.mode << console::endl;
+    console::err << "  reason  : " << report.reason << console::endl;
+    if (!report.reproCommand.empty()) {
+        console::err << "  repro   : " << report.reproCommand << console::endl;
+    }
+    console::err << "  note    : this is NOT a syntax error in your .nva file" << console::endl;
+    console::err << "  help    : report this summary and add a minimal case under tests/regressions/" << console::endl;
 }
 
 void renderBuildSummary(size_t errorCount, size_t warningCount,

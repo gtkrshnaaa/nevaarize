@@ -87,7 +87,7 @@ function main(): void {
     o6 = sys.join(workDir, "arity")
     sys.writeAtomic(s6, "function add(a, b) {\n    return a + b\n}\nfunction main(): void {\n    print(add(1))\n}\nmain()\n")
     b6 = sys.capture(bin, ["build", s6, "-o", o6, "--json-diagnostics"], 30000)
-    if (b6["exitCode"] == 0 || !str.contains(b6["stderr"], "\"rule\":\"aot.arity\"")) {
+    if (b6["exitCode"] == 0 || !str.contains(b6["stderr"], "\"kind\":\"user\"") || !str.contains(b6["stderr"], "\"rule\":\"aot.arity\"")) {
         print("[FAIL] expected JSON aot.arity diagnostic, got:", b6["stderr"])
         sys.exit(1)
     }

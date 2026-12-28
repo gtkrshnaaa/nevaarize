@@ -18,7 +18,8 @@ namespace aot {
 
 struct BuildDiagnostic {
     std::string severity; // "error" or "warning"
-    std::string rule;     // e.g. "aot.divzero", "type.mismatch", "parse.syntax"
+    std::string kind = "user"; // "user" (.nva code) or "ice" (internal engine error)
+    std::string rule;     // e.g. "aot.divzero", "type.mismatch", "ice.exception"
     std::string file;
     int32_t line = 0;     // 1-indexed when known
     int32_t column = 0;   // 1-indexed when known
@@ -26,9 +27,19 @@ struct BuildDiagnostic {
     std::string help;
 };
 
+struct IceReport {
+    std::string phase;
+    std::string file;
+    std::string mode;
+    std::string reason;
+    std::string reproCommand;
+};
+
 void renderBuildDiagnostics(const std::vector<BuildDiagnostic>& diags,
                             const std::string& source,
                             bool jsonMode);
+
+void renderIceReport(const IceReport& report, bool jsonMode);
 
 void renderBuildSummary(size_t errorCount, size_t warningCount,
                         const std::string& file, bool jsonMode);
