@@ -1,6 +1,7 @@
 import stdlib json as j
 import "../../engine/ai.nva" as ai
 import "../../engine/form.nva" as form
+import "../../engine/query.nva" as queryEngine
 import "../models/article.nva" as articleModel
 import "../models/catalog.nva" as catalog
 import "./shared.nva" as shared
@@ -32,6 +33,32 @@ function articles(req: any) {
         return shared.jsonResp(500, "{}")
     }
     return shared.jsonResp(200, j.Stringify(articleModel.all()))
+}
+
+function articlesQuery(req: any) {
+    q = req["query"]
+    category: string = ""
+    search: string = ""
+    sortField: string = "title"
+    sortDir: string = "asc"
+    page: int = 1
+    perPage: int = 10
+    if (type(q) == 6) {
+        category = shared.fieldStr(q, "category", "")
+        search = shared.fieldStr(q, "q", "")
+        sortField = shared.fieldStr(q, "sort", "title")
+        sortDir = shared.fieldStr(q, "dir", "asc")
+        pageStr: string = shared.fieldStr(q, "page", "1")
+        perStr: string = shared.fieldStr(q, "perPage", "10")
+        if (len(pageStr) > 0) {
+            page = int(pageStr)
+        }
+        if (len(perStr) > 0) {
+            perPage = int(perStr)
+        }
+    }
+    result = queryEngine.queryCollection("../storage/data/articles.json", "category", category, "title", search, sortField, sortDir, page, perPage)
+    return shared.jsonResp(200, j.Stringify(result))
 }
 
 function aiDraft(req: any) {

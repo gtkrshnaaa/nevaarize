@@ -1,0 +1,117 @@
+import stdlib io as io
+import stdlib system as sys
+import "./store.nva" as store
+
+function beginSnapshot(paths: array<string>) {
+    snaps = {}
+    existsMap = {}
+    i: int = 0
+    while (i < len(paths)) {
+        p: string = paths[i]
+        if (io.FileExists(p) == 1) {
+            existsMap[p] = true
+            snaps[p] = io.ReadFile(p)
+        } else {
+            existsMap[p] = false
+            snaps[p] = ""
+        }
+        i = i + 1
+    }
+    return {"paths": paths, "exists": existsMap, "data": snaps}
+}
+
+function rollbackSnapshot(snap: any): bool {
+    paths = snap["paths"]
+    existsMap = snap["exists"]
+    dataMap = snap["data"]
+    ok: bool = true
+    i: int = 0
+    while (i < len(paths)) {
+        p: string = paths[i]
+        if (existsMap[p]) {
+            if (io.WriteFileAtomic(p, dataMap[p]) != 1) {
+                ok = false
+            }
+        } else {
+            if (io.FileExists(p) == 1) {
+                sys.remove(p)
+            }
+        }
+        i = i + 1
+    }
+    return ok
+}
+
+function applyBatchOps(items: any, ops: any) {
+    working = []
+    i: int = 0
+    while (i < len(items)) {
+        working.push(items[i])
+        i = i + 1
+    }
+    j: int = 0
+    while (j < len(ops)) {
+        op = ops[j]
+        kind: string = op["op"]
+        slug: string = op["slug"]
+        if (kind == "insert") {
+            existing = store.findBySlug(working, slug)
+            if (type(existing) == 6 && len(existing) > 0) {
+                return {"ok": false, "error": "Duplicate slug in transaction: " + slug, "items": items}
+            }
+            working.push(op["item"])
+        } else {
+            if (kind == "update") {
+                nextItems = []
+                replaced: bool = false
+                k: int = 0
+                while (k < len(working)) {
+                    row = working[k]
+                    if (row["slug"] == slug) {
+                        nextItems.push(op["item"])
+                        replaced = true
+                    } else {
+                        nextItems.push(row)
+                    }
+                    k = k + 1
+                }
+                if (!replaced) {
+                    return {"ok": false, "error": "Missing slug for update in transaction: " + slug, "items": items}
+                }
+                working = nextItems
+            } else {
+                if (kind == "delete") {
+                    nextItems = []
+                    removed: bool = false
+                    k: int = 0
+                    while (k < len(working)) {
+                        row = working[k]
+                        if (row["slug"] == slug) {
+                            removed = true
+                        } else {
+                            nextItems.push(row)
+                        }
+                        k = k + 1
+                    }
+                    if (!removed) {
+                        return {"ok": false, "error": "Missing slug for delete in transaction: " + slug, "items": items}
+                    }
+                    working = nextItems
+                } else {
+                    return {"ok": false, "error": "Unknown transaction op: " + kind, "items": items}
+                }
+            }
+        }
+        j = j + 1
+    }
+    return {"ok": true, "error": "", "items": working}
+}
+
+function runAtomicBatch(path: string, ops: any) {
+    items = store.loadCollection(path)
+    applied = applyBatchOps(items, ops)
+    if (!applied["ok"]) {
+        return store.makeStoreResult(false, applied["error"])
+    }
+    return store.saveCollection(path, applied["items"])
+}

@@ -32,6 +32,7 @@ function cApiHealth(req: any) { return apiCtrl.health(req) }
 function cApiProducts(req: any) { return apiCtrl.products(req) }
 function cApiServices(req: any) { return apiCtrl.services(req) }
 function cApiArticles(req: any) { return apiCtrl.articles(req) }
+function cApiArticlesQuery(req: any) { return apiCtrl.articlesQuery(req) }
 function cApiAiDraft(req: any) { return apiCtrl.aiDraft(req) }
 
 function main(): void {
@@ -66,6 +67,7 @@ function main(): void {
     srv.Route(server, "GET", "/api/products", cApiProducts)
     srv.Route(server, "GET", "/api/services", cApiServices)
     srv.Route(server, "GET", "/api/articles", cApiArticles)
+    srv.Route(server, "GET", "/api/articles/query", cApiArticlesQuery)
     srv.Route(server, "POST", "/api/ai/draft", cApiAiDraft)
     srv.Route(server, "GET", "/*", cNotFound)
     print("Kestrel Systems (Supremacy v0.3.0) listening on http://127.0.0.1:" + str(port))

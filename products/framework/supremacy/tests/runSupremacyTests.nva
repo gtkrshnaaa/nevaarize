@@ -14,6 +14,8 @@ import "../engine/cache.nva" as cache
 import "../engine/middleware.nva" as mw
 import "../engine/validator.nva" as validator
 import "../engine/scheduler.nva" as sched
+import "../engine/query.nva" as queryEngine
+import "../engine/tx.nva" as tx
 
 function assertEqStr(label: string, got: string, expected: string): int {
     if (got != expected) {
@@ -161,6 +163,40 @@ function main(): void {
         print("FAIL: scheduler.isDue")
         fails = fails + 1
     }
+
+    // query engine: filterEq, filterContains, sortBy, paginate
+    rows = [
+        {"slug": "c", "title": "Zeta Proxy", "category": "Systems", "rank": 3},
+        {"slug": "a", "title": "Alpha Runtime", "category": "Systems", "rank": 1},
+        {"slug": "b", "title": "Beta Docs", "category": "Guides", "rank": 2}
+    ]
+    filteredEq = queryEngine.filterEq(rows, "category", "Systems")
+    fails = fails + assertEqStr("query.filterEq", str(len(filteredEq)), "2")
+    filteredSearch = queryEngine.filterContains(rows, "title", "runtime")
+    fails = fails + assertEqStr("query.filterContains", filteredSearch[0]["slug"], "a")
+    sortedAsc = queryEngine.sortBy(rows, "rank", "asc")
+    fails = fails + assertEqStr("query.sortBy.asc", sortedAsc[0]["slug"], "a")
+    sortedDesc = queryEngine.sortBy(rows, "rank", "desc")
+    fails = fails + assertEqStr("query.sortBy.desc", sortedDesc[0]["slug"], "c")
+    page1 = queryEngine.paginate(sortedAsc, 1, 2)
+    fails = fails + assertEqStr("query.paginate.totalPages", str(page1["totalPages"]), "2")
+    fails = fails + assertEqStr("query.paginate.len", str(len(page1["items"])), "2")
+    fails = fails + assertEqStr("query.paginate.hasNext", str(page1["hasNext"]), "1")
+
+    // tx: atomic batch commit and rollback on conflict
+    txPath: string = "/tmp/supremacy_tx_test.json"
+    txOk = tx.runAtomicBatch(txPath, [
+        {"op": "insert", "slug": "one", "item": {"slug": "one", "name": "One"}},
+        {"op": "insert", "slug": "two", "item": {"slug": "two", "name": "Two"}}
+    ])
+    fails = fails + assertEqStr("tx.batch.ok", str(txOk.ok), "true")
+    txFail = tx.runAtomicBatch(txPath, [
+        {"op": "insert", "slug": "three", "item": {"slug": "three", "name": "Three"}},
+        {"op": "insert", "slug": "one", "item": {"slug": "one", "name": "Dup"}}
+    ])
+    fails = fails + assertEqStr("tx.batch.conflict", str(txFail.ok), "false")
+    txAfter = queryEngine.paginate(queryEngine.queryCollection(txPath, "", "", "", "", "slug", "asc", 1, 10)["items"], 1, 10)
+    fails = fails + assertEqStr("tx.batch.rollbackCount", str(txAfter["total"]), "2")
 
     if (fails > 0) {
         print("TOTAL_FAILS:", fails)
