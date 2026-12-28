@@ -106,6 +106,9 @@ struct RuntimeStubs {
     size_t arrAlloc = 0;      // rdi=len -> rax=ArrObj* {len, cap, dataPtr}
     size_t arrPush = 0;       // rdi=ArrObj*, rsi=val -> rax=ArrObj*
     size_t printArr = 0;      // rdi=ArrObj*, rsi=elemKind (0=int, 1=float, 2=str)
+    size_t mapAlloc = 0;      // no args -> rax=MapObj* {len, cap, entriesPtr}
+    size_t mapSet = 0;        // rdi=MapObj*, rsi=key, rdx=val, rcx=isStrKey
+    size_t mapGet = 0;        // rdi=MapObj*, rsi=key, rdx=isStrKey -> rax=val
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

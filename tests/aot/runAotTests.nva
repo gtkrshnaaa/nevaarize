@@ -112,8 +112,28 @@ function main(): void {
     sys.writeAtomic(s11, "function sumArr(xs: array<int>): int {\n    total = 0\n    for (x in xs) {\n        total = total + x\n    }\n    return total\n}\nfunction main(): void {\n    nums = [10, 20, 30]\n    nums[1] = 25\n    nums.push(40)\n    print(len(nums))\n    print(nums[1])\n    print(sumArr(nums))\n    print(nums)\n}\nmain()\n")
     checkTrueAot(bin, s11, o11, "arrays_literal_index_push_for", "4\n25\n105\n[10, 25, 30, 40]")
 
+    s12 = sys.join(workDir, "structs.nva")
+    o12 = sys.join(workDir, "structs")
+    sys.writeAtomic(s12, "struct Point {\n    x: int\n    y: int\n}\nfunction main(): void {\n    p = Point(3, 4)\n    p.x = p.x + 7\n    print(p.x)\n    print(p.y)\n    arr = [1, 2, 3]\n    print(arr.length)\n}\nmain()\n")
+    checkTrueAot(bin, s12, o12, "structs_and_length_prop", "10\n4\n3")
+
+    s13 = sys.join(workDir, "maps.nva")
+    o13 = sys.join(workDir, "maps")
+    sys.writeAtomic(s13, "function main(): void {\n    m = {\"a\": 10, \"b\": 20}\n    m[\"c\"] = 30\n    m[\"a\"] = 15\n    print(m[\"a\"])\n    print(m[\"b\"])\n    print(m[\"c\"])\n}\nmain()\n")
+    checkTrueAot(bin, s13, o13, "maps_literal_get_set", "15\n20\n30")
+
+    s14 = sys.join(workDir, "manyargs.nva")
+    o14 = sys.join(workDir, "manyargs")
+    sys.writeAtomic(s14, "function sum8(a: int, b: int, c: int, d: int, e: int, f: int, g: int, h: int): int {\n    return a + b + c + d + e + f + g + h\n}\nfunction main(): void {\n    print(sum8(1, 2, 3, 4, 5, 6, 7, 8))\n}\nmain()\n")
+    checkTrueAot(bin, s14, o14, "many_params_stack_abi", "36")
+
+    s15 = sys.join(workDir, "tuples.nva")
+    o15 = sys.join(workDir, "tuples")
+    sys.writeAtomic(s15, "function divMod(a: int, b: int): (int, int) {\n    return [a / b, a % b]\n}\nfunction main(): void {\n    q, r = divMod(17, 5)\n    print(q)\n    print(r)\n}\nmain()\n")
+    checkTrueAot(bin, s15, o15, "tuples_g006_lowering", "3\n2")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 true AOT suite: 11/11")
+    print("[SUMMARY] G011 true AOT suite: 15/15")
 }
 
 main()

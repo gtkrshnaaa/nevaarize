@@ -14,6 +14,7 @@
 #include "aot_elf.hpp"
 #include "astOptimizer.hpp"
 #include "console.hpp"
+#include "g006_lowering.hpp"
 #include "lexer.hpp"
 #include "parser.hpp"
 #include "stdio_io.hpp"
@@ -39,6 +40,8 @@ enum class ValKind : uint8_t {
     BOOL = 2,
     STRING = 3,
     ARRAY = 4,
+    MAP = 5,
+    STRUCT = 6,
 };
 
 struct FnSig {
@@ -52,7 +55,10 @@ ValKind typeExprToKind(const TypeExpr& t) {
     if (t.kind == TypeKind::FLOAT || t.kind == TypeKind::F32) return ValKind::FLOAT;
     if (t.kind == TypeKind::BOOL) return ValKind::BOOL;
     if (t.kind == TypeKind::STRING) return ValKind::STRING;
-    if (t.kind == TypeKind::ARRAY) return ValKind::ARRAY;
+    if (t.kind == TypeKind::ARRAY || t.kind == TypeKind::RESULT || t.kind == TypeKind::TUPLE ||
+        t.kind == TypeKind::ENUM) return ValKind::ARRAY;
+    if (t.kind == TypeKind::MAP) return ValKind::MAP;
+    if (t.kind == TypeKind::STRUCT) return ValKind::STRUCT;
     return ValKind::INT;
 }
 
@@ -83,14 +89,24 @@ public:
 
 private:
     bool isSupportedType(const TypeExpr& t) const {
-        if (t.nullable) return false;
         if (t.kind == TypeKind::ARRAY) {
             return t.args.empty() || isSupportedType(t.args[0]);
         }
+        if (t.kind == TypeKind::MAP) {
+            for (const auto& a : t.args) {
+                if (!isSupportedType(a)) return false;
+            }
+            return true;
+        }
+        if (t.kind == TypeKind::RESULT || t.kind == TypeKind::TUPLE) {
+            return true;
+        }
         return t.kind == TypeKind::UNKNOWN || t.kind == TypeKind::VOID ||
-               t.kind == TypeKind::INT || t.kind == TypeKind::FLOAT ||
-               t.kind == TypeKind::F32 || t.kind == TypeKind::BOOL ||
-               t.kind == TypeKind::STRING || t.isIntegerKind();
+               t.kind == TypeKind::NIL || t.kind == TypeKind::INT ||
+               t.kind == TypeKind::FLOAT || t.kind == TypeKind::F32 ||
+               t.kind == TypeKind::BOOL || t.kind == TypeKind::STRING ||
+               t.kind == TypeKind::STRUCT || t.kind == TypeKind::ENUM ||
+               t.kind == TypeKind::ANY || t.isIntegerKind();
     }
 
     bool fail(const ASTNode& n, const std::string& msg) {
@@ -111,9 +127,6 @@ private:
                 }
                 return true;
             case NodeType::FUNC_DECL:
-                if (n.paramNames.size() > 6) {
-                    return fail(n, "true AOT currently supports up to 6 parameters per function");
-                }
                 if (n.hasTypeAnnotations) {
                     if (!isSupportedType(n.declaredType)) {
                         return fail(n, "unsupported return type annotation in true AOT yet");
@@ -129,10 +142,30 @@ private:
             case NodeType::LITERAL_FLOAT:
             case NodeType::LITERAL_BOOL:
             case NodeType::LITERAL_STRING:
+            case NodeType::LITERAL_NIL:
             case NodeType::IDENTIFIER:
             case NodeType::BREAK_STMT:
             case NodeType::CONTINUE_STMT:
+            case NodeType::STRUCT_DECL:
+            case NodeType::ENUM_DECL:
                 return true;
+            case NodeType::MAP_LITERAL:
+                for (NodeIndex ch : n.children) {
+                    if (!checkNode(ast, ch)) return false;
+                }
+                return true;
+            case NodeType::STRUCT_INIT:
+                for (NodeIndex ch : n.children) {
+                    if (!checkNode(ast, ch)) return false;
+                }
+                return true;
+            case NodeType::MEMBER_ACCESS:
+                if (n.name == "length" || n.name == "len" || n.name == "Len") {
+                    return checkNode(ast, n.left);
+                }
+                return checkNode(ast, n.left);
+            case NodeType::MEMBER_ASSIGN:
+                return checkNode(ast, n.left) && checkNode(ast, n.right);
             case NodeType::VAR_ASSIGN:
                 if (n.hasTypeAnnotations && !isSupportedType(n.declaredType)) {
                     return fail(n, "unsupported variable type annotation in true AOT yet");
@@ -203,9 +236,6 @@ private:
                 if ((name == "push" || name == "Push") && n.children.size() == 2) {
                     return checkNode(ast, n.children[0]) && checkNode(ast, n.children[1]);
                 }
-                if (n.children.size() > 6) {
-                    return fail(n, "true AOT currently supports up to 6 arguments per call");
-                }
                 for (NodeIndex arg : n.children) {
                     if (!checkNode(ast, arg)) return false;
                 }
@@ -238,8 +268,20 @@ public:
         const ASTNode& root = ast.get(ast.root());
         for (NodeIndex ch : root.children) {
             if (ch == INVALID_NODE) continue;
-            if (ast.get(ch).type == NodeType::FUNC_DECL) {
-                const ASTNode& fn = ast.get(ch);
+            const ASTNode& node = ast.get(ch);
+            if (node.type == NodeType::STRUCT_DECL) {
+                std::unordered_map<std::string, size_t> fmap;
+                for (size_t i = 0; i < node.paramNames.size(); ++i) {
+                    fmap[node.paramNames[i]] = i;
+                }
+                structFields_[node.name] = std::move(fmap);
+                continue;
+            }
+            if (node.type == NodeType::ENUM_DECL) {
+                continue;
+            }
+            if (node.type == NodeType::FUNC_DECL) {
+                const ASTNode& fn = node;
                 FnSig sig;
                 for (size_t i = 0; i < fn.paramNames.size(); ++i) {
                     ValKind k = (i < fn.paramTypes.size()) ? typeExprToKind(fn.paramTypes[i]) : ValKind::INT;
@@ -329,24 +371,31 @@ public:
                 code.emit32(static_cast<uint32_t>(frame));
             }
 
-            // Spill System V AMD64 arg registers (GPRs for int/bool, XMMs for float)
+            // Spill System V AMD64 arg registers (up to 6 GPRs + 8 XMMs), then stack args
             static constexpr uint8_t gprEnc[6] = {7, 6, 2, 1, 8, 9};
             size_t gprIdx = 0;
             size_t xmmIdx = 0;
+            int32_t stackArgOff = 16; // [rbp+16] is first stack argument
             for (size_t i = 0; i < fn.paramNames.size(); ++i) {
                 int32_t slot = fnLocals[fn.paramNames[i]];
-                if (sig.params[i] == ValKind::FLOAT) {
+                if (sig.params[i] == ValKind::FLOAT && xmmIdx < 8) {
                     // movsd [rbp + slot], xmm{xmmIdx}
                     code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x11);
                     code.emit8(static_cast<uint8_t>(0x85 | ((xmmIdx & 7) << 3)));
                     code.emit32(static_cast<uint32_t>(slot));
                     ++xmmIdx;
-                } else {
+                } else if (sig.params[i] != ValKind::FLOAT && gprIdx < 6) {
                     uint8_t r = gprEnc[gprIdx++];
                     uint8_t rex = 0x48 | ((r >= 8) ? 0x04 : 0);
                     code.emit8(rex); code.emit8(0x89);
                     code.emit8(static_cast<uint8_t>(0x85 | ((r & 7) << 3)));
                     code.emit32(static_cast<uint32_t>(slot));
+                } else {
+                    // Load extra stack argument: mov rax, [rbp + stackArgOff]; mov [rbp + slot], rax
+                    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x85);
+                    code.emit32(static_cast<uint32_t>(stackArgOff));
+                    emitStoreSlot(slot);
+                    stackArgOff += 8;
                 }
             }
 
@@ -390,7 +439,21 @@ private:
     std::unordered_map<std::string, int32_t>* locals_ = nullptr;
     std::unordered_map<std::string, ValKind>* kinds_ = nullptr;
     std::unordered_map<std::string, ValKind>* elems_ = nullptr;
+    std::unordered_map<std::string, std::unordered_map<std::string, size_t>> structFields_;
+    std::unordered_map<std::string, size_t> fieldOffsets_; // global fallback field->slot index
     ValKind curRetKind_ = ValKind::INT;
+
+    size_t lookupFieldOffset(const std::string& name) {
+        for (const auto& [sname, fmap] : structFields_) {
+            auto it = fmap.find(name);
+            if (it != fmap.end()) return it->second;
+        }
+        auto it = fieldOffsets_.find(name);
+        if (it != fieldOffsets_.end()) return it->second;
+        size_t idx = fieldOffsets_.size();
+        fieldOffsets_[name] = idx;
+        return idx;
+    }
     std::vector<std::vector<size_t>> breakPatches_;
     std::vector<size_t> continueTargets_;
     int32_t tempCounter_ = 0;
@@ -584,7 +647,13 @@ private:
             case NodeType::LITERAL_BOOL: return ValKind::BOOL;
             case NodeType::LITERAL_STRING: return ValKind::STRING;
             case NodeType::LITERAL_INT: return ValKind::INT;
+            case NodeType::LITERAL_NIL: return ValKind::INT;
             case NodeType::ARRAY_LITERAL: return ValKind::ARRAY;
+            case NodeType::MAP_LITERAL: return ValKind::MAP;
+            case NodeType::STRUCT_INIT: return ValKind::STRUCT;
+            case NodeType::MEMBER_ACCESS:
+                if (n.name == "length" || n.name == "len" || n.name == "Len") return ValKind::INT;
+                return ValKind::INT;
             case NodeType::INDEX_ACCESS: {
                 ValKind bk = exprKind(ast, n.left, kmap, emap);
                 if (bk == ValKind::STRING) return ValKind::STRING;
@@ -758,6 +827,65 @@ private:
                 emitMovRaxImm64(std::get<bool>(n.literal.data) ? 1ULL : 0ULL);
                 outKind = ValKind::BOOL;
                 return true;
+            case NodeType::LITERAL_NIL:
+                emitMovRaxImm64(0);
+                outKind = ValKind::INT;
+                return true;
+            case NodeType::MAP_LITERAL: {
+                code.emitRel32Call(stubs.mapAlloc);
+                code.emit8(0x50); // push MapObj*
+                for (size_t i = 0; i + 1 < n.children.size(); i += 2) {
+                    ValKind kk = ValKind::INT, vk = ValKind::INT;
+                    if (!emitExpr(ast, n.children[i], kk, err)) return false;
+                    code.emit8(0x50); // push key
+                    if (!emitExpr(ast, n.children[i + 1], vk, err)) return false;
+                    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2); // rdx = val
+                    code.emit8(0x5E);                                     // rsi = key
+                    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x3C); code.emit8(0x24); // rdi = MapObj*
+                    code.emit8(0xB9); code.emit32(kk == ValKind::STRING ? 1u : 0u);
+                    code.emitRel32Call(stubs.mapSet);
+                }
+                code.emit8(0x58); // pop rax (MapObj*)
+                outKind = ValKind::MAP;
+                return true;
+            }
+            case NodeType::MEMBER_ACCESS: {
+                ValKind bk = ValKind::INT;
+                if (!emitExpr(ast, n.left, bk, err)) return false;
+                if (n.name == "length" || n.name == "len" || n.name == "Len") {
+                    if (bk == ValKind::STRING) {
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x40); code.emit8(8);
+                    } else {
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x00);
+                    }
+                    outKind = ValKind::INT;
+                    return true;
+                }
+                size_t fIdx = lookupFieldOffset(n.name);
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x80);
+                code.emit32(static_cast<uint32_t>(fIdx * 8));
+                outKind = ValKind::INT;
+                return true;
+            }
+            case NodeType::STRUCT_INIT: {
+                size_t nFields = n.children.size();
+                auto sit = structFields_.find(n.name);
+                if (sit != structFields_.end() && sit->second.size() > nFields) nFields = sit->second.size();
+                emitMovRaxImm64(static_cast<uint64_t>(nFields == 0 ? 1 : nFields) * 8);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.allocBytes);
+                code.emit8(0x50); // push structPtr
+                for (size_t i = 0; i < n.children.size(); ++i) {
+                    ValKind vk = ValKind::INT;
+                    if (!emitExpr(ast, n.children[i], vk, err)) return false;
+                    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x0C); code.emit8(0x24); // rcx = structPtr
+                    code.emit8(0x48); code.emit8(0x89); code.emit8(0x81);
+                    code.emit32(static_cast<uint32_t>(i * 8));
+                }
+                code.emit8(0x58); // pop rax (structPtr)
+                outKind = ValKind::STRUCT;
+                return true;
+            }
             case NodeType::LITERAL_STRING: {
                 const std::string& s = std::get<std::string>(n.literal.data);
                 size_t hdrOff = addStrObjLiteral(s);
@@ -795,6 +923,10 @@ private:
                 if (bk == ValKind::STRING) {
                     code.emitRel32Call(stubs.strCharAt);
                     outKind = ValKind::STRING;
+                } else if (bk == ValKind::MAP) {
+                    code.emit8(0xBA); code.emit32(ik == ValKind::STRING ? 1u : 0u);
+                    code.emitRel32Call(stubs.mapGet);
+                    outKind = ValKind::INT;
                 } else {
                     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x47); code.emit8(16); // rax = dataPtr
                     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x04); code.emit8(0xF0); // rax = [rax+rsi*8]
@@ -1096,12 +1228,33 @@ private:
 
                 auto sit = fnSigs.find(name);
                 if (sit == fnSigs.end()) {
+                    // Check if calling a struct constructor: StructName(args...)
+                    auto stit = structFields_.find(name);
+                    if (stit != structFields_.end()) {
+                        size_t nFields = std::max(n.children.size(), stit->second.size());
+                        emitMovRaxImm64(static_cast<uint64_t>(nFields == 0 ? 1 : nFields) * 8);
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                        code.emitRel32Call(stubs.allocBytes);
+                        code.emit8(0x50);
+                        for (size_t i = 0; i < n.children.size(); ++i) {
+                            ValKind vk = ValKind::INT;
+                            if (!emitExpr(ast, n.children[i], vk, err)) return false;
+                            code.emit8(0x48); code.emit8(0x8B); code.emit8(0x0C); code.emit8(0x24);
+                            code.emit8(0x48); code.emit8(0x89); code.emit8(0x81);
+                            code.emit32(static_cast<uint32_t>(i * 8));
+                        }
+                        code.emit8(0x58);
+                        outKind = ValKind::STRUCT;
+                        return true;
+                    }
                     err = "undefined function in true AOT build: " + name;
                     return false;
                 }
                 const FnSig& sig = sit->second;
                 std::vector<ValKind> argKinds;
+                std::vector<int32_t> argOrder;
                 argKinds.reserve(n.children.size());
+                // Evaluate args left-to-right and push each onto stack
                 for (size_t i = 0; i < n.children.size(); ++i) {
                     ValKind ak = ValKind::INT;
                     if (!emitExpr(ast, n.children[i], ak, err)) return false;
@@ -1113,28 +1266,73 @@ private:
                     code.emit8(0x50);
                     argKinds.push_back(want);
                 }
+                // Classify which args go to XMM regs, GPR regs, or stack
                 static constexpr uint8_t gprEnc[6] = {7, 6, 2, 1, 8, 9};
+                std::vector<int8_t> regAssign(argKinds.size(), -1); // -1 = stack
                 size_t gprCount = 0;
                 size_t xmmCount = 0;
-                for (ValKind k : argKinds) {
-                    if (k == ValKind::FLOAT) ++xmmCount;
-                    else ++gprCount;
-                }
-                for (size_t i = argKinds.size(); i-- > 0;) {
-                    if (argKinds[i] == ValKind::FLOAT) {
-                        --xmmCount;
-                        code.emit8(0x58); // pop rax
-                        code.emit8(0x66); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x6E);
-                        code.emit8(static_cast<uint8_t>(0xC0 | ((xmmCount & 7) << 3))); // movq xmm{k}, rax
+                size_t stackArgCount = 0;
+                for (size_t i = 0; i < argKinds.size(); ++i) {
+                    if (argKinds[i] == ValKind::FLOAT && xmmCount < 8) {
+                        regAssign[i] = static_cast<int8_t>(xmmCount++);
+                    } else if (argKinds[i] != ValKind::FLOAT && gprCount < 6) {
+                        regAssign[i] = static_cast<int8_t>(gprCount++);
                     } else {
-                        --gprCount;
-                        uint8_t r = gprEnc[gprCount];
-                        if (r >= 8) code.emit8(0x41);
-                        code.emit8(static_cast<uint8_t>(0x58 | (r & 7)));
+                        regAssign[i] = -1;
+                        ++stackArgCount;
                     }
                 }
-                size_t patchOff = code.emitCallPlaceholder();
-                callFixups.push_back({patchOff, name});
+                if (stackArgCount == 0) {
+                    for (size_t i = argKinds.size(); i-- > 0;) {
+                        if (argKinds[i] == ValKind::FLOAT) {
+                            uint8_t x = static_cast<uint8_t>(regAssign[i]);
+                            code.emit8(0x58);
+                            code.emit8(0x66); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x6E);
+                            code.emit8(static_cast<uint8_t>(0xC0 | ((x & 7) << 3)));
+                        } else {
+                            uint8_t r = gprEnc[regAssign[i]];
+                            if (r >= 8) code.emit8(0x41);
+                            code.emit8(static_cast<uint8_t>(0x58 | (r & 7)));
+                        }
+                    }
+                    size_t patchOff = code.emitCallPlaceholder();
+                    callFixups.push_back({patchOff, name});
+                } else {
+                    // Args are currently at [rsp + (argKinds.size()-1-i)*8]
+                    size_t totalArgs = argKinds.size();
+                    for (size_t i = 0; i < totalArgs; ++i) {
+                        if (regAssign[i] >= 0) {
+                            uint32_t disp = static_cast<uint32_t>((totalArgs - 1 - i) * 8);
+                            code.emit8(0x48); code.emit8(0x8B); code.emit8(0x84); code.emit8(0x24);
+                            code.emit32(disp);
+                            if (argKinds[i] == ValKind::FLOAT) {
+                                uint8_t x = static_cast<uint8_t>(regAssign[i]);
+                                code.emit8(0x66); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x6E);
+                                code.emit8(static_cast<uint8_t>(0xC0 | ((x & 7) << 3)));
+                            } else {
+                                uint8_t r = gprEnc[regAssign[i]];
+                                uint8_t rex = 0x48 | ((r >= 8) ? 0x01 : 0); // REX.B for r/m destination
+                                code.emit8(rex); code.emit8(0x89);
+                                code.emit8(static_cast<uint8_t>(0xC0 | (r & 7)));
+                            }
+                        }
+                    }
+                    // Copy stack args into fresh area pushed right-to-left
+                    size_t pushedExtra = 0;
+                    for (size_t i = totalArgs; i-- > 0;) {
+                        if (regAssign[i] < 0) {
+                            uint32_t disp = static_cast<uint32_t>((totalArgs - 1 - i + pushedExtra) * 8);
+                            code.emit8(0x48); code.emit8(0x8B); code.emit8(0x84); code.emit8(0x24);
+                            code.emit32(disp);
+                            code.emit8(0x50);
+                            ++pushedExtra;
+                        }
+                    }
+                    size_t patchOff = code.emitCallPlaceholder();
+                    callFixups.push_back({patchOff, name});
+                    uint32_t cleanup = static_cast<uint32_t>((totalArgs + pushedExtra) * 8);
+                    code.emit8(0x48); code.emit8(0x81); code.emit8(0xC4); code.emit32(cleanup);
+                }
                 if (sig.ret == ValKind::FLOAT) emitXmm0ToRax();
                 outKind = sig.ret;
                 return true;
@@ -1177,14 +1375,33 @@ private:
             case NodeType::INDEX_ASSIGN: {
                 ValKind ak = ValKind::INT, ik = ValKind::INT, vk = ValKind::INT;
                 if (!emitExpr(ast, n.left, ak, err)) return false;
-                code.emit8(0x50); // push arr
+                code.emit8(0x50); // push base
                 if (!emitExpr(ast, n.right, ik, err)) return false;
-                code.emit8(0x50); // push idx
+                code.emit8(0x50); // push idx/key
                 if (!emitExpr(ast, n.extra, vk, err)) return false;
-                code.emit8(0x59);                                     // rcx = idx
-                code.emit8(0x5A);                                     // rdx = arr
-                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x52); code.emit8(16);   // rdx = arr->dataPtr
-                code.emit8(0x48); code.emit8(0x89); code.emit8(0x04); code.emit8(0xCA); // [rdx+rcx*8] = rax
+                if (ak == ValKind::MAP) {
+                    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2); // rdx = val
+                    code.emit8(0x5E);                                     // rsi = key
+                    code.emit8(0x5F);                                     // rdi = map
+                    code.emit8(0xB9); code.emit32(ik == ValKind::STRING ? 1u : 0u);
+                    code.emitRel32Call(stubs.mapSet);
+                } else {
+                    code.emit8(0x59);                                     // rcx = idx
+                    code.emit8(0x5A);                                     // rdx = arr
+                    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x52); code.emit8(16);   // rdx = arr->dataPtr
+                    code.emit8(0x48); code.emit8(0x89); code.emit8(0x04); code.emit8(0xCA); // [rdx+rcx*8] = rax
+                }
+                return true;
+            }
+            case NodeType::MEMBER_ASSIGN: {
+                ValKind bk = ValKind::INT, vk = ValKind::INT;
+                if (!emitExpr(ast, n.left, bk, err)) return false;
+                code.emit8(0x50); // push structPtr
+                if (!emitExpr(ast, n.right, vk, err)) return false;
+                code.emit8(0x59); // pop rcx = structPtr
+                size_t fIdx = lookupFieldOffset(n.name);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0x81);
+                code.emit32(static_cast<uint32_t>(fIdx * 8));
                 return true;
             }
             case NodeType::RETURN_STMT:
@@ -1557,6 +1774,9 @@ int runBuildCli(const std::vector<std::string>& args, const char* exePath) {
             renderBuildSummary(errCount, warnCount, inputPath, jsonDiag);
             if (errCount > 0) return 1;
         }
+
+        currentPhase = "g006-lowering";
+        lowerG006Ast(ast);
 
         currentPhase = "optimizer";
         AstOptimizer::optimize(ast);
