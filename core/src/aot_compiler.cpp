@@ -244,7 +244,8 @@ private:
                         return checkNode(ast, callee.left) && checkNode(ast, n.children[0]);
                     }
                     if ((callee.name == "len" || callee.name == "Len" || callee.name == "length" ||
-                         callee.name == "size" || callee.name == "pop" || callee.name == "keys") &&
+                         callee.name == "size" || callee.name == "pop" || callee.name == "keys" ||
+                         callee.name == "values") &&
                         n.children.empty()) {
                         return checkNode(ast, callee.left);
                     }
@@ -260,7 +261,7 @@ private:
                     }
                     return true;
                 }
-                if ((name == "float" || name == "int" || name == "len" || name == "Len" || name == "length") &&
+                if ((name == "float" || name == "int" || name == "str" || name == "len" || name == "Len" || name == "length") &&
                     n.children.size() == 1) {
                     return checkNode(ast, n.children[0]);
                 }
@@ -765,13 +766,14 @@ private:
                             return ValKind::INT;
                         }
                     }
-                    if (c.name == "push" || c.name == "Push" || c.name == "keys") return ValKind::ARRAY;
+                    if (c.name == "push" || c.name == "Push" || c.name == "keys" || c.name == "values") return ValKind::ARRAY;
                     if (c.name == "has") return ValKind::BOOL;
                     return ValKind::INT;
                 }
                 if (c.type != NodeType::IDENTIFIER) return ValKind::INT;
                 const std::string& nm = c.name;
                 if (nm == "float") return ValKind::FLOAT;
+                if (nm == "str") return ValKind::STRING;
                 if (nm == "int" || nm == "len" || nm == "Len" || nm == "length") return ValKind::INT;
                 if (nm == "push" || nm == "Push") return ValKind::ARRAY;
                 auto it = fnSigs.find(nm);
@@ -935,6 +937,16 @@ private:
                         else if (n.name == "Ln2") c = 0.69314718055994530942;
                         else if (n.name == "Ln10") c = 2.30258509299404568402;
                         else if (n.name == "Sqrt2") c = 1.41421356237309504880;
+                        else if (n.name == "Eps") c = 2.22044604925031308085e-16;
+                        else if (n.name == "NaN") {
+                            emitMovRaxImm64(0x7FF8000000000000ULL);
+                            outKind = ValKind::FLOAT;
+                            return true;
+                        } else if (n.name == "Inf") {
+                            emitMovRaxImm64(0x7FF0000000000000ULL);
+                            outKind = ValKind::FLOAT;
+                            return true;
+                        }
                         else {
                             err = "unsupported math constant in true AOT build: " + n.name;
                             return false;
@@ -1299,6 +1311,14 @@ private:
                         outKind = ValKind::ARRAY;
                         return true;
                     }
+                    if (callee.name == "values" && n.children.empty()) {
+                        ValKind ak = ValKind::INT;
+                        if (!emitExpr(ast, callee.left, ak, err)) return false;
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                        code.emitRel32Call(stubs.mapValues);
+                        outKind = ValKind::ARRAY;
+                        return true;
+                    }
                     err = "unsupported method call in true AOT build: " + callee.name;
                     return false;
                 }
@@ -1323,6 +1343,20 @@ private:
                     code.emit8(0x5F);                                     // rdi = arr
                     code.emitRel32Call(stubs.arrPush);
                     outKind = ValKind::ARRAY;
+                    return true;
+                }
+                if (name == "str" && n.children.size() == 1) {
+                    ValKind ak = ValKind::INT;
+                    if (!emitExpr(ast, n.children[0], ak, err)) return false;
+                    if (ak != ValKind::STRING) {
+                        if (ak == ValKind::FLOAT) {
+                            emitRaxToXmm0(ValKind::FLOAT);
+                            code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2C); code.emit8(0xC0);
+                        }
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                        code.emitRel32Call(stubs.intToStr);
+                    }
+                    outKind = ValKind::STRING;
                     return true;
                 }
                 if (name == "float" && n.children.size() == 1) {
@@ -1526,6 +1560,19 @@ private:
                 outKind = ValKind::INT;
                 return true;
             }
+            if (fn == "clock") {
+                code.emitRel32Call(stubs.timeNowNs);
+                code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2A); code.emit8(0xC0);
+                double inv = 1.0e-9;
+                uint64_t bits = 0;
+                std::memcpy(&bits, &inv, sizeof(bits));
+                emitMovRaxImm64(bits);
+                code.emit8(0x66); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x6E); code.emit8(0xC8);
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x59); code.emit8(0xC1);
+                emitXmm0ToRax();
+                outKind = ValKind::FLOAT;
+                return true;
+            }
             if (fn == "sleep" && args.size() == 1) {
                 ValKind ak = ValKind::INT;
                 if (!emitExpr(ast, args[0], ak, err)) return false;
@@ -1718,6 +1765,27 @@ private:
                 code.emit8(0xDD); code.emit8(0x1C); code.emit8(0x24);
                 code.emit8(0x58);
                 code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(8);
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            if ((fn == "Hypot" || fn == "hypot") && args.size() == 2) {
+                ValKind lk = ValKind::INT, rk = ValKind::INT;
+                if (!emitExpr(ast, args[0], lk, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], rk, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC1);
+                code.emit8(0x58);
+                emitRaxToXmm0(lk);
+                if (rk == ValKind::FLOAT) {
+                    code.emit8(0x66); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x6E); code.emit8(0xC9);
+                } else {
+                    code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2A); code.emit8(0xC9);
+                }
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x59); code.emit8(0xC0); // mulsd xmm0, xmm0
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x59); code.emit8(0xC9); // mulsd xmm1, xmm1
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x58); code.emit8(0xC1); // addsd xmm0, xmm1
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x51); code.emit8(0xC0); // sqrtsd xmm0, xmm0
+                emitXmm0ToRax();
                 outKind = ValKind::FLOAT;
                 return true;
             }
@@ -2053,11 +2121,16 @@ private:
                     return true;
                 }
 
-                // Array iteration: `for (x in arr)`
+                // Array or map iteration: `for (x in arr)` / `for (k in map)`
                 ValKind ak = ValKind::INT;
                 if (!emitExpr(ast, n.left, ak, err)) return false;
+                if (ak == ValKind::MAP) {
+                    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                    code.emitRel32Call(stubs.mapKeys);
+                    ak = ValKind::ARRAY;
+                }
                 if (ak != ValKind::ARRAY) {
-                    err = "for-in iterable must be Range(a, b) or array in true AOT build";
+                    err = "for-in iterable must be Range(a, b), array, or map in true AOT build";
                     return false;
                 }
                 (*kinds_)[n.name] = exprElemKind(ast, n.left, *kinds_, *elems_);
