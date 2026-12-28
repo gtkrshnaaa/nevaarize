@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 286-release-v0-6-0.md
-- ID: 286
+- Task: 287-refresh-docs-landing-and-sidebar.md
+- ID: 287
 - Status: done
 - Goal: none

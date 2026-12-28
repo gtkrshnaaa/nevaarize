@@ -114,6 +114,7 @@
                     <div class="nav-section-title">Advanced</div>
                     <ul class="nav-list">
                     <li><a href="jit.html" class="nav-link">JIT Compilation</a></li>
+                    <li><a href=\"aot.html\" class=\"nav-link\">AOT Compiler</a></li>
                     <li><a href="simd.html" class="nav-link">SIMD &amp; Performance</a></li>
                     <li><a href="stdlib.html" class="nav-link">Standard Library</a></li>
                     <li><a href="ai.html" class="nav-link">AI Library</a></li>
@@ -311,9 +312,9 @@ bash scripts/package.sh --skip-build --output /tmp/nevaarize-dist --version v0.6
 |   |-- include/          Core C++ headers, GC, runtime policy, JIT contracts
 |   |-- src/              Lexer, parser, AST, grammar, evaluator, IR, optimizer, docs, LSP
 |   |-- src/jit/          JIT compiler, code generation, runtime helpers, stdlib bridges
-|   `-- stdlib/           Native C++26 headers and sources for 19 stdlib modules
+|   `-- stdlib/           Native C++26 headers and sources for 20 stdlib modules
 |-- docs/                 Specs, stdlib references, internals, guides, static site
-|-- examples/             1,266 verified example programs
+|-- examples/             1,628 verified example programs
 |-- languagebench/        Benchmark suites and polyglot comparison reports
 |-- scripts/              Sandbox runner, dependency policy guard, installer, packaging
 |-- services/jobApi/      Durable /v1/jobs product harness written in Nevaarize
