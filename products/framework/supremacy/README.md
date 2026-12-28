@@ -2,6 +2,18 @@
 
 Full-stack and backend-only web framework written in pure Nevaarize (`.nva`).
 
+## Quick Install CLI
+
+Install the standalone zero-engine `supremacy` binary into `$HOME/.local/bin`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/products/framework/supremacy/install.sh | bash
+supremacy sovereign help
+supremacy sovereign version
+```
+
+Requirements: `nevaarize` installed in `PATH` on Linux x86-64.
+
 ## Architecture
 
 The project root exposes a clean MVC surface for application code, while all framework internals, rules, compilers, and CLI tooling live inside `engine/`.
