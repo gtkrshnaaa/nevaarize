@@ -10,7 +10,7 @@ import "../models/catalog.nva" as catalog
 import "./shared.nva" as shared
 
 function home(req: any) {
-    vr = shared.renderSite("home")
+    vr = shared.renderSite("site/home")
     if (!vr.ok) {
         return shared.errorPage(500, "Template Load Error", vr.error, req, "Verify views/home.bone.nva exists.")
     }
@@ -23,7 +23,7 @@ function home(req: any) {
 }
 
 function products(req: any) {
-    vr = shared.renderSite("products")
+    vr = shared.renderSite("site/products")
     if (!vr.ok) {
         return shared.errorPage(500, "Template Load Error", vr.error, req, "Verify views/products.bone.nva exists.")
     }
@@ -32,7 +32,7 @@ function products(req: any) {
 }
 
 function services(req: any) {
-    vr = shared.renderSite("services")
+    vr = shared.renderSite("site/services")
     if (!vr.ok) {
         return shared.errorPage(500, "Template Load Error", vr.error, req, "Verify views/services.bone.nva exists.")
     }
@@ -61,7 +61,7 @@ function renderPaginationLinks(basePath: string, qText: string, page: int, total
 }
 
 function blog(req: any) {
-    vr = shared.renderSite("blog")
+    vr = shared.renderSite("site/blog")
     if (!vr.ok) {
         return shared.errorPage(500, "Template Load Error", vr.error, req, "Verify views/blog.bone.nva exists.")
     }
@@ -101,7 +101,7 @@ function showArticle(req: any) {
     if (type(art) != 6 || len(art) == 0) {
         return shared.toHttpResponse(errors.notFoundDetailed(req["method"], req["path"], "fullstack"))
     }
-    vr = shared.renderSite("article")
+    vr = shared.renderSite("site/article")
     if (!vr.ok) {
         return shared.errorPage(500, "Template Load Error", vr.error, req, "Verify views/article.bone.nva exists.")
     }

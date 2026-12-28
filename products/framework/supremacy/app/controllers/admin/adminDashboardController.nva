@@ -10,7 +10,7 @@ import "../shared.nva" as shared
 import "./adminCardView.nva" as cards
 
 function renderAdmin(hasNotice: bool, notice: string, draftTitle: string, draftSlug: string, draftCat: string, draftTags: string, draftSummary: string, draftBody: string, req: any) {
-    vr = shared.renderSite("admin")
+    vr = shared.renderSite("admin/dashboard")
     if (!vr.ok) {
         return shared.errorPage(500, "Template Load Error", vr.error, req, "Verify views/admin.bone.nva exists.")
     }

@@ -46,7 +46,7 @@ function resolveIncludes(html: string): string {
         }
         partialName: string = s.substring(tail, 0, relEnd)
         cacheKeyName: string = "partial_" + s.replace(partialName, "/", "_")
-        loaded = view.loadCompiledTemplate("../storage/cache", cacheKeyName, "../views/partials/" + partialName + ".bone.nva")
+        loaded = view.loadCompiledTemplate("../storage/cache", cacheKeyName, "../views/" + partialName + ".bone.nva")
         if (!loaded.ok) {
             return out
         }
@@ -60,7 +60,8 @@ function renderSite(pageName: string) {
     if (!layout.ok) {
         return layout
     }
-    page = view.loadCompiledTemplate("../storage/cache", "view" + pageName, "../views/" + pageName + ".bone.nva")
+    viewKey: string = "view_" + s.replace(pageName, "/", "_")
+    page = view.loadCompiledTemplate("../storage/cache", viewKey, "../views/" + pageName + ".bone.nva")
     if (!page.ok) {
         return page
     }
