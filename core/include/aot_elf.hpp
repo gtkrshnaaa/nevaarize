@@ -160,6 +160,13 @@ struct RuntimeStubs {
     size_t jsonMapStringify = 0;// rdi=MapObj* -> rax=StrObj*
     size_t jsonArrStringify = 0;// rdi=ArrObj* -> rax=StrObj*
     size_t floatToStr = 0;      // xmm0=double -> rax=StrObj*
+    size_t harnessMetricAdd = 0;    // rdi=name, rsi=delta
+    size_t harnessMetricRender = 0; // no args -> rax=StrObj*
+    size_t harnessListenUnix = 0;   // rdi=path -> rax=1/0
+    size_t harnessAcceptUnix = 0;   // no args -> rax=1/0
+    size_t harnessCloseUnix = 0;    // no args -> rax=1
+    size_t httpMakeResponse = 0;    // rdi=status, rsi=headers, rdx=body -> rax=MapObj*
+    size_t httpMakeStats = 0;       // no args -> rax=MapObj*
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

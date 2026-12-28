@@ -239,8 +239,13 @@ function main(): void {
     sys.writeAtomic(s36, "import stdlib json as js\nimport stdlib harness as h\nfunction main(): void {\n    print(js.Stringify({\"a\": 1}))\n    print(js.Stringify([10, 20]))\n    print(js.Stringify(\"hi\"))\n    print(js.IsValid(\"\"), js.LastError())\n    print(len(h.env(\"PATH\")) > 0)\n}\nmain()\n")
     checkTrueAot(bin, s36, o36, "json_stringify_and_envp", "{\"a\": 1}\n[10, 20]\n\"hi\"\n0 JSON error at byte 0: unexpected end of input\n1")
 
+    s37 = sys.join(workDir, "hmetrics.nva")
+    o37 = sys.join(workDir, "hmetrics")
+    sys.writeAtomic(s37, "import stdlib harness as h\nimport stdlib http as http\nfunction main(): void {\n    h.metricAdd(\"reqs\", 3)\n    h.metricAdd(\"reqs\", 2)\n    print(h.metricRender())\n    res = http.Response(201, {}, \"created\")\n    print(res[\"status\"], res[\"body\"])\n}\nmain()\n")
+    checkTrueAot(bin, s37, o37, "harness_metrics_and_http_response", "reqs 5\n\n201 created")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 36/36")
+    print("[SUMMARY] G011/G012 true AOT suite: 37/37")
 }
 
 main()

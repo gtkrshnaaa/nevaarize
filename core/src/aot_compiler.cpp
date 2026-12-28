@@ -923,9 +923,9 @@ private:
                 if (bk == ValKind::MAP && n.left != INVALID_NODE) {
                     if (n.right != INVALID_NODE && ast.get(n.right).type == NodeType::LITERAL_STRING) {
                         const std::string& key = std::get<std::string>(ast.get(n.right).literal.data);
-                        if (key == "stdout" || key == "stderr") return ValKind::STRING;
+                        if (key == "stdout" || key == "stderr" || key == "body") return ValKind::STRING;
                         if (key == "positionals") return ValKind::ARRAY;
-                        if (key == "flags") return ValKind::MAP;
+                        if (key == "flags" || key == "headers") return ValKind::MAP;
                     }
                     if (ast.get(n.left).type == NodeType::IDENTIFIER) {
                         auto eit = emap.find(ast.get(n.left).name);
@@ -1352,9 +1352,9 @@ private:
                     outKind = ValKind::INT;
                     if (n.right != INVALID_NODE && ast.get(n.right).type == NodeType::LITERAL_STRING) {
                         const std::string& key = std::get<std::string>(ast.get(n.right).literal.data);
-                        if (key == "stdout" || key == "stderr") outKind = ValKind::STRING;
+                        if (key == "stdout" || key == "stderr" || key == "body") outKind = ValKind::STRING;
                         else if (key == "positionals") outKind = ValKind::ARRAY;
-                        else if (key == "flags") outKind = ValKind::MAP;
+                        else if (key == "flags" || key == "headers") outKind = ValKind::MAP;
                     }
                     if (outKind == ValKind::INT && n.left != INVALID_NODE &&
                         ast.get(n.left).type == NodeType::IDENTIFIER) {
@@ -3712,11 +3712,37 @@ private:
                 return true;
             }
             if (fn == "metricRender" && args.empty()) {
-                size_t off = addStrObjLiteral("");
-                code.emit8(0x48); code.emit8(0xB8);
-                rodataFixups.push_back({code.offset(), off});
-                code.emit64(0);
+                code.emitRel32Call(stubs.harnessMetricRender);
                 outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "metricAdd" && args.size() == 2) {
+                ValKind a = ValKind::STRING, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.harnessMetricAdd);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "listenUnix" && args.size() == 1) {
+                ValKind a = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.harnessListenUnix);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "acceptUnix" && args.empty()) {
+                code.emitRel32Call(stubs.harnessAcceptUnix);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "closeUnix" && args.empty()) {
+                code.emitRel32Call(stubs.harnessCloseUnix);
+                outKind = ValKind::INT;
                 return true;
             }
             if (fn == "capabilities" && args.empty()) {
@@ -3753,8 +3779,7 @@ private:
                 outKind = ValKind::INT;
                 return true;
             }
-            if (fn == "listenUnix" || fn == "acceptUnix" || fn == "closeUnix" ||
-                fn == "jobCancel" || fn == "jobIsCancelled" || fn == "metricAdd" || fn == "logEvent") {
+            if (fn == "jobCancel" || fn == "jobIsCancelled" || fn == "logEvent") {
                 ValKind a = ValKind::INT;
                 for (NodeIndex arg : args) if (!emitExpr(ast, arg, a, err)) return false;
                 code.emit8(0xB8); code.emit32((fn == "jobIsCancelled" || fn == "jobCancel") ? 0u : 1u);
@@ -3783,14 +3808,30 @@ private:
             }
             if (fn == "Response" && args.size() == 3) {
                 ValKind a = ValKind::INT;
-                for (NodeIndex arg : args) if (!emitExpr(ast, arg, a, err)) return false;
-                code.emitRel32Call(stubs.mapAlloc);
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[2], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2);
+                code.emit8(0x5E);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.httpMakeResponse);
                 outKind = ValKind::MAP;
                 return true;
             }
-            if ((fn == "Get" || fn == "Request" || fn == "Stats") && !args.empty()) {
+            if (fn == "Stats" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emitRel32Call(stubs.httpMakeStats);
+                outKind = ValKind::MAP;
+                return true;
+            }
+            if ((fn == "Get" || fn == "Request") && !args.empty()) {
                 ValKind a = ValKind::INT;
                 for (NodeIndex arg : args) if (!emitExpr(ast, arg, a, err)) return false;
+                code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2070ULL);
+                code.emit8(0x49); code.emit8(0xFF); code.emit8(0x03);
                 code.emitRel32Call(stubs.mapAlloc);
                 outKind = ValKind::MAP;
                 return true;

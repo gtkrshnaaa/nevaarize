@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 276-g012-phase1-tagged-runtime-and-gc.md
-- ID: 276
+- Task: 277-g012-phase3-4-http-harness-real.md
+- ID: 277
 - Status: done
 - Goal: G012
