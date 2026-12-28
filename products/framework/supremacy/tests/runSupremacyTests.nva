@@ -12,6 +12,8 @@ import "../engine/auth.nva" as auth
 import "../engine/migrate.nva" as migrate
 import "../engine/cache.nva" as cache
 import "../engine/middleware.nva" as mw
+import "../engine/validator.nva" as validator
+import "../engine/scheduler.nva" as sched
 
 function assertEqStr(label: string, got: string, expected: string): int {
     if (got != expected) {
@@ -127,6 +129,38 @@ function main(): void {
     k1: string = cache.cacheKey("home", "<h1>hi</h1>")
     k2: string = cache.cacheKey("home", "<h1>hi</h1>")
     fails = fails + assertEqStr("cache.key.stable", k1, k2)
+
+    // G015: CSP header, RBAC policies, declarative validator, named routes, grouped routes, @elseif/@csrf/@empty, scheduler
+    fails = fails + assertEqStr("mw.csp", str(len(secHdrs["Content-Security-Policy"]) > 10), "1")
+    if (sec.canManageArticles("editor") && !sec.canManageCatalog("editor") && sec.canManageCatalog("admin")) {
+        print("PASS: sec.rbac.policies")
+    } else {
+        print("FAIL: sec.rbac.policies")
+        fails = fails + 1
+    }
+    vrEmailOk = validator.checkRule("email", "ops@kestrel.dev", "required|email")
+    vrEmailBad = validator.checkRule("email", "not-an-email", "required|email")
+    vrSlugBad = validator.checkRule("slug", "../bad", "required|slug")
+    vrInOk = validator.checkRule("tier", "pro", "in:free,pro,enterprise")
+    if (vrEmailOk.ok && !vrEmailBad.ok && !vrSlugBad.ok && vrInOk.ok) {
+        print("PASS: validator.rules")
+    } else {
+        print("FAIL: validator.rules")
+        fails = fails + 1
+    }
+    grouped = router.groupRoutes("/api/v1", [router.makeNamedRoute("itemShow", "GET", "/items/:id", "itemCtrl")])
+    fails = fails + assertEqStr("router.groupUrl", router.routeUrl(grouped, "itemShow", "42"), "/api/v1/items/42")
+    fails = fails + assertEqStr("bone.csrf", bone.renderCsrf("<form>@csrf</form>", "tok1"), "<form><input type=\"hidden\" name=\"csrf\" value=\"tok1\"></form>")
+    fails = fails + assertEqStr("bone.elseif", bone.renderIfElseIf("@if(a)A@elseif(b)B@elseC@endif", "a", false, "b", true), "B")
+    emptyArr: array<string> = []
+    fails = fails + assertEqStr("bone.forEmpty", bone.renderFor("@for(x)<li>{{ x }}</li>@empty<p>none</p>@endfor", "x", emptyArr), "<p>none</p>")
+    tDue = sched.makeTask("cleanup", 60, 100)
+    if (sched.isDue(tDue, 160) && !sched.isDue(tDue, 130)) {
+        print("PASS: scheduler.isDue")
+    } else {
+        print("FAIL: scheduler.isDue")
+        fails = fails + 1
+    }
 
     if (fails > 0) {
         print("TOTAL_FAILS:", fails)

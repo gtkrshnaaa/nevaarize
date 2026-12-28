@@ -1,0 +1,39 @@
+import stdlib time as t
+import "./store.nva" as store
+
+function enqueueJob(path: string, jobId: string, jobType: string, payload: string) {
+    rec = {
+        "slug": jobId,
+        "type": jobType,
+        "payload": payload,
+        "status": "pending",
+        "attempts": 0,
+        "createdAt": t.millis() / 1000
+    }
+    return store.appendItem(path, rec)
+}
+
+function listJobs(path: string) {
+    return store.loadCollection(path)
+}
+
+function markJobStatus(path: string, jobId: string, newStatus: string, bumpAttempts: bool) {
+    items = store.loadCollection(path)
+    existing = store.findBySlug(items, jobId)
+    if (type(existing) != 6 || len(existing) == 0) {
+        return store.makeStoreResult(false, "Job not found: " + jobId)
+    }
+    attempts: int = existing["attempts"]
+    if (bumpAttempts) {
+        attempts = attempts + 1
+    }
+    updated = {
+        "slug": existing["slug"],
+        "type": existing["type"],
+        "payload": existing["payload"],
+        "status": newStatus,
+        "attempts": attempts,
+        "createdAt": existing["createdAt"]
+    }
+    return store.updateBySlug(path, jobId, updated)
+}

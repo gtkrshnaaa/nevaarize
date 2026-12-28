@@ -12,8 +12,68 @@ function makeRoute(method: string, pattern: string, handlerName: string): map<st
     return {
         "method": s.toUpperCase(method),
         "pattern": pattern,
-        "handler": handlerName
+        "handler": handlerName,
+        "name": ""
     }
+}
+
+function makeNamedRoute(name: string, method: string, pattern: string, handlerName: string): map<string, string> {
+    return {
+        "method": s.toUpperCase(method),
+        "pattern": pattern,
+        "handler": handlerName,
+        "name": name
+    }
+}
+
+function groupRoutes(prefix: string, routes: array<map<string, string>>): array<map<string, string>> {
+    out: array<map<string, string>> = []
+    cleanPrefix: string = prefix
+    if (s.endsWith(cleanPrefix, "/")) {
+        cleanPrefix = s.substring(cleanPrefix, 0, len(cleanPrefix) - 1)
+    }
+    i: int = 0
+    while (i < len(routes)) {
+        r = routes[i]
+        pat: string = r["pattern"]
+        joined: string = cleanPrefix + pat
+        if (pat == "/") {
+            joined = cleanPrefix
+        }
+        out.push({
+            "method": r["method"],
+            "pattern": joined,
+            "handler": r["handler"],
+            "name": r["name"]
+        })
+        i = i + 1
+    }
+    return out
+}
+
+function routeUrl(routes: array<map<string, string>>, routeName: string, paramVal: string): string {
+    i: int = 0
+    while (i < len(routes)) {
+        r = routes[i]
+        if (r["name"] == routeName) {
+            pat: string = r["pattern"]
+            colonIdx: int = s.indexOf(pat, ":")
+            if (colonIdx < 0) {
+                return pat
+            }
+            before: string = s.substring(pat, 0, colonIdx)
+            afterStart: int = colonIdx
+            rest: string = s.substring(pat, colonIdx, len(pat) - colonIdx)
+            slashIdx: int = s.indexOf(rest, "/")
+            if (slashIdx < 0) {
+                return before + paramVal
+            }
+            after: string = s.substring(rest, slashIdx, len(rest) - slashIdx)
+            return before + paramVal + after
+        }
+        i = i + 1
+    }
+    return ""
 }
 
 function matchPattern(pattern: string, path: string, handlerName: string): RouteMatch {

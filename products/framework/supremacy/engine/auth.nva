@@ -1,5 +1,6 @@
 import stdlib crypto as c
 import stdlib http as srv
+import stdlib string as s
 import stdlib system as sys
 import "./security.nva" as sec
 import "./store.nva" as store
@@ -52,7 +53,7 @@ function verifyCredentials(usersPath: string, username: string, password: string
     }
     expected: string = user["passwordHash"]
     actual: string = sec.hashPassword(password, user["salt"])
-    return expected == actual
+    return sec.constantEqual(expected, actual)
 }
 
 function extractSessionToken(cookieHeader: string): string {
@@ -100,6 +101,33 @@ function isAuthenticated(req: any, secret: string): bool {
     return sec.verifySession(token, secret)
 }
 
+function currentUsername(req: any, secret: string): string {
+    token: string = extractSessionToken(getRequestCookieHeader(req))
+    if (len(token) == 0 || !sec.verifySession(token, secret)) {
+        return ""
+    }
+    dotIdx: int = s.indexOf(token, ".")
+    if (dotIdx <= 0) {
+        return ""
+    }
+    return s.substring(token, 0, dotIdx)
+}
+
+function currentRole(usersPath: string, req: any, secret: string): string {
+    username: string = currentUsername(req, secret)
+    if (len(username) == 0) {
+        return ""
+    }
+    user = store.findBySlug(store.loadCollection(usersPath), username)
+    if (type(user) != 6 || len(user) == 0) {
+        return ""
+    }
+    if (type(user["role"]) == 4) {
+        return user["role"]
+    }
+    return "viewer"
+}
+
 function csrfTokenForRequest(req: any, secret: string): string {
     token: string = extractSessionToken(getRequestCookieHeader(req))
     if (len(token) == 0) {
@@ -113,5 +141,5 @@ function verifyCsrfForRequest(submitted: string, req: any, secret: string): bool
     if (len(expected) == 0 || len(submitted) == 0) {
         return false
     }
-    return submitted == expected
+    return sec.constantEqual(submitted, expected)
 }

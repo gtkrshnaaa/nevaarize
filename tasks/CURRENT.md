@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 303-supremacy-installer-script.md
-- ID: 303
+- Task: 304-g015-p1-p3-security-validator-router.md
+- ID: 304
 - Status: done
-- Goal: none
+- Goal: G015

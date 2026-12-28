@@ -1,0 +1,16 @@
+struct ScheduledTask {
+    name: string,
+    intervalSec: int,
+    lastRunSec: int
+}
+
+function makeTask(name: string, intervalSec: int, lastRunSec: int): ScheduledTask {
+    return ScheduledTask(name, intervalSec, lastRunSec)
+}
+
+function isDue(task: ScheduledTask, nowSec: int): bool {
+    if (task.intervalSec <= 0) {
+        return false
+    }
+    return (nowSec - task.lastRunSec) >= task.intervalSec
+}

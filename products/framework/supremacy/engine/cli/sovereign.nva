@@ -2,6 +2,8 @@ import stdlib io as io
 import stdlib system as sys
 import "../migrate.nva" as migrate
 import "../cache.nva" as cache
+import "../queue.nva" as queue
+import "../events.nva" as events
 import "../../routes/web.nva" as web
 import "../../routes/api.nva" as api
 
@@ -11,7 +13,13 @@ function commandSpecs(): map<string, string> {
         "routes": "List registered web and api routes",
         "migrate": "Run pending collection migrations",
         "migrateStatus": "Show applied migration history",
+        "migrateRollback": "Roll back the most recently applied migration",
+        "seed": "Seed initial catalog records idempotently",
+        "cacheStats": "Show compiled .bone.nva cache file count",
         "cacheClear": "Clear compiled .bone.nva cache files",
+        "queueStatus": "List queued background jobs and status",
+        "events": "Show recorded application audit events",
+        "new": "Scaffold a new minimal project from skeleton/",
         "makeController": "Scaffold a controller under app/controllers/",
         "makeModel": "Scaffold a model under app/models/",
         "makeView": "Scaffold a .bone.nva view under views/",
@@ -80,7 +88,7 @@ function main(): void {
     cmd: string = parsed["command"]
     args = parsed["args"]
     if (cmd == "version") {
-        print("supremacy 0.2.0 (sovereign cli)")
+        print("supremacy 0.3.0 (sovereign cli)")
         return
     }
     if (cmd == "routes") {
@@ -96,6 +104,15 @@ function main(): void {
         print("Migrations ok: applied=" + str(rep.appliedCount) + " total=" + str(rep.totalCount))
         return
     }
+    if (cmd == "migrateRollback") {
+        rep = migrate.rollbackLast("../../storage/data")
+        if (!rep.ok) {
+            print("Error:", rep.error)
+            sys.exit(1)
+        }
+        print("Rollback ok: removed=" + str(rep.appliedCount) + " remaining=" + str(rep.totalCount))
+        return
+    }
     if (cmd == "migrateStatus") {
         applied = migrate.migrationStatus("../../storage/data")
         print("Applied migrations:", len(applied))
@@ -107,14 +124,43 @@ function main(): void {
         }
         return
     }
+    if (cmd == "seed") {
+        rep = migrate.seedAll("../../storage/data")
+        print("Seed ok: seeded=" + str(rep.appliedCount))
+        return
+    }
+    if (cmd == "cacheStats") {
+        print("Cached template files:", cache.cacheCount("../../storage/cache"))
+        return
+    }
     if (cmd == "cacheClear") {
         removed: int = cache.clearCache("../../storage/cache")
         print("Cleared cache files:", removed)
         return
     }
+    if (cmd == "queueStatus") {
+        jobs = queue.listJobs("../../storage/data/jobs.json")
+        print("Queued jobs:", len(jobs))
+        return
+    }
+    if (cmd == "events") {
+        items = events.listEvents("../../storage/data/events.json")
+        print("Audit events:", len(items))
+        return
+    }
+    if (cmd == "new") {
+        if (len(args) == 0) {
+            print("Usage: supremacy sovereign new <appName>")
+            sys.exit(1)
+        }
+        appName: string = args[0]
+        print("Scaffold starter ready for:", appName)
+        print("Copy products/framework/supremacy/skeleton/ into", appName)
+        return
+    }
     if (cmd == "makeController") {
         if (len(args) == 0) {
-            print("Usage: sovereign makeController <Name>")
+            print("Usage: supremacy sovereign makeController <Name>")
             sys.exit(1)
         }
         name: string = args[0]
@@ -124,7 +170,7 @@ function main(): void {
     }
     if (cmd == "makeModel") {
         if (len(args) == 0) {
-            print("Usage: sovereign makeModel <Name>")
+            print("Usage: supremacy sovereign makeModel <Name>")
             sys.exit(1)
         }
         name: string = args[0]
@@ -134,7 +180,7 @@ function main(): void {
     }
     if (cmd == "makeView") {
         if (len(args) == 0) {
-            print("Usage: sovereign makeView <name>")
+            print("Usage: supremacy sovereign makeView <name>")
             sys.exit(1)
         }
         name: string = args[0]
@@ -144,7 +190,7 @@ function main(): void {
     }
     if (cmd == "makeMigration") {
         if (len(args) == 0) {
-            print("Usage: sovereign makeMigration <name>")
+            print("Usage: supremacy sovereign makeMigration <name>")
             sys.exit(1)
         }
         name: string = args[0]

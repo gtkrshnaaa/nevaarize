@@ -35,13 +35,19 @@ function runMigrations(dataDir: string): MigrationReport {
         "001_products",
         "002_services",
         "003_articles",
-        "004_users"
+        "004_users",
+        "005_jobs",
+        "006_events",
+        "007_throttle"
     ]
     tables: array<string> = [
         "products",
         "services",
         "articles",
-        "users"
+        "users",
+        "jobs",
+        "events",
+        "throttle"
     ]
     newlyApplied: int = 0
     i: int = 0
@@ -63,6 +69,45 @@ function runMigrations(dataDir: string): MigrationReport {
         return MigrationReport(false, newlyApplied, len(applied), saved.error)
     }
     return MigrationReport(true, newlyApplied, len(applied), "")
+}
+
+function rollbackLast(dataDir: string): MigrationReport {
+    metaPath: string = dataDir + "/migrations.json"
+    applied = store.loadCollection(metaPath)
+    if (len(applied) == 0) {
+        return MigrationReport(true, 0, 0, "")
+    }
+    keep = []
+    targetLen: int = len(applied) - 1
+    i: int = 0
+    while (i < targetLen) {
+        keep.push(applied[i])
+        i = i + 1
+    }
+    saved = store.saveCollection(metaPath, keep)
+    if (!saved.ok) {
+        return MigrationReport(false, 0, len(applied), saved.error)
+    }
+    return MigrationReport(true, 1, len(keep), "")
+}
+
+function seedAll(dataDir: string): MigrationReport {
+    prodPath: string = dataDir + "/products.json"
+    seeded: int = 0
+    if (len(store.loadCollection(prodPath)) == 0) {
+        store.saveCollection(prodPath, [
+            {"slug": "kestrel-edge-router", "name": "Kestrel Edge Router", "tier": "Infrastructure", "price": "$290/mo", "summary": "Low-latency Linux x86-64 reverse proxy and TLS 1.3 edge gateway."}
+        ])
+        seeded = seeded + 1
+    }
+    svcPath: string = dataDir + "/services.json"
+    if (len(store.loadCollection(svcPath)) == 0) {
+        store.saveCollection(svcPath, [
+            {"slug": "systems-audit", "name": "Systems Architecture Audit", "leadTime": "2 weeks", "summary": "Latency, memory RSS, and failure-mode review for production Linux backends."}
+        ])
+        seeded = seeded + 1
+    }
+    return MigrationReport(true, seeded, 2, "")
 }
 
 function migrationStatus(dataDir: string) {

@@ -1,0 +1,18 @@
+import stdlib time as t
+import "./store.nva" as store
+
+function emitEvent(path: string, eventName: string, actor: string, detail: string) {
+    ts: int = t.millis() / 1000
+    rec = {
+        "slug": eventName + "-" + str(ts),
+        "event": eventName,
+        "actor": actor,
+        "detail": detail,
+        "timestamp": ts
+    }
+    return store.appendItem(path, rec)
+}
+
+function listEvents(path: string) {
+    return store.loadCollection(path)
+}

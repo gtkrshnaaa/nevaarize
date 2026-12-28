@@ -1,0 +1,46 @@
+import stdlib time as t
+import "./store.nva" as store
+
+function failureCount(path: string, key: string, windowSec: int): int {
+    nowSec: int = t.millis() / 1000
+    items = store.loadCollection(path)
+    entry = store.findBySlug(items, key)
+    if (type(entry) != 6 || len(entry) == 0) {
+        return 0
+    }
+    firstAt: int = entry["firstAt"]
+    if (nowSec - firstAt > windowSec) {
+        return 0
+    }
+    return entry["count"]
+}
+
+function isThrottled(path: string, key: string, maxAttempts: int, windowSec: int): bool {
+    return failureCount(path, key, windowSec) >= maxAttempts
+}
+
+function recordFailure(path: string, key: string, windowSec: int): int {
+    nowSec: int = t.millis() / 1000
+    items = store.loadCollection(path)
+    entry = store.findBySlug(items, key)
+    if (type(entry) != 6 || len(entry) == 0) {
+        rec = {"slug": key, "count": 1, "firstAt": nowSec}
+        store.appendItem(path, rec)
+        return 1
+    }
+    firstAt: int = entry["firstAt"]
+    count: int = entry["count"]
+    if (nowSec - firstAt > windowSec) {
+        updated = {"slug": key, "count": 1, "firstAt": nowSec}
+        store.updateBySlug(path, key, updated)
+        return 1
+    }
+    nextCount: int = count + 1
+    updated = {"slug": key, "count": nextCount, "firstAt": firstAt}
+    store.updateBySlug(path, key, updated)
+    return nextCount
+}
+
+function resetFailures(path: string, key: string): void {
+    store.deleteBySlug(path, key)
+}

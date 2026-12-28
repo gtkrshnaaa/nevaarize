@@ -12,6 +12,10 @@ import "../engine/auth.nva" as auth
 import "../engine/middleware.nva" as mw
 import "../engine/migrate.nva" as migrate
 import "../engine/cache.nva" as cache
+import "../engine/throttle.nva" as throttle
+import "../engine/validator.nva" as validator
+import "../engine/events.nva" as events
+import "../engine/queue.nva" as queue
 import "../engine/ai.nva" as ai
 import "../engine/assets.nva" as assets
 import "../engine/form.nva" as form
@@ -295,9 +299,17 @@ function handleLoginPost(req: any) {
     fields = form.parseFormBody(req["body"])
     username: string = fieldStr(fields, "username", "")
     password: string = fieldStr(fields, "password", "")
+    throttleKey: string = "login-" + username
+    if (throttle.isThrottled(dataFile("throttle"), throttleKey, 5, 300)) {
+        return toHttpResponse(errors.formatErrorDetailed(429, "Too Many Attempts", "Too many failed sign-in attempts. Please wait before trying again.", req["method"], req["path"], "Wait 5 minutes or clear storage/data/throttle.json.", "fullstack"))
+    }
     if (!auth.verifyCredentials(dataFile("users"), username, password)) {
+        throttle.recordFailure(dataFile("throttle"), throttleKey, 300)
+        events.emitEvent(dataFile("events"), "authFailed", username, "invalid credentials")
         return renderLoginPage(true, "Invalid username or password.", 401)
     }
+    throttle.resetFailures(dataFile("throttle"), throttleKey)
+    events.emitEvent(dataFile("events"), "authLogin", username, "session issued")
     token: string = sec.signSession(username, getSecret())
     headers = mw.defaultSecurityHeaders()
     headers["Set-Cookie"] = auth.sessionCookieHeader(token, 86400)
@@ -347,16 +359,20 @@ function handleCreateArticle(req: any) {
     tags: string = fieldStr(fields, "tags", "engineering")
     summary: string = fieldStr(fields, "summary", "")
     body: string = fieldStr(fields, "body", "")
-    vTitle = sec.validateRequiredField(title, "title")
+    vTitle = validator.checkRule("title", title, "required|min:2|max:160")
     if (!vTitle.ok) {
-        return toHttpResponse(errors.formatErrorDetailed(400, "Validation Error", vTitle.error, req["method"], req["path"], "Provide a non-empty article title.", "fullstack"))
+        return toHttpResponse(errors.formatErrorDetailed(400, "Validation Error", vTitle.error, req["method"], req["path"], "Provide a title between 2 and 160 characters.", "fullstack"))
     }
-    vBody = sec.validateRequiredField(body, "body")
+    vBody = validator.checkRule("body", body, "required|min:2")
     if (!vBody.ok) {
         return toHttpResponse(errors.formatErrorDetailed(400, "Validation Error", vBody.error, req["method"], req["path"], "Provide non-empty article body text.", "fullstack"))
     }
     if (len(slug) == 0) {
         slug = ai.slugify(title)
+    }
+    vSlug = validator.checkRule("slug", slug, "slug")
+    if (!vSlug.ok) {
+        return toHttpResponse(errors.formatErrorDetailed(400, "Validation Error", vSlug.error, req["method"], req["path"], "Use lowercase letters, digits, and hyphens.", "fullstack"))
     }
     if (store.slugExists(dataFile("articles"), slug)) {
         return toHttpResponse(errors.formatErrorDetailed(409, "Duplicate Slug", "An article with slug '" + slug + "' already exists.", req["method"], req["path"], "Choose a unique slug or delete the existing article.", "fullstack"))
@@ -378,7 +394,48 @@ function handleCreateArticle(req: any) {
     if (!saved.ok) {
         return toHttpResponse(errors.formatErrorDetailed(500, "Storage Error", saved.error, req["method"], req["path"], "Verify storage/data/ is writable.", "fullstack"))
     }
+    events.emitEvent(dataFile("events"), "articlePublished", author, slug)
+    queue.enqueueJob(dataFile("jobs"), "notify-" + slug, "indexArticle", slug)
     return renderAdminPage(true, "Article published: /blog/" + slug, "", "", "Systems", "systems, engineering", "", "", req)
+}
+
+function handleUpdateArticle(req: any) {
+    fields = form.parseFormBody(req["body"])
+    guard = requireAdminPost(req, fields)
+    if (type(guard) != 4) {
+        return guard
+    }
+    slug: string = fieldStr(fields, "slug", "")
+    title: string = fieldStr(fields, "title", "")
+    body: string = fieldStr(fields, "body", "")
+    vTitle = validator.checkRule("title", title, "required|min:2|max:160")
+    if (!vTitle.ok) {
+        return toHttpResponse(errors.formatErrorDetailed(400, "Validation Error", vTitle.error, req["method"], req["path"], "Provide a valid title.", "fullstack"))
+    }
+    existing = store.findBySlug(store.loadCollection(dataFile("articles")), slug)
+    if (type(existing) != 6 || len(existing) == 0) {
+        return toHttpResponse(errors.formatErrorDetailed(404, "Article Not Found", "Cannot update missing slug: " + slug, req["method"], req["path"], "Verify the article slug.", "fullstack"))
+    }
+    finalBody: string = existing["body"]
+    if (len(body) > 0) {
+        finalBody = body
+    }
+    updated = {
+        "slug": slug,
+        "title": title,
+        "category": fieldStr(fields, "category", existing["category"]),
+        "author": fieldStr(fields, "author", existing["author"]),
+        "publishedAt": existing["publishedAt"],
+        "summary": fieldStr(fields, "summary", existing["summary"]),
+        "tags": fieldStr(fields, "tags", existing["tags"]),
+        "body": finalBody
+    }
+    res = store.updateBySlug(dataFile("articles"), slug, updated)
+    if (!res.ok) {
+        return toHttpResponse(errors.formatErrorDetailed(500, "Storage Error", res.error, req["method"], req["path"], "Verify storage/data/ is writable.", "fullstack"))
+    }
+    events.emitEvent(dataFile("events"), "articleUpdated", updated["author"], slug)
+    return renderAdminPage(true, "Article updated: /blog/" + slug, "", "", "Systems", "systems, engineering", "", "", req)
 }
 
 function handleDeleteArticle(req: any) {
@@ -545,6 +602,7 @@ function main(): void {
     srv.Route(server, "GET", "/admin", handleAdmin)
     srv.Route(server, "POST", "/admin/ai-draft", handleAiDraft)
     srv.Route(server, "POST", "/admin/articles", handleCreateArticle)
+    srv.Route(server, "POST", "/admin/articles/update", handleUpdateArticle)
     srv.Route(server, "POST", "/admin/articles/delete", handleDeleteArticle)
     srv.Route(server, "POST", "/admin/products", handleCreateProduct)
     srv.Route(server, "POST", "/admin/products/delete", handleDeleteProduct)
@@ -557,7 +615,7 @@ function main(): void {
     srv.Route(server, "GET", "/api/articles", handleApiArticles)
     srv.Route(server, "POST", "/api/ai/draft", handleApiAiDraft)
     srv.Route(server, "GET", "/*", handleNotFound)
-    print("Kestrel Systems (Supremacy v0.2.0) listening on http://127.0.0.1:" + str(port))
+    print("Kestrel Systems (Supremacy v0.3.0) listening on http://127.0.0.1:" + str(port))
     srv.Listen(server)
 }
 

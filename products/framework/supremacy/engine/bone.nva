@@ -51,23 +51,52 @@ function renderRaw(tpl: string, key: string, value: string): string {
     return s.replace(tpl, token, value)
 }
 
+function renderCsrf(tpl: string, token: string): string {
+    field: string = "<input type=\"hidden\" name=\"csrf\" value=\"" + escapeHtml(token) + "\">"
+    return s.replace(tpl, "@csrf", field)
+}
+
+function findMatchingEndIf(afterOpen: string): int {
+    depth: int = 1
+    pos: int = 0
+    total: int = len(afterOpen)
+    while (pos < total) {
+        tail: string = s.substring(afterOpen, pos, total - pos)
+        nextOpen: int = s.indexOf(tail, "@if(")
+        nextClose: int = s.indexOf(tail, "@endif")
+        if (nextClose < 0) {
+            return -1
+        }
+        if (nextOpen >= 0 && nextOpen < nextClose) {
+            depth = depth + 1
+            pos = pos + nextOpen + 4
+        } else {
+            depth = depth - 1
+            if (depth == 0) {
+                return pos + nextClose
+            }
+            pos = pos + nextClose + 6
+        }
+    }
+    return -1
+}
+
 function renderIf(tpl: string, flagName: string, condition: bool): string {
     openTag: string = "@if(" + flagName + ")"
     elseTag: string = "@else"
-    closeTag: string = "@endif"
     startIdx: int = s.indexOf(tpl, openTag)
     if (startIdx < 0) {
         return tpl
     }
     bodyStart: int = startIdx + len(openTag)
     afterOpen: string = s.substring(tpl, bodyStart, len(tpl) - bodyStart)
-    relEnd: int = s.indexOf(afterOpen, closeTag)
+    relEnd: int = findMatchingEndIf(afterOpen)
     if (relEnd < 0) {
         return tpl
     }
     prefix: string = s.substring(tpl, 0, startIdx)
     block: string = s.substring(afterOpen, 0, relEnd)
-    suffixStart: int = bodyStart + relEnd + len(closeTag)
+    suffixStart: int = bodyStart + relEnd + 6
     suffix: string = s.substring(tpl, suffixStart, len(tpl) - suffixStart)
     elseIdx: int = s.indexOf(block, elseTag)
     if (elseIdx >= 0) {
@@ -85,8 +114,51 @@ function renderIf(tpl: string, flagName: string, condition: bool): string {
     return prefix + suffix
 }
 
+function renderIfElseIf(tpl: string, flagA: string, condA: bool, flagB: string, condB: bool): string {
+    openTag: string = "@if(" + flagA + ")"
+    elseIfTag: string = "@elseif(" + flagB + ")"
+    elseTag: string = "@else"
+    startIdx: int = s.indexOf(tpl, openTag)
+    if (startIdx < 0) {
+        return tpl
+    }
+    bodyStart: int = startIdx + len(openTag)
+    afterOpen: string = s.substring(tpl, bodyStart, len(tpl) - bodyStart)
+    relEnd: int = findMatchingEndIf(afterOpen)
+    if (relEnd < 0) {
+        return tpl
+    }
+    prefix: string = s.substring(tpl, 0, startIdx)
+    block: string = s.substring(afterOpen, 0, relEnd)
+    suffixStart: int = bodyStart + relEnd + 6
+    suffix: string = s.substring(tpl, suffixStart, len(tpl) - suffixStart)
+    eiIdx: int = s.indexOf(block, elseIfTag)
+    if (eiIdx < 0) {
+        return renderIf(tpl, flagA, condA)
+    }
+    branchA: string = s.substring(block, 0, eiIdx)
+    afterEiStart: int = eiIdx + len(elseIfTag)
+    afterEi: string = s.substring(block, afterEiStart, len(block) - afterEiStart)
+    elseIdx: int = s.indexOf(afterEi, elseTag)
+    branchB: string = afterEi
+    branchC: string = ""
+    if (elseIdx >= 0) {
+        branchB = s.substring(afterEi, 0, elseIdx)
+        cStart: int = elseIdx + len(elseTag)
+        branchC = s.substring(afterEi, cStart, len(afterEi) - cStart)
+    }
+    if (condA) {
+        return prefix + branchA + suffix
+    }
+    if (condB) {
+        return prefix + branchB + suffix
+    }
+    return prefix + branchC + suffix
+}
+
 function renderFor(tpl: string, itemName: string, items: array<string>): string {
     openTag: string = "@for(" + itemName + ")"
+    emptyTag: string = "@empty"
     closeTag: string = "@endfor"
     startIdx: int = s.indexOf(tpl, openTag)
     if (startIdx < 0) {
@@ -99,13 +171,26 @@ function renderFor(tpl: string, itemName: string, items: array<string>): string 
         return tpl
     }
     prefix: string = s.substring(tpl, 0, startIdx)
-    inner: string = s.substring(afterOpen, 0, relEnd)
+    block: string = s.substring(afterOpen, 0, relEnd)
     suffixStart: int = bodyStart + relEnd + len(closeTag)
     suffix: string = s.substring(tpl, suffixStart, len(tpl) - suffixStart)
+    emptyIdx: int = s.indexOf(block, emptyTag)
+    itemTpl: string = block
+    emptyTpl: string = ""
+    if (emptyIdx >= 0) {
+        itemTpl = s.substring(block, 0, emptyIdx)
+        eStart: int = emptyIdx + len(emptyTag)
+        emptyTpl = s.substring(block, eStart, len(block) - eStart)
+    }
+    if (len(items) == 0) {
+        return prefix + emptyTpl + suffix
+    }
     acc: string = ""
     i: int = 0
     while (i < len(items)) {
-        acc = acc + renderVar(inner, itemName, items[i])
+        row: string = renderVar(itemTpl, itemName, items[i])
+        row = renderVar(row, "index", str(i))
+        acc = acc + row
         i = i + 1
     }
     return prefix + acc + suffix
