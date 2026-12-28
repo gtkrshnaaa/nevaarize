@@ -124,6 +124,7 @@ private:
                t.kind == TypeKind::FLOAT || t.kind == TypeKind::F32 ||
                t.kind == TypeKind::BOOL || t.kind == TypeKind::STRING ||
                t.kind == TypeKind::STRUCT || t.kind == TypeKind::ENUM ||
+               t.kind == TypeKind::TASK || t.kind == TypeKind::FUNC ||
                t.kind == TypeKind::ANY || t.isIntegerKind();
     }
 
@@ -468,6 +469,9 @@ public:
             locals_ = &fnLocals;
             kinds_ = &fnKinds;
             elems_ = &fnElems;
+            forLimSlots_.clear();
+            forIdxSlots_.clear();
+            forDepth_ = 0;
             curRetKind_ = sig.ret;
             if (!emitStmt(ast, fn.left, err)) return false;
 
@@ -526,6 +530,9 @@ private:
     }
     std::vector<std::vector<size_t>> breakPatches_;
     std::vector<size_t> continueTargets_;
+    std::vector<int32_t> forLimSlots_;
+    std::vector<int32_t> forIdxSlots_;
+    int32_t forDepth_ = 0;
     int32_t tempCounter_ = 0;
 
     size_t addStrObjLiteral(const std::string& s) {
@@ -740,6 +747,11 @@ private:
                     auto eit = emap.find(ast.get(n.left).name);
                     if (eit != emap.end()) return eit->second;
                 }
+                if (bk == ValKind::MAP && n.left != INVALID_NODE &&
+                    ast.get(n.left).type == NodeType::IDENTIFIER) {
+                    auto eit = emap.find(ast.get(n.left).name);
+                    if (eit != emap.end()) return eit->second;
+                }
                 return ValKind::INT;
             }
             case NodeType::IDENTIFIER: {
@@ -837,6 +849,8 @@ private:
             if (k == ValKind::ARRAY) {
                 ValKind ek = n.hasTypeAnnotations ? typeExprElemKind(n.declaredType) : exprElemKind(ast, n.left, kmap, emap);
                 if (emap.count(n.name) == 0 || ek != ValKind::INT) emap[n.name] = ek;
+            } else if (k == ValKind::MAP && n.hasTypeAnnotations && n.declaredType.args.size() >= 2) {
+                emap[n.name] = typeExprToKind(n.declaredType.args[1]);
             }
         } else if (n.type == NodeType::FOR_STMT) {
             if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::CALL &&
@@ -1792,6 +1806,66 @@ private:
                 outKind = ValKind::FLOAT;
                 return true;
             }
+            if (fn == "Sum" && args.size() == 1) {
+                ValKind ak = ValKind::INT;
+                if (!emitExpr(ast, args[0], ak, err)) return false;
+                // sum = 0.0; for i in 0..arr.len: sum += double(data[i])
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7); // rdi = arr
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x0F); // rcx = len
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x57); code.emit8(16); // rdx = dataPtr
+                code.emit8(0x66); code.emit8(0x0F); code.emit8(0x57); code.emit8(0xC0); // xorpd xmm0, xmm0
+                code.emit8(0x31); code.emit8(0xF6); // rsi = i = 0
+                ValKind ek = exprElemKind(ast, args[0], *kinds_, *elems_);
+                size_t sLoop = code.offset();
+                code.emit8(0x48); code.emit8(0x39); code.emit8(0xCE);
+                code.emit8(0x0F); code.emit8(0x83); size_t jSDone = code.offset(); code.emit32(0);
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x04); code.emit8(0xF2); // rax = data[i]
+                if (ek == ValKind::FLOAT) {
+                    code.emit8(0x66); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x6E); code.emit8(0xC8);
+                } else {
+                    code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2A); code.emit8(0xC8);
+                }
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x58); code.emit8(0xC1); // addsd xmm0, xmm1
+                code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC6);
+                code.emit8(0xE9); size_t jSBack = code.offset(); code.emit32(0);
+                code.patchRel32(jSBack, sLoop);
+                code.patchRel32(jSDone, code.offset());
+                emitXmm0ToRax();
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            if (fn == "Mean" && args.size() == 1) {
+                ValKind ak = ValKind::INT;
+                if (!emitExpr(ast, args[0], ak, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7); // rdi = arr
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x0F); // rcx = len
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x57); code.emit8(16); // rdx = dataPtr
+                code.emit8(0x66); code.emit8(0x0F); code.emit8(0x57); code.emit8(0xC0); // xorpd xmm0, xmm0
+                code.emit8(0x48); code.emit8(0x85); code.emit8(0xC9);
+                code.emit8(0x0F); code.emit8(0x84); size_t jMEmpty = code.offset(); code.emit32(0);
+                code.emit8(0x31); code.emit8(0xF6);
+                ValKind ek = exprElemKind(ast, args[0], *kinds_, *elems_);
+                size_t mLoop = code.offset();
+                code.emit8(0x48); code.emit8(0x39); code.emit8(0xCE);
+                code.emit8(0x0F); code.emit8(0x83); size_t jMDone = code.offset(); code.emit32(0);
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x04); code.emit8(0xF2);
+                if (ek == ValKind::FLOAT) {
+                    code.emit8(0x66); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x6E); code.emit8(0xC8);
+                } else {
+                    code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2A); code.emit8(0xC8);
+                }
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x58); code.emit8(0xC1);
+                code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC6);
+                code.emit8(0xE9); size_t jMBack = code.offset(); code.emit32(0);
+                code.patchRel32(jMBack, mLoop);
+                code.patchRel32(jMDone, code.offset());
+                code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2A); code.emit8(0xC9); // cvtsi2sd xmm1, rcx
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x5E); code.emit8(0xC1);                   // divsd xmm0, xmm1
+                code.patchRel32(jMEmpty, code.offset());
+                emitXmm0ToRax();
+                outKind = ValKind::FLOAT;
+                return true;
+            }
             if ((fn == "Hypot" || fn == "hypot") && args.size() == 2) {
                 ValKind lk = ValKind::INT, rk = ValKind::INT;
                 if (!emitExpr(ast, args[0], lk, err)) return false;
@@ -2121,12 +2195,15 @@ private:
                 int32_t iSlot = (*locals_)[n.name];
                 int32_t limSlot = iSlot;
                 int32_t idxSlot = iSlot;
-                for (const auto& [k, slot] : *locals_) {
-                    if (k.rfind("$forLim", 0) == 0) { limSlot = slot; break; }
+                if (forLimSlots_.empty()) {
+                    for (const auto& [k, slot] : *locals_) {
+                        if (k.rfind("$forLim", 0) == 0) forLimSlots_.push_back(slot);
+                        else if (k.rfind("$forIdx", 0) == 0) forIdxSlots_.push_back(slot);
+                    }
                 }
-                for (const auto& [k, slot] : *locals_) {
-                    if (k.rfind("$forIdx", 0) == 0) { idxSlot = slot; break; }
-                }
+                if (static_cast<size_t>(forDepth_) < forLimSlots_.size()) limSlot = forLimSlots_[forDepth_];
+                if (static_cast<size_t>(forDepth_) < forIdxSlots_.size()) idxSlot = forIdxSlots_[forDepth_];
+                ++forDepth_;
 
                 if (isRange) {
                     ValKind sk = ValKind::INT, ek = ValKind::INT;
@@ -2158,6 +2235,7 @@ private:
                     for (size_t bp : breakPatches_.back()) code.patchRel32(bp, exitPos);
                     breakPatches_.pop_back();
                     continueTargets_.pop_back();
+                    --forDepth_;
                     return true;
                 }
 
@@ -2169,7 +2247,8 @@ private:
                     code.emitRel32Call(stubs.mapKeys);
                     ak = ValKind::ARRAY;
                 }
-                if (ak != ValKind::ARRAY) {
+                // Treat untyped parameter/dynamic expression in for-in as array pointer
+                if (ak != ValKind::ARRAY && ak != ValKind::INT) {
                     err = "for-in iterable must be Range(a, b), array, or map in true AOT build";
                     return false;
                 }
@@ -2204,6 +2283,7 @@ private:
                 for (size_t bp : breakPatches_.back()) code.patchRel32(bp, exitPos);
                 breakPatches_.pop_back();
                 continueTargets_.pop_back();
+                --forDepth_;
                 return true;
             }
             case NodeType::BREAK_STMT:

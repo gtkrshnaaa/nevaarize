@@ -162,8 +162,13 @@ function main(): void {
     sys.writeAtomic(s21, "async function compute(n: int): int {\n    return n * 2\n}\nfunction main(): void {\n    task = compute(21)\n    print(await task)\n}\nmain()\n")
     checkTrueAot(bin, s21, o21, "async_await_sync_lowering", "42")
 
+    s22 = sys.join(workDir, "nested.nva")
+    o22 = sys.join(workDir, "nested")
+    sys.writeAtomic(s22, "import stdlib math as m\nfunction sumMat(mat: array<array<int>>): int {\n    tot = 0\n    for (row in mat) {\n        for (c in row) {\n            tot = tot + c\n        }\n    }\n    return tot\n}\nfunction main(): void {\n    g = [[1, 2], [3, 4]]\n    print(sumMat(g))\n    print(m.Mean([2.0, 4.0, 6.0]))\n}\nmain()\n")
+    checkTrueAot(bin, s22, o22, "nested_for_in_and_math_mean", "10\n4.0")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 true AOT suite: 21/21")
+    print("[SUMMARY] G011 true AOT suite: 22/22")
 }
 
 main()
