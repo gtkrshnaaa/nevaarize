@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 306-supremacy-query-engine-transactions.md
-- ID: 306
+- Task: 307-supremacy-queue-worker-scheduler-runner.md
+- ID: 307
 - Status: active
 - Goal: none
