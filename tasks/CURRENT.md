@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 310-supremacy-tree-hygiene-atomic-views.md
-- ID: 310
+- Task: 311-supremacy-sovereign-docs-and-atomic-split.md
+- ID: 311
 - Status: done
 - Goal: none
