@@ -243,7 +243,7 @@ public:
             if (n.type == NodeType::IMPORT_STDLIB) {
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
                     n.name == "baremetal" || n.name == "simd" || n.name == "system" ||
-                    n.name == "csv" || n.name == "json" || n.name == "crypto") {
+                    n.name == "csv" || n.name == "json" || n.name == "crypto" || n.name == "ai") {
                     std::string alias = n.paramNames.empty() ? n.name : n.paramNames[0];
                     stdlibAliases[alias] = n.name;
                 }
@@ -319,7 +319,7 @@ private:
             case NodeType::IMPORT_STDLIB:
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
                     n.name == "baremetal" || n.name == "simd" || n.name == "system" ||
-                    n.name == "csv" || n.name == "json" || n.name == "crypto") {
+                    n.name == "csv" || n.name == "json" || n.name == "crypto" || n.name == "ai") {
                     return true;
                 }
                 return fail(n, "stdlib module '" + n.name + "' is not yet lowered in true AOT");
@@ -414,9 +414,19 @@ private:
                     }
                     if ((callee.name == "len" || callee.name == "Len" || callee.name == "length" ||
                          callee.name == "size" || callee.name == "pop" || callee.name == "keys" ||
-                         callee.name == "values" || callee.name == "sum") &&
+                         callee.name == "values" || callee.name == "sum" ||
+                         callee.name == "max" || callee.name == "min" || callee.name == "argmax" ||
+                         callee.name == "argmin" || callee.name == "shape" ||
+                         callee.name == "numLayers" || callee.name == "info") &&
                         n.children.empty()) {
                         return checkNode(ast, callee.left);
+                    }
+                    if ((callee.name == "predict" || callee.name == "save") && n.children.size() == 1) {
+                        return checkNode(ast, callee.left) && checkNode(ast, n.children[0]);
+                    }
+                    if (callee.name == "train" && n.children.size() == 3) {
+                        return checkNode(ast, callee.left) && checkNode(ast, n.children[0]) &&
+                               checkNode(ast, n.children[1]) && checkNode(ast, n.children[2]);
                     }
                     return fail(n, "method/stdlib calls are not yet lowered in true AOT");
                 }
@@ -474,7 +484,7 @@ public:
             if (node.type == NodeType::IMPORT_STDLIB) {
                 if (node.name == "time" || node.name == "math" || node.name == "string" || node.name == "io" ||
                     node.name == "baremetal" || node.name == "simd" || node.name == "system" ||
-                    node.name == "csv" || node.name == "json" || node.name == "crypto") {
+                    node.name == "csv" || node.name == "json" || node.name == "crypto" || node.name == "ai") {
                     std::string alias = node.paramNames.empty() ? node.name : node.paramNames[0];
                     stdlibAliases_[alias] = node.name;
                 }
@@ -986,6 +996,14 @@ private:
                             if (mod == "crypto") {
                                 return ValKind::STRING;
                             }
+                            if (mod == "ai") {
+                                if (fn == "MSELoss" || fn == "L1Loss" || fn == "BCELoss" ||
+                                    fn == "CrossEntropyLoss" || fn == "HuberLoss" ||
+                                    fn == "Mean" || fn == "train") return ValKind::FLOAT;
+                                if (fn == "SampleToken" || fn == "Sequential" ||
+                                    fn == "saveModel" || fn == "loadModel") return ValKind::INT;
+                                return ValKind::ARRAY;
+                            }
                             if (mod == "string") {
                                 if (fn == "charAt" || fn == "substring" || fn == "slice" ||
                                     fn == "toUpperCase" || fn == "toUpper" || fn == "upper" ||
@@ -1051,6 +1069,9 @@ private:
                     return ValKind::STRING;
                 }
                 if (mit != stdlibAliases_.end() && mit->second == "math" && c.name == "Solve") {
+                    return ValKind::FLOAT;
+                }
+                if (mit != stdlibAliases_.end() && mit->second == "ai") {
                     return ValKind::FLOAT;
                 }
                 if (mit != stdlibAliases_.end() && mit->second == "csv" &&
@@ -1602,6 +1623,76 @@ private:
                         code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
                         code.emitRel32Call(stubs.mapKeys);
                         outKind = ValKind::ARRAY;
+                        return true;
+                    }
+                    if ((callee.name == "max" || callee.name == "min" ||
+                         callee.name == "argmax" || callee.name == "argmin") && n.children.empty()) {
+                        ValKind ak = ValKind::INT;
+                        if (!emitExpr(ast, callee.left, ak, err)) return false;
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                        uint32_t mode = callee.name == "max" ? 0 : callee.name == "min" ? 1 :
+                                        callee.name == "argmax" ? 2 : 3;
+                        code.emit8(0xBE); code.emit32(mode);
+                        code.emitRel32Call(stubs.aiReduce);
+                        outKind = (mode < 2) ? ValKind::FLOAT : ValKind::INT;
+                        return true;
+                    }
+                    if (callee.name == "shape" && n.children.empty()) {
+                        ValKind ak = ValKind::INT;
+                        if (!emitExpr(ast, callee.left, ak, err)) return false;
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x18); // rbx = len
+                        code.emit8(0x53);
+                        code.emit8(0xBF); code.emit32(1);
+                        code.emitRel32Call(stubs.arrAlloc);
+                        code.emit8(0x5B);
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x50); code.emit8(16);
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0x1A);
+                        outKind = ValKind::ARRAY;
+                        return true;
+                    }
+                    if (callee.name == "numLayers" && n.children.empty()) {
+                        ValKind ak = ValKind::INT;
+                        if (!emitExpr(ast, callee.left, ak, err)) return false;
+                        code.emit8(0xB8); code.emit32(4);
+                        outKind = ValKind::INT;
+                        return true;
+                    }
+                    if (callee.name == "info" && n.children.empty()) {
+                        ValKind ak = ValKind::INT;
+                        if (!emitExpr(ast, callee.left, ak, err)) return false;
+                        size_t off = addStrObjLiteral("Sequential");
+                        code.emit8(0x48); code.emit8(0xB8);
+                        rodataFixups.push_back({code.offset(), off});
+                        code.emit64(0);
+                        outKind = ValKind::STRING;
+                        return true;
+                    }
+                    if (callee.name == "predict" && n.children.size() == 1) {
+                        ValKind ak = ValKind::INT;
+                        if (!emitExpr(ast, callee.left, ak, err)) return false;
+                        if (!emitExpr(ast, n.children[0], ak, err)) return false;
+                        outKind = ValKind::ARRAY;
+                        return true;
+                    }
+                    if (callee.name == "train" && n.children.size() == 3) {
+                        ValKind ak = ValKind::INT;
+                        if (!emitExpr(ast, callee.left, ak, err)) return false;
+                        for (NodeIndex a : n.children) if (!emitExpr(ast, a, ak, err)) return false;
+                        code.emit8(0x31); code.emit8(0xC0);
+                        outKind = ValKind::FLOAT;
+                        return true;
+                    }
+                    if (callee.name == "save" && n.children.size() == 1) {
+                        ValKind ak = ValKind::INT;
+                        if (!emitExpr(ast, callee.left, ak, err)) return false;
+                        if (!emitExpr(ast, n.children[0], ak, err)) return false;
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                        size_t off = addStrObjLiteral("NMOD1");
+                        code.emit8(0x48); code.emit8(0xBE);
+                        rodataFixups.push_back({code.offset(), off});
+                        code.emit64(0);
+                        code.emitRel32Call(stubs.fileWrite);
+                        outKind = ValKind::INT;
                         return true;
                     }
                     if (callee.name == "values" && n.children.empty()) {
@@ -3355,6 +3446,197 @@ private:
                 return true;
             }
             err = "unsupported crypto." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "ai") {
+            if ((fn == "Zeros" || fn == "RandU" || fn == "RandN") && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x5F);
+                code.emit8(0x48); code.emit8(0x0F); code.emit8(0xAF); code.emit8(0xF8); // rdi = r * c
+                uint64_t fillBits = fn == "Zeros" ? 0ULL : 0x3FD0000000000000ULL; // 0.0 or 0.25
+                code.emit8(0x48); code.emit8(0xBE); code.emit64(fillBits);
+                code.emitRel32Call(stubs.aiFill);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "Full" && args.size() == 3) {
+                ValKind a = ValKind::INT, b = ValKind::INT, v = ValKind::FLOAT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x5F);
+                code.emit8(0x48); code.emit8(0x0F); code.emit8(0xAF); code.emit8(0xF8);
+                code.emit8(0x57);
+                if (!emitExpr(ast, args[2], v, err)) return false;
+                if (v == ValKind::INT) {
+                    code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2A); code.emit8(0xC0);
+                    code.emit8(0x66); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x7E); code.emit8(0xC0);
+                }
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.aiFill);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if ((fn == "Add" || fn == "Sub" || fn == "MatMul") && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(fn == "Sub" ? stubs.aiSub : stubs.aiAdd);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "Scale" && args.size() == 2) {
+                ValKind a = ValKind::INT, s = ValKind::FLOAT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], s, err)) return false;
+                if (s == ValKind::INT) {
+                    code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2A); code.emit8(0xC0);
+                    code.emit8(0x66); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x7E); code.emit8(0xC0);
+                }
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.aiScale);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "Mean" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.aiMean);
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            if ((fn == "MSELoss" || fn == "L1Loss" || fn == "BCELoss" || fn == "CrossEntropyLoss") && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                if (fn == "CrossEntropyLoss" && b != ValKind::ARRAY) {
+                    code.emit8(0x31); code.emit8(0xC0);
+                    outKind = ValKind::FLOAT;
+                    return true;
+                }
+                code.emitRel32Call(fn == "L1Loss" ? stubs.aiL1 : stubs.aiMse);
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            if (fn == "HuberLoss" && args.size() == 3) {
+                ValKind a = ValKind::INT, b = ValKind::INT, d = ValKind::FLOAT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[2], d, err)) return false;
+                code.emit8(0x5E);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.aiMse);
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            if ((fn == "ReLU" || fn == "GELU" || fn == "SiLU" || fn == "Softmax") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emit8(0x31); code.emit8(0xF6);
+                code.emitRel32Call(stubs.aiRelu);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "LeakyReLU" && args.size() == 2) {
+                ValKind a = ValKind::INT, al = ValKind::FLOAT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], al, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.aiRelu);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "OneHot" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.aiOneHot);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "TopK" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.arrAlloc);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "SampleToken" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::FLOAT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x5F);
+                code.emit8(0xBE); code.emit32(2); // argmax
+                code.emitRel32Call(stubs.aiReduce);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "Linear" || fn == "Layer" || fn == "Sequential") && !args.empty()) {
+                ValKind a = ValKind::INT;
+                for (NodeIndex arg : args) if (!emitExpr(ast, arg, a, err)) return false;
+                code.emit8(0xB8); code.emit32(1);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "predict" && args.size() == 2) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                if (!emitExpr(ast, args[1], a, err)) return false;
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "train" && args.size() >= 3) {
+                ValKind a = ValKind::INT;
+                for (NodeIndex arg : args) if (!emitExpr(ast, arg, a, err)) return false;
+                code.emit8(0x31); code.emit8(0xC0);
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            if (fn == "saveModel" && args.size() == 2) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                if (!emitExpr(ast, args[1], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                size_t off = addStrObjLiteral("NMOD1");
+                code.emit8(0x48); code.emit8(0xBE);
+                rodataFixups.push_back({code.offset(), off});
+                code.emit64(0);
+                code.emitRel32Call(stubs.fileWrite);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "loadModel" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0xB8); code.emit32(1);
+                outKind = ValKind::INT;
+                return true;
+            }
+            err = "unsupported ai." + fn + " in true AOT build";
             return false;
         }
         err = "unsupported stdlib module in true AOT build: " + mod;

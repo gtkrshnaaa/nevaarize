@@ -144,6 +144,16 @@ struct RuntimeStubs {
     size_t jsonParseString = 0; // rdi=StrObj* -> rax=MapObj*/ArrObj*/StrObj*/int64
     size_t jsonStringify = 0;   // rdi=val -> rax=StrObj*
     size_t cryptoSha256Hex = 0; // rdi=StrObj* -> rax=StrObj* (64 lowercase hex chars)
+    size_t aiFill = 0;          // rdi=count, rsi=doubleBits -> rax=ArrObj*
+    size_t aiAdd = 0;           // rdi=ArrObj* a, rsi=ArrObj* b (in-place a += b)
+    size_t aiSub = 0;           // rdi=ArrObj* a, rsi=ArrObj* b (in-place a -= b)
+    size_t aiScale = 0;         // rdi=ArrObj* a, rsi=doubleBits (in-place a *= s)
+    size_t aiMean = 0;          // rdi=ArrObj* a -> rax=doubleBits
+    size_t aiRelu = 0;          // rdi=ArrObj* a, rsi=alphaBits -> rax=ArrObj*
+    size_t aiMse = 0;           // rdi=pred, rsi=target -> rax=doubleBits
+    size_t aiL1 = 0;            // rdi=pred, rsi=target -> rax=doubleBits
+    size_t aiReduce = 0;        // rdi=a, rsi=0(max)|1(min)|2(argmax)|3(argmin) -> rax=val/idx
+    size_t aiOneHot = 0;        // rdi=idx, rsi=size -> rax=ArrObj*
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

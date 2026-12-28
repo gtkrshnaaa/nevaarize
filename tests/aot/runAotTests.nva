@@ -224,8 +224,13 @@ function main(): void {
     sys.writeAtomic(s33, "import stdlib csv as csv\nimport stdlib json as js\nimport stdlib crypto as cr\nfunction main(): void {\n    rows = csv.ParseCSVString(\"a,b\\n1,\\\"x,y\\\"\\n\")\n    print(rows.size(), rows[1][1])\n    obj = js.ParseJSONString(\"{\\\"code\\\":200,\\\"arr\\\":[10,20]}\")\n    print(obj[\"code\"], obj[\"arr\"][1])\n    print(len(cr.SHA256Hex(\"nevaarize\")))\n}\nmain()\n")
     checkTrueAot(bin, s33, o33, "csv_json_sha256_freestanding", "2 x,y\n200 20\n64")
 
+    s34 = sys.join(workDir, "aitensors.nva")
+    o34 = sys.join(workDir, "aitensors")
+    sys.writeAtomic(s34, "import stdlib ai as ai\nfunction main(): void {\n    p = [1.0, 2.0, 3.0]\n    t = [1.0, 0.0, 3.0]\n    print(ai.L1Loss(p, t), ai.Mean(p))\n    r = ai.ReLU([-2.0, 0.0, 3.0])\n    print(r.max(), r.argmax())\n    oh = ai.OneHot(2, 4)\n    print(oh[2])\n}\nmain()\n")
+    checkTrueAot(bin, s34, o34, "ai_tensors_sse2_and_losses", "0.666667 2.0\n3.0 2\n1.0")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 true AOT suite: 33/33")
+    print("[SUMMARY] G011 true AOT suite: 34/34")
 }
 
 main()
