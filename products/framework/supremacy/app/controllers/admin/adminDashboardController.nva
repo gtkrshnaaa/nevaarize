@@ -1,6 +1,7 @@
 import "../../../engine/auth.nva" as auth
 import "../../../engine/bone.nva" as bone
 import "../../../engine/query.nva" as queryEngine
+import "../../../engine/queue.nva" as queue
 import "../../../engine/security.nva" as sec
 import "../../models/article.nva" as articleModel
 import "../../models/catalog.nva" as catalog
@@ -9,14 +10,20 @@ import "../authController.nva" as authCtrl
 import "../shared.nva" as shared
 import "./adminCardView.nva" as cards
 
-function renderAdmin(hasNotice: bool, notice: string, draftTitle: string, draftSlug: string, draftCat: string, draftTags: string, draftSummary: string, draftBody: string, req: any) {
-    vr = shared.renderSite("admin/dashboard")
+function navClass(active: string, name: string): string {
+    if (active == name) { return "active" }
+    return ""
+}
+
+function renderSection(activePage: string, hasNotice: bool, notice: string, draftTitle: string, draftSlug: string, draftCat: string, draftTags: string, draftSummary: string, draftBody: string, req: any) {
+    vr = shared.renderAdminLayout("admin/" + activePage)
     if (!vr.ok) {
-        return shared.errorPage(500, "Template Load Error", vr.error, req, "Verify views/admin.bone.nva exists.")
+        return shared.errorPage(500, "Template Load Error", vr.error, req, "Verify views/admin/" + activePage + ".bone.nva exists.")
     }
     csrf: string = auth.csrfTokenForRequest(req, authCtrl.getSecret())
     role: string = auth.currentRole(userModel.usersPath(), req, authCtrl.getSecret())
     actor: string = auth.currentUsername(req, authCtrl.getSecret())
+    isAdminUser: bool = sec.hasRole(role, "admin")
     query = req["query"]
     isEditing: bool = false
     editSlug: string = ""
@@ -84,16 +91,33 @@ function renderAdmin(hasNotice: bool, notice: string, draftTitle: string, draftS
         qParam: string = ""
         if (len(searchQuery) > 0) { qParam = "&q=" + bone.escapeHtml(searchQuery) }
         pagHtml = "<nav style=\"display:flex;gap:10px;align-items:center;margin-top:16px\">"
-        if (paged["hasPrev"]) { pagHtml = pagHtml + "<a class=\"btn\" href=\"/admin?page=" + str(paged["page"] - 1) + qParam + "\">Previous</a>" }
+        if (paged["hasPrev"]) { pagHtml = pagHtml + "<a class=\"btn\" href=\"/admin/articles?page=" + str(paged["page"] - 1) + qParam + "\">Previous</a>" }
         pagHtml = pagHtml + "<span class=\"meta\">Page " + str(paged["page"]) + " of " + str(paged["totalPages"]) + "</span>"
-        if (paged["hasNext"]) { pagHtml = pagHtml + "<a class=\"btn\" href=\"/admin?page=" + str(paged["page"] + 1) + qParam + "\">Next</a>" }
+        if (paged["hasNext"]) { pagHtml = pagHtml + "<a class=\"btn\" href=\"/admin/articles?page=" + str(paged["page"] + 1) + qParam + "\">Next</a>" }
         pagHtml = pagHtml + "</nav>"
     }
+    articlesAll = articleModel.all()
+    productsAll = catalog.allProducts()
+    servicesAll = catalog.allServices()
+    qStats = queue.queueStats("../storage/data/jobs.json")
     html: string = bone.renderIf(vr.html, "hasNotice", hasNotice)
     html = bone.renderIf(html, "isEditing", isEditing)
     html = bone.renderIf(html, "isEditingProduct", isEditingProduct)
     html = bone.renderIf(html, "isEditingService", isEditingService)
-    html = bone.renderIf(html, "isAdminUser", sec.hasRole(role, "admin"))
+    html = bone.renderIf(html, "isAdminUser", isAdminUser)
+    html = bone.renderIf(html, "isAdminUser", isAdminUser)
+    html = bone.renderIf(html, "isAdminUser", isAdminUser)
+    html = bone.renderVar(html, "navOverview", navClass(activePage, "overview"))
+    html = bone.renderVar(html, "navArticles", navClass(activePage, "articles"))
+    html = bone.renderVar(html, "navProducts", navClass(activePage, "products"))
+    html = bone.renderVar(html, "navServices", navClass(activePage, "services"))
+    html = bone.renderVar(html, "navOps", navClass(activePage, "ops"))
+    html = bone.renderVar(html, "navUsers", navClass(activePage, "users"))
+    html = bone.renderVar(html, "navSettings", navClass(activePage, "settings"))
+    html = bone.renderVar(html, "countArticles", str(len(articlesAll)))
+    html = bone.renderVar(html, "countProducts", str(len(productsAll)))
+    html = bone.renderVar(html, "countServices", str(len(servicesAll)))
+    html = bone.renderVar(html, "countJobs", str(qStats["total"]))
     html = bone.renderVar(html, "notice", notice)
     html = bone.renderVar(html, "currentUser", actor)
     html = bone.renderVar(html, "currentRole", role)
@@ -124,20 +148,32 @@ function renderAdmin(hasNotice: bool, notice: string, draftTitle: string, draftS
     html = bone.renderVar(html, "editServiceSummary", editServiceSummary)
     html = bone.renderRaw(html, "articlesHtml", cards.renderArticleCards(paged["items"], csrf))
     html = bone.renderRaw(html, "articlesPaginationHtml", pagHtml)
-    html = bone.renderRaw(html, "productsHtml", cards.renderProductCards(catalog.allProducts(), csrf))
-    html = bone.renderRaw(html, "servicesHtml", cards.renderServiceCards(catalog.allServices(), csrf))
+    html = bone.renderRaw(html, "productsHtml", cards.renderProductCards(productsAll, csrf))
+    html = bone.renderRaw(html, "servicesHtml", cards.renderServiceCards(servicesAll, csrf))
     html = bone.renderRaw(html, "opsSummaryHtml", cards.renderOpsSummary())
     html = bone.renderRaw(html, "usersHtml", cards.renderUserRows(csrf))
     return shared.htmlResp(200, html)
 }
 
-function renderWithNotice(notice: string, req: any) {
-    return renderAdmin(true, notice, "", "", "Systems", "systems, engineering", "", "", req)
+function renderAdmin(hasNotice: bool, notice: string, draftTitle: string, draftSlug: string, draftCat: string, draftTags: string, draftSummary: string, draftBody: string, req: any) {
+    return renderSection("articles", hasNotice, notice, draftTitle, draftSlug, draftCat, draftTags, draftSummary, draftBody, req)
 }
 
-function dashboard(req: any) {
+function renderWithNotice(notice: string, req: any) {
+    return renderSection("overview", true, notice, "", "", "Systems", "systems, engineering", "", "", req)
+}
+
+function requirePageAuth(pageName: string, req: any) {
     if (!auth.isAuthenticated(req, authCtrl.getSecret())) {
         return authCtrl.renderLoginPage(true, "Please sign in to access the CMS.", 401)
     }
-    return renderAdmin(false, "", "", "", "Systems", "systems, engineering", "", "", req)
+    return renderSection(pageName, false, "", "", "", "Systems", "systems, engineering", "", "", req)
 }
+
+function dashboard(req: any) { return requirePageAuth("overview", req) }
+function articlesPage(req: any) { return requirePageAuth("articles", req) }
+function productsPage(req: any) { return requirePageAuth("products", req) }
+function servicesPage(req: any) { return requirePageAuth("services", req) }
+function opsPage(req: any) { return requirePageAuth("ops", req) }
+function usersPage(req: any) { return requirePageAuth("users", req) }
+function settingsPage(req: any) { return requirePageAuth("settings", req) }

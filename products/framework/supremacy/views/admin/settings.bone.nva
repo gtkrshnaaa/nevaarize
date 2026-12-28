@@ -1,0 +1,24 @@
+@section(title)Settings@endsection
+@section(content)
+<div class="eyebrow">Account</div>
+<h1>Settings</h1>
+<p class="lead">Active session identity and workspace security configuration.</p>
+<div class="grid">
+    <article class="card">
+        <div class="meta">Signed-in account</div>
+        <h3>{{ currentUser }}</h3>
+        <p>Assigned role: <strong>{{ currentRole }}</strong></p>
+    </article>
+    <article class="card">
+        <div class="meta">Security posture</div>
+        <h3>Hardened Defaults</h3>
+        <p>PBKDF2-HMAC password hashing, signed HttpOnly cookies, constant-time CSRF checks, and strict CSP headers are active.</p>
+    </article>
+</div>
+<div style="margin-top:24px">
+    <form method="POST" action="/logout">
+        @csrf
+        <button class="btn" type="submit">Log out of {{ currentUser }}</button>
+    </form>
+</div>
+@endsection

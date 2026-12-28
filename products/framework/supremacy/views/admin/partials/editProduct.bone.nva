@@ -9,7 +9,7 @@
     <div><label for="epSummary">Summary</label><input id="epSummary" name="summary" type="text" value="{{ editProductSummary }}" required></div>
     <div style="display:flex;gap:10px">
         <button class="btn btn-primary" type="submit">Save Product</button>
-        <a class="btn" href="/admin">Cancel</a>
+        <a class="btn" href="/admin/products">Cancel</a>
     </div>
 </form>
 @endif

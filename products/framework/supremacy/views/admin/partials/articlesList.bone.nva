@@ -1,8 +1,8 @@
 <h2>3. Manage Articles</h2>
-<form method="GET" action="/admin" style="display:flex;gap:10px;margin:10px 0 18px;flex-wrap:wrap">
+<form method="GET" action="/admin/articles" style="display:flex;gap:10px;margin:10px 0 18px;flex-wrap:wrap">
     <input name="q" type="text" value="{{ searchQuery }}" placeholder="Search articles by title..." style="max-width:320px">
     <button class="btn btn-primary" type="submit">Search</button>
-    <a class="btn" href="/admin">Reset</a>
+    <a class="btn" href="/admin/articles">Reset</a>
 </form>
 <div class="grid">{{{ articlesHtml }}}</div>
 {{{ articlesPaginationHtml }}}

@@ -11,7 +11,7 @@
     <div><label for="eBody">Body</label><textarea id="eBody" name="body" required>{{ editBody }}</textarea></div>
     <div style="display:flex;gap:10px">
         <button class="btn btn-primary" type="submit">Save Changes</button>
-        <a class="btn" href="/admin">Cancel</a>
+        <a class="btn" href="/admin/articles">Cancel</a>
     </div>
 </form>
 @endif

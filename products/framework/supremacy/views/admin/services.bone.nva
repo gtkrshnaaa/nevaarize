@@ -1,0 +1,8 @@
+@section(title)Services@endsection
+@section(content)
+<div class="eyebrow">Catalog</div>
+<h1>Services</h1>
+<p class="lead">Manage advisory offerings, lead times, and service summaries.</p>
+@include(admin/partials/editService)
+@include(admin/partials/serviceSection)
+@endsection

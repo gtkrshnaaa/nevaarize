@@ -1,0 +1,10 @@
+@section(title)Articles@endsection
+@section(content)
+<div class="eyebrow">Content</div>
+<h1>Articles &amp; AI Drafts</h1>
+<p class="lead">Generate drafts automatically, publish articles, edit existing entries, and search published content.</p>
+@include(admin/partials/editArticle)
+@include(admin/partials/aiDraftForm)
+@include(admin/partials/articleForm)
+@include(admin/partials/articlesList)
+@endsection

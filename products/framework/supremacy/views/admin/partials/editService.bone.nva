@@ -8,7 +8,7 @@
     <div><label for="esSummary">Summary</label><input id="esSummary" name="summary" type="text" value="{{ editServiceSummary }}" required></div>
     <div style="display:flex;gap:10px">
         <button class="btn btn-primary" type="submit">Save Service</button>
-        <a class="btn" href="/admin">Cancel</a>
+        <a class="btn" href="/admin/services">Cancel</a>
     </div>
 </form>
 @endif

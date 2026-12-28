@@ -1,0 +1,46 @@
+@section(title)Overview@endsection
+@section(content)
+<div class="eyebrow">CMS Studio</div>
+<h1>Dashboard Overview</h1>
+<p class="lead">Manage published articles, product catalog, advisory services, background jobs, and team access from one place.</p>
+<div class="kpi-grid">
+    <div class="metric">
+        <div class="metric-val">{{ countArticles }}</div>
+        <div class="metric-label">Published Articles</div>
+    </div>
+    <div class="metric">
+        <div class="metric-val">{{ countProducts }}</div>
+        <div class="metric-label">Products</div>
+    </div>
+    <div class="metric">
+        <div class="metric-val">{{ countServices }}</div>
+        <div class="metric-label">Services</div>
+    </div>
+    <div class="metric">
+        <div class="metric-val">{{ countJobs }}</div>
+        <div class="metric-label">Queued Jobs</div>
+    </div>
+</div>
+<div class="grid admin-quick-grid">
+    <article class="card">
+        <h3>Articles &amp; AI Drafts</h3>
+        <p>Generate structured drafts, publish new entries, edit existing posts, and search the editorial archive.</p>
+        <a class="card-link" href="/admin/articles">Open Articles</a>
+    </article>
+    <article class="card">
+        <h3>Products Catalog</h3>
+        <p>Add new Linux infrastructure products, update pricing tiers, or refine summaries.</p>
+        <a class="card-link" href="/admin/products">Manage Products</a>
+    </article>
+    <article class="card">
+        <h3>Engineering Services</h3>
+        <p>Maintain advisory offerings, lead times, and engagement descriptions.</p>
+        <a class="card-link" href="/admin/services">Manage Services</a>
+    </article>
+    <article class="card">
+        <h3>Account Settings</h3>
+        <p>Inspect your active session identity, assigned role, and security defaults.</p>
+        <a class="card-link" href="/admin/settings">Open Settings</a>
+    </article>
+</div>
+@endsection

@@ -71,6 +71,22 @@ function renderSite(pageName: string) {
     return view.makeViewResult(true, out, "")
 }
 
+function renderAdminLayout(pageName: string) {
+    layout = view.loadCompiledTemplate("../storage/cache", "layoutAdmin", "../views/layouts/admin.bone.nva")
+    if (!layout.ok) {
+        return layout
+    }
+    viewKey: string = "view_" + s.replace(pageName, "/", "_")
+    page = view.loadCompiledTemplate("../storage/cache", viewKey, "../views/" + pageName + ".bone.nva")
+    if (!page.ok) {
+        return page
+    }
+    out: string = bone.renderLayout(layout.html, page.html, "title")
+    out = bone.renderLayout(out, page.html, "content")
+    out = resolveIncludes(out)
+    return view.makeViewResult(true, out, "")
+}
+
 function renderProductCards(items: any): string {
     html: string = ""
     i: int = 0

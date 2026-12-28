@@ -1,0 +1,8 @@
+@section(title)Products@endsection
+@section(content)
+<div class="eyebrow">Catalog</div>
+<h1>Products</h1>
+<p class="lead">Create, update, and remove catalog products stored atomically on disk.</p>
+@include(admin/partials/editProduct)
+@include(admin/partials/productSection)
+@endsection
