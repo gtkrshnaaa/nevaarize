@@ -71,8 +71,41 @@ function main(): void {
     }
     print("[PASS] tier2_stdlib_and_arg_forwarding (-to alias standalone)")
 
+    // Compile-time static diagnostic check 1: division by literal zero (human snippet)
+    s5 = sys.join(workDir, "divzero.nva")
+    o5 = sys.join(workDir, "divzero")
+    sys.writeAtomic(s5, "function main(): void {\n    x = 10 / 0\n    print(x)\n}\nmain()\n")
+    b5 = sys.capture(bin, ["build", s5, "-o", o5], 30000)
+    if (b5["exitCode"] == 0 || !str.contains(b5["stderr"], "aot.divzero") || !str.contains(b5["stderr"], "help:")) {
+        print("[FAIL] expected aot.divzero diagnostic with help, got:", b5["stderr"])
+        sys.exit(1)
+    }
+    print("[PASS] diag_divzero_human_snippet")
+
+    // Compile-time static diagnostic check 2: arity mismatch with --json-diagnostics
+    s6 = sys.join(workDir, "arity.nva")
+    o6 = sys.join(workDir, "arity")
+    sys.writeAtomic(s6, "function add(a, b) {\n    return a + b\n}\nfunction main(): void {\n    print(add(1))\n}\nmain()\n")
+    b6 = sys.capture(bin, ["build", s6, "-o", o6, "--json-diagnostics"], 30000)
+    if (b6["exitCode"] == 0 || !str.contains(b6["stderr"], "\"rule\":\"aot.arity\"")) {
+        print("[FAIL] expected JSON aot.arity diagnostic, got:", b6["stderr"])
+        sys.exit(1)
+    }
+    print("[PASS] diag_arity_json_output")
+
+    // Compile-time static diagnostic check 3: unreachable code warning still builds cleanly
+    s7 = sys.join(workDir, "unreach.nva")
+    o7 = sys.join(workDir, "unreach")
+    sys.writeAtomic(s7, "function f(): int {\n    return 7\n    return 9\n}\nfunction main(): void {\n    print(f())\n}\nmain()\n")
+    b7 = sys.capture(bin, ["build", s7, "-o", o7, "--aot-pure"], 30000)
+    if (b7["exitCode"] != 0 || !str.contains(b7["stderr"], "aot.unreachable")) {
+        print("[FAIL] expected aot.unreachable warning with successful build, got:", b7["stderr"])
+        sys.exit(1)
+    }
+    print("[PASS] diag_unreachable_warning")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 AOT suite: 4/4")
+    print("[SUMMARY] G011 AOT suite: 7/7")
 }
 
 main()

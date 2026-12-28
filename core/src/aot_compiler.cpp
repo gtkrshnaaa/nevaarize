@@ -9,6 +9,7 @@
  */
 
 #include "aot_compiler.hpp"
+#include "aot_diag.hpp"
 #include "aot_elf.hpp"
 #include "astOptimizer.hpp"
 #include "console.hpp"
@@ -696,6 +697,96 @@ private:
     }
 };
 
+void collectUserFnArities(const AST& ast, std::unordered_map<std::string, size_t>& arities) {
+    if (ast.root() == INVALID_NODE || ast.root() >= ast.size()) return;
+    const ASTNode& root = ast.get(ast.root());
+    for (NodeIndex ch : root.children) {
+        if (ch == INVALID_NODE || ch >= ast.size()) continue;
+        const ASTNode& n = ast.get(ch);
+        if (n.type == NodeType::FUNC_DECL || n.type == NodeType::ASYNC_FUNC_DECL) {
+            arities[n.name] = n.paramNames.size();
+        }
+    }
+}
+
+void runStaticChecksNode(const AST& ast, NodeIndex idx, const std::string& file,
+                         const std::unordered_map<std::string, size_t>& fnArities,
+                         std::vector<BuildDiagnostic>& diags) {
+    if (idx == INVALID_NODE || idx >= ast.size()) return;
+    const ASTNode& n = ast.get(idx);
+
+    if (n.type == NodeType::BINARY_OP &&
+        (n.binaryOp == BinaryOp::DIV || n.binaryOp == BinaryOp::MOD) &&
+        n.right != INVALID_NODE) {
+        const ASTNode& rhs = ast.get(n.right);
+        bool isZero = (rhs.type == NodeType::LITERAL_INT && std::get<int64_t>(rhs.literal.data) == 0) ||
+                      (rhs.type == NodeType::LITERAL_FLOAT && std::get<double>(rhs.literal.data) == 0.0);
+        if (isZero) {
+            BuildDiagnostic d;
+            d.severity = "error";
+            d.rule = "aot.divzero";
+            d.file = file;
+            d.line = n.line;
+            d.column = n.column;
+            d.message = (n.binaryOp == BinaryOp::DIV) ? "division by literal zero" : "modulo by literal zero";
+            d.help = "replace the zero divisor or guard the operation with a runtime check";
+            diags.push_back(std::move(d));
+        }
+    }
+
+    if (n.type == NodeType::CALL && n.left != INVALID_NODE &&
+        ast.get(n.left).type == NodeType::IDENTIFIER) {
+        const std::string& callee = ast.get(n.left).name;
+        auto it = fnArities.find(callee);
+        if (it != fnArities.end() && it->second != n.children.size()) {
+            BuildDiagnostic d;
+            d.severity = "error";
+            d.rule = "aot.arity";
+            d.file = file;
+            d.line = n.line;
+            d.column = n.column;
+            d.message = "function '" + callee + "' expects " + std::to_string(it->second) +
+                        " argument(s), got " + std::to_string(n.children.size());
+            d.help = "pass exactly " + std::to_string(it->second) + " argument(s) to '" + callee + "'";
+            diags.push_back(std::move(d));
+        }
+    }
+
+    if (n.type == NodeType::BLOCK) {
+        bool terminated = false;
+        bool warned = false;
+        for (NodeIndex ch : n.children) {
+            if (ch == INVALID_NODE || ch >= ast.size()) continue;
+            const ASTNode& stmt = ast.get(ch);
+            if (terminated && !warned) {
+                BuildDiagnostic d;
+                d.severity = "warning";
+                d.rule = "aot.unreachable";
+                d.file = file;
+                d.line = stmt.line;
+                d.column = stmt.column;
+                d.message = "unreachable statement after terminating control flow";
+                d.help = "remove this statement or move it before return/break/continue";
+                diags.push_back(std::move(d));
+                warned = true;
+            }
+            if (stmt.type == NodeType::RETURN_STMT || stmt.type == NodeType::BREAK_STMT ||
+                stmt.type == NodeType::CONTINUE_STMT || stmt.type == NodeType::THROW_STMT) {
+                terminated = true;
+            }
+            runStaticChecksNode(ast, ch, file, fnArities, diags);
+        }
+        return;
+    }
+
+    runStaticChecksNode(ast, n.left, file, fnArities, diags);
+    runStaticChecksNode(ast, n.right, file, fnArities, diags);
+    runStaticChecksNode(ast, n.extra, file, fnArities, diags);
+    for (NodeIndex ch : n.children) {
+        runStaticChecksNode(ast, ch, file, fnArities, diags);
+    }
+}
+
 } // namespace
 
 int runBuildCli(const std::vector<std::string>& args, const char* exePath) {
@@ -703,12 +794,13 @@ int runBuildCli(const std::vector<std::string>& args, const char* exePath) {
     std::string outputPath;
     bool forcePure = false;
     bool forceBundle = false;
+    bool jsonDiag = false;
 
     for (size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
         if (a == "-h" || a == "--help") {
             console::out << "Usage: " << (exePath ? exePath : "nevaarize")
-                         << " build <input.nva> -o <output> [--aot-pure|--aot-bundle]" << console::endl;
+                         << " build <input.nva> -o <output> [--aot-pure|--aot-bundle] [--json-diagnostics]" << console::endl;
             console::out << "Alias: -to <output> is accepted in place of -o <output>." << console::endl;
             return 0;
         }
@@ -724,40 +816,63 @@ int runBuildCli(const std::vector<std::string>& args, const char* exePath) {
             forceBundle = true;
             continue;
         }
+        if (a == "--json-diagnostics") {
+            jsonDiag = true;
+            continue;
+        }
         if (inputPath.empty()) {
             inputPath = a;
         } else {
-            console::err << "[x] Unexpected build argument: " << a << console::endl;
+            console::err << "error[cli.arg]: unexpected build argument '" << a << "'" << console::endl;
             return 1;
         }
     }
 
     if (inputPath.empty() || outputPath.empty()) {
         console::err << "Usage: " << (exePath ? exePath : "nevaarize")
-                     << " build <input.nva> -o <output> [--aot-pure|--aot-bundle]" << console::endl;
+                     << " build <input.nva> -o <output> [--aot-pure|--aot-bundle] [--json-diagnostics]" << console::endl;
         return 1;
     }
     if (forcePure && forceBundle) {
-        console::err << "[x] --aot-pure and --aot-bundle cannot be combined" << console::endl;
+        console::err << "error[cli.arg]: --aot-pure and --aot-bundle cannot be combined" << console::endl;
         return 1;
     }
 
     std::string source;
     if (!readFileText(inputPath, source)) {
-        console::err << "[x] Could not read input file: " << inputPath << console::endl;
+        BuildDiagnostic d{"error", "io.read", inputPath, 0, 0,
+                          "could not read input file", "verify the path exists and is readable"};
+        renderBuildDiagnostics({d}, "", jsonDiag);
+        renderBuildSummary(1, 0, inputPath, jsonDiag);
         return 1;
     }
 
     Lexer lexer(source);
     auto tokens = lexer.tokenize();
     if (!lexer.errors().empty()) {
-        console::err << "[x] Lexer error: " << lexer.errors().front() << console::endl;
+        std::vector<BuildDiagnostic> diags;
+        for (const auto& msg : lexer.errors()) {
+            int32_t ln = 0, col = 0;
+            extractLineCol(msg, ln, col);
+            diags.push_back({"error", "lex.invalid", inputPath, ln, col, msg,
+                             "fix the invalid token or identifier (no underscores allowed)"});
+        }
+        renderBuildDiagnostics(diags, source, jsonDiag);
+        renderBuildSummary(diags.size(), 0, inputPath, jsonDiag);
         return 1;
     }
     Parser parser(tokens, source);
     parser.parse();
     if (parser.hasErrors()) {
-        console::err << "[x] Parser error: " << parser.errors().front() << console::endl;
+        std::vector<BuildDiagnostic> diags;
+        for (const auto& msg : parser.errors()) {
+            int32_t ln = 0, col = 0;
+            extractLineCol(msg, ln, col);
+            diags.push_back({"error", "parse.syntax", inputPath, ln, col, msg,
+                             "check matching braces, parentheses, and statement syntax"});
+        }
+        renderBuildDiagnostics(diags, source, jsonDiag);
+        renderBuildSummary(diags.size(), 0, inputPath, jsonDiag);
         return 1;
     }
     AST ast = std::move(parser.getAST());
@@ -765,13 +880,34 @@ int runBuildCli(const std::vector<std::string>& args, const char* exePath) {
         TypeChecker tc;
         TypeCheckResult tr = tc.check(ast);
         if (!tr.ok()) {
+            std::vector<BuildDiagnostic> diags;
             for (const auto& td : tr.diagnostics) {
-                console::err << "error [Line " << td.line << ", Col " << td.column << "]: "
-                             << td.message << " (" << td.ruleId << ")" << console::endl;
+                diags.push_back({"error", td.ruleId, inputPath, td.line, td.column, td.message,
+                                 "align the expression or parameter type with its declared annotation"});
             }
+            renderBuildDiagnostics(diags, source, jsonDiag);
+            renderBuildSummary(diags.size(), 0, inputPath, jsonDiag);
             return 1;
         }
     }
+
+    // Compile-time static checks (before constant folding / optimization).
+    std::unordered_map<std::string, size_t> fnArities;
+    collectUserFnArities(ast, fnArities);
+    std::vector<BuildDiagnostic> staticDiags;
+    runStaticChecksNode(ast, ast.root(), inputPath, fnArities, staticDiags);
+    size_t errCount = 0;
+    size_t warnCount = 0;
+    for (const auto& d : staticDiags) {
+        if (d.severity == "error") ++errCount;
+        else ++warnCount;
+    }
+    if (!staticDiags.empty()) {
+        renderBuildDiagnostics(staticDiags, source, jsonDiag);
+        renderBuildSummary(errCount, warnCount, inputPath, jsonDiag);
+        if (errCount > 0) return 1;
+    }
+
     AstOptimizer::optimize(ast);
 
     PureEligibility elig;
@@ -781,14 +917,20 @@ int runBuildCli(const std::vector<std::string>& args, const char* exePath) {
         std::string err;
         if (!emitter.compile(ast, err)) {
             if (forcePure) {
-                console::err << "[x] Pure AOT build failed: " << err << console::endl;
+                BuildDiagnostic d{"error", "aot.pure", inputPath, 0, 0, err,
+                                  "remove --aot-pure to build a standalone Tier 2 binary with full runtime"};
+                renderBuildDiagnostics({d}, source, jsonDiag);
+                renderBuildSummary(1, warnCount, inputPath, jsonDiag);
                 return 1;
             }
             pureOk = false;
             elig.reason = err;
         } else {
             if (!writeStaticElf64Image(outputPath, emitter.code.data(), emitter.rodata, emitter.entryOffset, err)) {
-                console::err << "[x] " << err << console::endl;
+                BuildDiagnostic d{"error", "io.write", outputPath, 0, 0, err,
+                                  "check output directory permissions and free disk space"};
+                renderBuildDiagnostics({d}, "", jsonDiag);
+                renderBuildSummary(1, warnCount, inputPath, jsonDiag);
                 return 1;
             }
             size_t totalBytes = static_cast<size_t>(kElfCodeOffset) + emitter.code.data().size() + emitter.rodata.size();
@@ -799,14 +941,21 @@ int runBuildCli(const std::vector<std::string>& args, const char* exePath) {
     }
 
     if (forcePure) {
-        console::err << "[x] Program requires Tier 2 runtime: " << elig.reason << console::endl;
+        BuildDiagnostic d{"error", "aot.pure", inputPath, 0, 0,
+                          "program requires Tier 2 runtime: " + elig.reason,
+                          "remove --aot-pure to emit a standalone Tier 2 executable supporting all 20 stdlib modules"};
+        renderBuildDiagnostics({d}, source, jsonDiag);
+        renderBuildSummary(1, warnCount, inputPath, jsonDiag);
         return 1;
     }
 
     std::string selfExe = "/proc/self/exe";
     std::string err;
     if (!writeBundledExecutable(selfExe, source, outputPath, err)) {
-        console::err << "[x] " << err << console::endl;
+        BuildDiagnostic d{"error", "io.write", outputPath, 0, 0, err,
+                          "check output directory permissions and free disk space"};
+        renderBuildDiagnostics({d}, "", jsonDiag);
+        renderBuildSummary(1, warnCount, inputPath, jsonDiag);
         return 1;
     }
     console::out << "[OK] Built standalone Linux x86-64 ELF64: " << outputPath
