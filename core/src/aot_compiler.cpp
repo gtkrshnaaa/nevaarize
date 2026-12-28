@@ -3648,7 +3648,15 @@ private:
                 outKind = ValKind::ARRAY;
                 return true;
             }
-            if ((fn == "ReLU" || fn == "GELU" || fn == "SiLU") && args.size() == 1) {
+            if (fn == "SiLU" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.aiSilu);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if ((fn == "ReLU" || fn == "GELU") && args.size() == 1) {
                 ValKind a = ValKind::INT;
                 if (!emitExpr(ast, args[0], a, err)) return false;
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);

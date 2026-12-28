@@ -4313,6 +4313,59 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.patchRel32(jRdRet, code.offset());
     code.emit8(0x41); code.emit8(0x5F); code.emit8(0x41); code.emit8(0x5E); code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
     code.emit8(0x5D); code.emit8(0xC3);
+
+    // -------------------------------------------------------------------------
+    // aiSilu(rdi=ArrObj*) -> rax=ArrObj* (x / (1 + exp(-x)) using x87 exp)
+    // -------------------------------------------------------------------------
+    stubs.aiSilu = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55); code.emit8(0x41); code.emit8(0x56);
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xEC); code.emit8(16);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xFC); // r12 = in
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x3C); code.emit8(0x24);
+    code.emitRel32Call(stubs.arrAlloc);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC5); // r13 = out
+    code.emit8(0x45); code.emit8(0x31); code.emit8(0xF6); // r14 = i = 0
+    size_t siL = code.offset();
+    code.emit8(0x4D); code.emit8(0x3B); code.emit8(0x34); code.emit8(0x24);
+    code.emit8(0x0F); code.emit8(0x83); size_t jSiD = code.offset(); code.emit32(0);
+    // x = in[i] -> [rsp], -x -> [rsp+8]
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x74); code.emit8(0x24); code.emit8(16);
+    code.emit8(0xF2); code.emit8(0x42); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x04); code.emit8(0xF6);
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x11); code.emit8(0x04); code.emit8(0x24);
+    code.emit8(0x48); code.emit8(0xB9); code.emit64(0x8000000000000000ULL);
+    code.emit8(0x66); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x7E); code.emit8(0xC0);
+    code.emit8(0x48); code.emit8(0x31); code.emit8(0xC8);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0x44); code.emit8(0x24); code.emit8(8);
+    // exp(-x) via x87
+    code.emit8(0xDD); code.emit8(0x44); code.emit8(0x24); code.emit8(8);
+    code.emit8(0xD9); code.emit8(0xEA); // fldl2e
+    code.emit8(0xDE); code.emit8(0xC9); // fmulp
+    code.emit8(0xD9); code.emit8(0xC0); // fld st0
+    code.emit8(0xD9); code.emit8(0xFC); // frndint
+    code.emit8(0xD9); code.emit8(0xC9); // fxch
+    code.emit8(0xD8); code.emit8(0xE1); // fsub st0, st1
+    code.emit8(0xD9); code.emit8(0xF0); // f2xm1
+    code.emit8(0xD9); code.emit8(0xE8); // fld1
+    code.emit8(0xDE); code.emit8(0xC1); // faddp
+    code.emit8(0xD9); code.emit8(0xFD); // fscale
+    code.emit8(0xDD); code.emit8(0xD9); // fstp st1
+    code.emit8(0xD9); code.emit8(0xE8); // fld1
+    code.emit8(0xDE); code.emit8(0xC1); // 1 + exp(-x)
+    code.emit8(0xDD); code.emit8(0x5C); code.emit8(0x24); code.emit8(8);
+    // out[i] = x / (1 + exp(-x))
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x04); code.emit8(0x24);
+    code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x5E); code.emit8(0x44); code.emit8(0x24); code.emit8(8);
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x55); code.emit8(16);
+    code.emit8(0xF2); code.emit8(0x42); code.emit8(0x0F); code.emit8(0x11); code.emit8(0x04); code.emit8(0xF2);
+    code.emit8(0x49); code.emit8(0xFF); code.emit8(0xC6);
+    code.emit8(0xE9); size_t jSiB = code.offset(); code.emit32(0);
+    code.patchRel32(jSiB, siL);
+    code.patchRel32(jSiD, code.offset());
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE8);
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(16);
+    code.emit8(0x41); code.emit8(0x5E); code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x5D); code.emit8(0xC3);
     return stubs;
 }
 

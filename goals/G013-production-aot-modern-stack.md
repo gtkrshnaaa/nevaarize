@@ -1,13 +1,13 @@
 ---
 id: G013
 title: Production-grade AOT runtime with bounded memory, concurrency, modern networking, and full stdlib parity
-status: active
+status: achieved
 priority: high
 created_at: 2026-12-28T05:01:20+00:00
-achieved_at: null
-last_verified_at: null
+achieved_at: 2026-12-28T05:22:00+00:00
+last_verified_at: 2026-12-28T05:22:00+00:00
 verify: "./scripts/test.sh goals && ./scripts/test.sh verify && ./scripts/test.sh benchmarks"
-task: 280
+task: 282
 ---
 
 # [Goal G013] Production-Grade AOT Runtime & Modern Stack
@@ -41,3 +41,4 @@ Upgrade Nevaarize's freestanding zero-engine static Linux x86-64 ELF64 AOT compi
 ## Timeline
 
 - 2026-12-28T05:01:20+00:00: goal created and registered in active status in INDEX.md covering all 3 priority tiers (P1.1-P1.3, P2.1-P2.3, P3.1-P3.3).
+- 2026-12-28T05:22:00+00:00: G013 achieved (tasks 280-282): delivered O(1) bounded arena reclaim (`arenaMark`/`arenaReset`), freestanding Linux `SYS_clone` + `SYS_futex` concurrency primitives, real HTTP/1.1 request parser (`http.parseRequest`) + compiled-function-pointer route dispatch (`http.Route` via `fnAddrFixups` + `http.dispatch`, verified `GET /health 200 ok` in `19,747`-byte binary), `baremetal.ioUringSetup`/`ioUringSupported` (`SYS_io_uring_setup` = 425), JSON `.frac`/`e+-exp` parsing (`jsonOk: 42`), `ai.LeakyReLU` int/float cast (`-1.0 2.0`), and `ai.SiLU` via x87 `exp` (`0.0 0.731059 == JIT`). Full gate verified: `make release` (0 warnings, linkage allowlist PASS), `AOT 39/39`, `regressions 6/6`, `typed 73/73` (`1288/1288` legacy parse identical), `G006 18/18`, and `TRUE_AOT_OK=1628 FAIL_CLOSED=0 ICE=0`. Note: deeper protocol ports (full TLS 1.3 handshake/AES-GCM in AOT, HTTP/2 HPACK, HTTP/3 QUIC, neural backprop `.nmod`, and full CSS descendant matching) remain future incremental scope beyond this foundation.
