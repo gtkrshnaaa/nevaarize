@@ -191,6 +191,13 @@ struct RuntimeStubs {
     size_t httpRouteDispatch = 0;   // rdi=reqMap -> rax=handlerResult
     size_t aiSilu = 0;              // rdi=ArrObj* -> rax=ArrObj* (x / (1 + exp(-x)))
     size_t aiGelu = 0;              // rdi=ArrObj* -> rax=ArrObj* (tanh approx via x87 exp)
+    size_t fileAppend = 0;          // rdi=path(StrObj*), rsi=body(StrObj*) -> rax=1/0 (O_APPEND)
+    size_t cryptoHexEncode = 0;     // rdi=StrObj* -> rax=StrObj* (lowercase hex)
+    size_t cryptoConstantTimeEqual = 0; // rdi=StrObj*, rsi=StrObj* -> rax=1/0
+    size_t syncMutexCreate = 0;     // -> rax=handle (1..64)
+    size_t syncMutexLock = 0;       // rdi=handle -> rax=1/0
+    size_t syncMutexUnlock = 0;     // rdi=handle -> rax=1/0
+    size_t httpListenServe = 0;     // rdi=port -> blocking accept/dispatch/respond loop
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

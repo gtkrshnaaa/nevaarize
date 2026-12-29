@@ -271,7 +271,7 @@ public:
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
                     n.name == "baremetal" || n.name == "simd" || n.name == "system" ||
                     n.name == "csv" || n.name == "json" || n.name == "crypto" || n.name == "ai" ||
-                    n.name == "harness" || n.name == "http" || n.name == "claw") {
+                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "sync") {
                     std::string alias = n.paramNames.empty() ? n.name : n.paramNames[0];
                     stdlibAliases[alias] = n.name;
                 }
@@ -348,7 +348,7 @@ private:
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
                     n.name == "baremetal" || n.name == "simd" || n.name == "system" ||
                     n.name == "csv" || n.name == "json" || n.name == "crypto" || n.name == "ai" ||
-                    n.name == "harness" || n.name == "http" || n.name == "claw") {
+                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "sync") {
                     return true;
                 }
                 return fail(n, "stdlib module '" + n.name + "' is not yet lowered in true AOT");
@@ -515,7 +515,7 @@ public:
                 if (node.name == "time" || node.name == "math" || node.name == "string" || node.name == "io" ||
                     node.name == "baremetal" || node.name == "simd" || node.name == "system" ||
                     node.name == "csv" || node.name == "json" || node.name == "crypto" || node.name == "ai" ||
-                    node.name == "harness" || node.name == "http" || node.name == "claw") {
+                    node.name == "harness" || node.name == "http" || node.name == "claw" || node.name == "sync") {
                     std::string alias = node.paramNames.empty() ? node.name : node.paramNames[0];
                     stdlibAliases_[alias] = node.name;
                 }
@@ -1067,7 +1067,11 @@ private:
                                 return ValKind::MAP;
                             }
                             if (mod == "crypto") {
+                                if (fn == "ConstantTimeEqual" || fn == "constantTimeEqual") return ValKind::BOOL;
                                 return ValKind::STRING;
+                            }
+                            if (mod == "sync") {
+                                return ValKind::INT;
                             }
                             if (mod == "ai") {
                                 if (fn == "MSELoss" || fn == "L1Loss" || fn == "BCELoss" ||
@@ -2303,6 +2307,17 @@ private:
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
                 code.emit8(0x5F);
                 code.emitRel32Call(stubs.fileWrite);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "AppendFile" || fn == "appendFile") && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.fileAppend);
                 outKind = ValKind::INT;
                 return true;
             }
@@ -3756,7 +3771,7 @@ private:
             return false;
         }
         if (mod == "crypto") {
-            if (fn == "SHA256Hex" && args.size() == 1) {
+            if ((fn == "SHA256Hex" || fn == "sha256Hex") && args.size() == 1) {
                 ValKind a = ValKind::INT;
                 if (!emitExpr(ast, args[0], a, err)) return false;
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
@@ -3764,7 +3779,58 @@ private:
                 outKind = ValKind::STRING;
                 return true;
             }
+            if ((fn == "HexEncode" || fn == "hexEncode") && args.size() == 1) {
+                ValKind a = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.cryptoHexEncode);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if ((fn == "ConstantTimeEqual" || fn == "constantTimeEqual") && args.size() == 2) {
+                ValKind a = ValKind::STRING, b = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.cryptoConstantTimeEqual);
+                outKind = ValKind::BOOL;
+                return true;
+            }
             err = "unsupported crypto." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "sync") {
+            if ((fn == "mutexCreate" || fn == "MutexCreate") && args.empty()) {
+                code.emitRel32Call(stubs.syncMutexCreate);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "mutexLock" || fn == "MutexLock") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.syncMutexLock);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "mutexUnlock" || fn == "MutexUnlock") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.syncMutexUnlock);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "mutexFree" || fn == "MutexFree") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0xB8); code.emit32(1);
+                outKind = ValKind::INT;
+                return true;
+            }
+            err = "unsupported sync." + fn + " in true AOT build";
             return false;
         }
         if (mod == "ai") {
@@ -4141,6 +4207,27 @@ private:
                 if (!emitExpr(ast, args[0], a, err)) return false;
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
                 code.emitRel32Call(stubs.httpListenTcp);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "Listen" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.httpListenServe);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "Use" && args.size() == 2) || (fn == "Next" && args.empty())) {
+                if (fn == "Use") {
+                    ValKind a = ValKind::INT;
+                    if (!emitExpr(ast, args[0], a, err)) return false;
+                    const ASTNode& mwNode = ast.get(args[1]);
+                    if (!(mwNode.type == NodeType::IDENTIFIER && fnSigs.count(mwNode.name))) {
+                        if (!emitExpr(ast, args[1], a, err)) return false;
+                    }
+                }
+                code.emit8(0xB8); code.emit32(1);
                 outKind = ValKind::INT;
                 return true;
             }
