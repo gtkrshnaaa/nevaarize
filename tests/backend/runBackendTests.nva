@@ -1,0 +1,303 @@
+// Backend readiness gate: HTTP hardening, graceful lifecycle, logs, and metrics.
+
+import stdlib http as http
+import stdlib io as io
+import stdlib json as json
+import stdlib net as net
+import stdlib orchestrator as orch
+import stdlib string as s
+import stdlib system as sys
+import stdlib time as tm
+
+function waitLine(job: int, timeoutMs: int): string {
+    deadline: int = int(tm.millis()) + timeoutMs
+    buf: string = ""
+    while (int(tm.millis()) < deadline) {
+        chunk: string = orch.readStdout(job, 4096)
+        if (len(chunk) > 0) {
+            buf = buf + chunk
+            idx: int = s.indexOf(buf, "\n")
+            if (idx > 0) {
+                return s.trim(s.substring(buf, 0, idx))
+            }
+        }
+        tm.sleep(20)
+    }
+    return ""
+}
+
+function rawReq(port: int, payload: string): string {
+    sock: int = net.tcpConnect("127.0.0.1", port)
+    if (sock < 0) {
+        return ""
+    }
+    net.send(sock, payload)
+    buf: string = ""
+    deadline: int = int(tm.millis()) + 3000
+    while (int(tm.millis()) < deadline) {
+        part: string = net.recv(sock, 65536)
+        if (len(part) == 0) {
+            break
+        }
+        buf = buf + part
+    }
+    net.close(sock)
+    return buf
+}
+
+function statusOf(raw: string): int {
+    if (s.startsWith(raw, "HTTP/") == 0) {
+        return 0
+    }
+    nl: int = s.indexOf(raw, "\r\n")
+    line: string = raw
+    if (nl > 0) {
+        line = s.substring(raw, 0, nl)
+    }
+    parts = s.split(line, " ")
+    if (len(parts) >= 2) {
+        return int(parts[1])
+    }
+    return 0
+}
+
+function bodyOf(raw: string): string {
+    idx: int = s.indexOf(raw, "\r\n\r\n")
+    if (idx < 0) {
+        return ""
+    }
+    return s.substring(raw, idx + 4, len(raw) - idx - 4)
+}
+
+function stopSvc(job: int) {
+    orch.signal(job, 15)
+    st = orch.wait(job, 5000)
+    out: string = orch.readStdout(job, -1)
+    err: string = orch.readStderr(job, -1)
+    orch.close(job)
+    return {"rc": int(st["exitCode"]), "out": out, "err": err}
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    args = sys.args()
+    if (len(args) >= 2 && args[0] == "--bin") {
+        binary = str(args[1])
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    fixture: string = sys.join(root, "tests/backend/fixtures/backendServer.nva")
+    if (sys.fileExists(binary) != 1 || sys.fileExists(fixture) != 1) {
+        print("[x] Binary or fixture missing")
+        sys.exit(1)
+    }
+
+    passed: int = 0
+    total: int = 0
+
+    sys.setEnv("NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL", "1")
+    job: int = orch.create(binary, [fixture])
+    orch.setEnv(job, "NEVAARIZE_HTTP_BIND_ADDR", "127.0.0.1")
+    orch.start(job)
+    portLine: string = waitLine(job, 8000)
+    port: int = 0
+    if (len(portLine) > 0) {
+        port = int(portLine)
+    }
+    if (port <= 0) {
+        print("[FAIL] backend fixture start")
+        stopSvc(job)
+        sys.exit(1)
+    }
+
+    // 1. Headers, decoded query, response envelope
+    r1: string = rawReq(port, "POST /echo?name=hello%20world&extra=1+2 HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Client: client-123\r\nConnection: close\r\nContent-Length: 10\r\n\r\nhello-body")
+    p1 = json.ParseJSONString(bodyOf(r1))
+    total = total + 1
+    if (statusOf(r1) == 201 && int(type(p1)) == 6 && str(p1["method"]) == "POST" && str(p1["path"]) == "/echo" && str(p1["name"]) == "hello world" && str(p1["client"]) == "client-123" && str(p1["body"]) == "hello-body") {
+        passed = passed + 1
+        print("[PASS] backend: request headers, decoded query, and response envelope")
+    } else {
+        print("[FAIL] backend: echo envelope")
+    }
+
+    // 2. Chunked request decoding
+    r2: string = rawReq(port, "POST /echo?name=x HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Client: c\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n7\r\nchunked\r\n5\r\n-body\r\n0\r\n\r\n")
+    p2 = json.ParseJSONString(bodyOf(r2))
+    total = total + 1
+    if (statusOf(r2) == 201 && int(type(p2)) == 6 && str(p2["body"]) == "chunked-body") {
+        passed = passed + 1
+        print("[PASS] backend: chunked request decoding")
+    } else {
+        print("[FAIL] backend: chunked request")
+    }
+
+    // 3. Text & status helpers
+    r3: string = rawReq(port, "GET /text HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+    total = total + 1
+    if (statusOf(r3) == 200 && bodyOf(r3) == "plain-ok") {
+        passed = passed + 1
+        print("[PASS] backend: text response helper")
+    } else {
+        print("[FAIL] backend: text helper")
+    }
+
+    r4: string = rawReq(port, "GET /status HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+    total = total + 1
+    if (statusOf(r4) == 204 && len(bodyOf(r4)) == 0) {
+        passed = passed + 1
+        print("[PASS] backend: custom status and empty body")
+    } else {
+        print("[FAIL] backend: custom status")
+    }
+
+    // 4. Handler exception JSON escaping
+    errText: string = "bad \"quote\" \\ path\nline"
+    r5: string = rawReq(port, "POST /throw HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Length: " + str(len(errText)) + "\r\n\r\n" + errText)
+    p5 = json.ParseJSONString(bodyOf(r5))
+    total = total + 1
+    if (statusOf(r5) == 500 && int(type(p5)) == 6 && str(p5["error"]) == errText) {
+        passed = passed + 1
+        print("[PASS] backend: handler exception JSON escaping")
+    } else {
+        print("[FAIL] backend: exception escaping")
+    }
+
+    // 5. Parser rejections
+    rejects = [
+        ["conflicting content-length and transfer-encoding", "POST /echo HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"],
+        ["duplicate conflicting content-length", "POST /echo HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 4\r\nContent-Length: 5\r\n\r\nhello"],
+        ["unsupported transfer-encoding", "POST /echo HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: gzip\r\n\r\n"],
+        ["invalid header name", "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nBad Header: x\r\n\r\n"],
+        ["invalid header value control character", "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Bad: a" + s.fromCodePoint(1) + "b\r\n\r\n"],
+        ["malformed request line", "BADREQUEST\r\nHost: 127.0.0.1\r\n\r\n"]
+    ]
+    ri: int = 0
+    while (ri < len(rejects)) {
+        item = rejects[ri]
+        rr: string = rawReq(port, str(item[1]))
+        total = total + 1
+        if (statusOf(rr) == 400) {
+            passed = passed + 1
+            print("[PASS] backend: reject", item[0])
+        } else {
+            print("[FAIL] backend: reject", item[0], "status=", statusOf(rr))
+        }
+        ri = ri + 1
+    }
+
+    // 6. Prometheus metrics route
+    rm: string = rawReq(port, "GET /metrics HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+    total = total + 1
+    if (statusOf(rm) == 200 && s.contains(bodyOf(rm), "http_requests_total ") == 1) {
+        passed = passed + 1
+        print("[PASS] backend: Prometheus metric rendering through HTTP route")
+    } else {
+        print("[FAIL] backend: metrics route")
+    }
+
+    // 7. Language HTTP client
+    gHealth = http.Get("http://127.0.0.1:" + str(port) + "/health")
+    pEcho = http.Request("POST", "http://127.0.0.1:" + str(port) + "/echo?name=q", {"X-Client": "api", "Content-Type": "text/plain"}, "hello", 3000)
+    total = total + 1
+    if (int(gHealth["status"]) == 200 && str(gHealth["body"]) == "ok" && int(pEcho["status"]) == 201) {
+        passed = passed + 1
+        print("[PASS] backend: language HTTP client GET/POST/Request")
+    } else {
+        print("[FAIL] backend: language HTTP client")
+    }
+
+    // 8. Graceful shutdown + structured JSON log
+    st1 = stopSvc(job)
+    total = total + 1
+    if (int(st1["rc"]) == 0 && s.contains(str(st1["out"]), "shutdown=15:1") == 1) {
+        passed = passed + 1
+        print("[PASS] backend: graceful SIGTERM shutdown drains HTTP server")
+    } else {
+        print("[FAIL] backend: graceful shutdown rc=", st1["rc"])
+    }
+    total = total + 1
+    errComp: string = s.replace(str(st1["err"]), ": ", ":")
+    if (s.contains(errComp, "\"message\":\"server-ready\"") == 1 && s.contains(errComp, "\"service\":\"backend-fixture\"") == 1) {
+        passed = passed + 1
+        print("[PASS] backend: structured JSON log event on stderr")
+    } else {
+        print("[FAIL] backend: structured JSON log")
+    }
+
+    // 9. Listener closed after stop
+    probeSock: int = net.tcpConnect("127.0.0.1", port)
+    total = total + 1
+    if (probeSock < 0) {
+        passed = passed + 1
+        print("[PASS] backend: listener closed after graceful stop")
+    } else {
+        net.close(probeSock)
+        print("[FAIL] backend: listener still accepts")
+    }
+
+    // 10. Crypto RFC vectors & strict errors
+    tmp: string = sys.join(sys.tempDir(), "nva_backend_" + str(sys.pid()))
+    sys.removeAll(tmp)
+    sys.mkdirAll(tmp)
+    cryptoScript: string = sys.join(tmp, "crypto.nva")
+    io.WriteFile(cryptoScript, "import stdlib crypto as c\nprint(c.SHA256Hex(\"abc\"))\nprint(c.HMACSHA256Hex(\"Jefe\", \"what do ya want for nothing?\"))\nprint(c.PBKDF2HMACSHA256Hex(\"password\", \"salt\", 2, 32))\nprint(c.HexEncode(\"hi\") + \":\" + c.HexDecode(\"6869\"))\nprint(c.Base64Encode(\"hello\") + \":\" + c.Base64Decode(\"aGVsbG8=\"))\nprint(c.ConstantTimeEqual(\"abc\", \"abc\") + \":\" + c.ConstantTimeEqual(\"abc\", \"abd\"))\nr1 = c.RandomBytes(32)\nr2 = c.RandomBytes(32)\nprint(len(r1) + \":\" + len(r2) + \":\" + c.ConstantTimeEqual(r1, r2))\nbad = 0\ntry { c.HexDecode(\"nothex\") } catch (e) { bad = bad + 1 }\ntry { c.Base64Decode(\"bad=\") } catch (e) { bad = bad + 1 }\ntry { c.PBKDF2HMACSHA256Hex(\"p\", \"salt\", 2000001, 32) } catch (e) { bad = bad + 1 }\ntry { c.RandomBytes(-1) } catch (e) { bad = bad + 1 }\nprint(\"bad=\" + bad)\n")
+    cr1 = sys.runProcess(binary, [cryptoScript], "", 15000)
+    cr2 = sys.runProcess(binary, ["--eval-oracle", cryptoScript], "", 15000)
+    expCrypto: string = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843\nae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43\n6869:hi\naGVsbG8=:hello\n1:0\n32:32:0\nbad=4\n"
+    total = total + 1
+    if (int(cr1["exitCode"]) == 0 && int(cr2["exitCode"]) == 0 && str(cr1["stdout"]) == expCrypto && str(cr2["stdout"]) == expCrypto) {
+        passed = passed + 1
+        print("[PASS] backend: crypto RFC vectors, random, encodings, and strict errors")
+    } else {
+        print("[FAIL] backend: crypto RFC vectors")
+    }
+
+    // 11. Limit fixture: 431, 413, graceful shutdown
+    lJob: int = orch.create(binary, [fixture])
+    orch.setEnv(lJob, "NEVAARIZE_HTTP_BIND_ADDR", "127.0.0.1")
+    orch.setEnv(lJob, "NEVAARIZE_HTTP_MAX_HEADER_BYTES", "128")
+    orch.setEnv(lJob, "NEVAARIZE_HTTP_MAX_BODY_BYTES", "64")
+    orch.setEnv(lJob, "NEVAARIZE_HTTP_READ_TIMEOUT_MS", "800")
+    orch.setEnv(lJob, "NEVAARIZE_HTTP_WRITE_TIMEOUT_MS", "1000")
+    orch.setEnv(lJob, "NEVAARIZE_HTTP_MAX_CONNECTIONS", "1")
+    orch.start(lJob)
+    lPort: int = int(waitLine(lJob, 8000))
+    bigH: string = rawReq(lPort, "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Large: " + s.repeat("a", 300) + "\r\nConnection: close\r\n\r\n")
+    total = total + 1
+    if (statusOf(bigH) == 431) {
+        passed = passed + 1
+        print("[PASS] backend: oversized request header rejected with 431")
+    } else {
+        print("[FAIL] backend: oversized header status=", statusOf(bigH))
+    }
+    bigB: string = rawReq(lPort, "POST /echo HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Length: 200\r\n\r\n" + s.repeat("x", 200))
+    total = total + 1
+    if (statusOf(bigB) == 413) {
+        passed = passed + 1
+        print("[PASS] backend: oversized request body rejected with 413")
+    } else {
+        print("[FAIL] backend: oversized body status=", statusOf(bigB))
+    }
+    st2 = stopSvc(lJob)
+    total = total + 1
+    if (int(st2["rc"]) == 0 && s.contains(str(st2["out"]), "shutdown=15:1") == 1) {
+        passed = passed + 1
+        print("[PASS] backend: limit fixture graceful shutdown")
+    } else {
+        print("[FAIL] backend: limit fixture shutdown")
+    }
+
+    sys.removeAll(tmp)
+    print("Summary:", str(passed) + "/" + str(total), "backend checks passed")
+    if (passed == total) {
+        print("[PASS] backend gate:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

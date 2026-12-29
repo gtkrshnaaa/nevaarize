@@ -1,0 +1,348 @@
+// Verify realtime smart dynamic resource budget limits.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+
+kib: int = 1024
+mib: int = 1024 * 1024
+gib: int = 1024 * 1024 * 1024
+
+function writeFile(path: string, text: string): void {
+    sys.mkdirAll(sys.dirname(path))
+    io.WriteFile(path, text)
+}
+
+function percentOf(value: int, pct: int): int {
+    if (value == 0 || pct == 0) {
+        return 0
+    }
+    return (value / 100) * pct + ((value % 100) * pct) / 100
+}
+
+function clampSize(value: int, lo: int, hi: int): int {
+    if (value < lo) { return lo }
+    if (value > hi) { return hi }
+    return value
+}
+
+function expectedGc(headroom: int, ownRss: int, memPressure: int): int {
+    avail: int = headroom + ownRss
+    usable: int = percentOf(avail, 80)
+    if (memPressure >= 75) {
+        usable = percentOf(usable, 50)
+    } elif (memPressure >= 50) {
+        usable = percentOf(usable, 70)
+    } elif (memPressure >= 25) {
+        usable = percentOf(usable, 85)
+    }
+    res: int = percentOf(usable, 90)
+    if (res < 32 * mib) {
+        return 32 * mib
+    }
+    return res
+}
+
+function setupFixture(root: string, mode: string, memLimit: int, memCur: int, inactFile: int, cpuQuota: int, cpuPeriod: int, hostTotal: int, hostAvail: int, ownRssKb: int, memPsi: int, cpuPsi: int): void {
+    writeFile(sys.join(root, "proc/self/status"), "VmRSS: " + str(ownRssKb) + " kB\nCpus_allowed_list:\t0-3\n")
+    writeFile(sys.join(root, "proc/meminfo"), "MemTotal: " + str(hostTotal / kib) + " kB\nMemAvailable: " + str(hostAvail / kib) + " kB\nMemFree: " + str(hostAvail / kib) + " kB\n")
+    if (memPsi >= 0) {
+        writeFile(sys.join(root, "proc/pressure/memory"), "some avg10=" + str(memPsi) + ".00 avg60=0.00 avg90=0.00 total=0\n")
+    }
+    if (cpuPsi >= 0) {
+        writeFile(sys.join(root, "proc/pressure/cpu"), "some avg10=" + str(cpuPsi) + ".00 avg60=0.00 avg90=0.00 total=0\n")
+    }
+    if (mode == "v2") {
+        writeFile(sys.join(root, "proc/self/cgroup"), "0::/test\n")
+        cg: string = sys.join(root, "sys/fs/cgroup/test")
+        writeFile(sys.join(cg, "memory.max"), str(memLimit) + "\n")
+        writeFile(sys.join(cg, "memory.current"), str(memCur) + "\n")
+        writeFile(sys.join(cg, "memory.stat"), "anon " + str(memCur) + "\ninactive_file " + str(inactFile) + "\n")
+        writeFile(sys.join(cg, "cpu.max"), str(cpuQuota) + " " + str(cpuPeriod) + "\n")
+    } elif (mode == "host") {
+        writeFile(sys.join(root, "proc/self/cgroup"), "0::/\n")
+        writeFile(sys.join(root, "sys/fs/cgroup/cpu.max"), str(cpuQuota) + " " + str(cpuPeriod) + "\n")
+    } elif (mode == "v1") {
+        writeFile(sys.join(root, "proc/self/cgroup"), "12:memory:/test\n14:cpu,cpuacct:/test\n")
+        mem: string = sys.join(root, "sys/fs/cgroup/memory/test")
+        writeFile(sys.join(mem, "memory.limit_in_bytes"), str(memLimit) + "\n")
+        writeFile(sys.join(mem, "memory.usage_in_bytes"), str(memCur) + "\n")
+        writeFile(sys.join(mem, "memory.stat"), "total_inactive_file " + str(inactFile) + "\n")
+        cpu: string = sys.join(root, "sys/fs/cgroup/cpu,cpuacct/test")
+        writeFile(sys.join(cpu, "cpu.cfs_quota_us"), str(cpuQuota) + "\n")
+        writeFile(sys.join(cpu, "cpu.cfs_period_us"), str(cpuPeriod) + "\n")
+    }
+}
+
+function parseStats(out: string) {
+    st = {}
+    lines = s.split(out, "\n")
+    li: int = 0
+    while (li < len(lines)) {
+        line: string = str(lines[li])
+        idx: int = s.indexOf(line, "=")
+        if (idx > 0) {
+            k: string = s.trim(s.substring(line, 0, idx))
+            v: string = s.trim(s.substring(line, idx + 1, len(line) - idx - 1))
+            if (len(v) > 0) {
+                st[k] = int(v)
+            }
+        }
+        li = li + 1
+    }
+    return st
+}
+
+function runStats(binary: string, statsFix: string, fixtureRoot: string, extraEnv: any) {
+    args = [
+        "NEVAARIZE_RESOURCE_TEST_ROOT=" + fixtureRoot,
+        "NEVAARIZE_RESOURCE_REFRESH_MS=10"
+    ]
+    ei: int = 0
+    while (ei < len(extraEnv)) {
+        args.push(str(extraEnv[ei]))
+        ei = ei + 1
+    }
+    args.push(binary)
+    args.push(statsFix)
+    r = sys.runProcess("/usr/bin/env", args, "", 30000)
+    return {"rc": int(r["exitCode"]), "stats": parseStats(str(r["stdout"])), "err": str(r["stderr"])}
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    args = sys.args()
+    if (len(args) >= 2 && args[0] == "--bin") {
+        binary = str(args[1])
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[x] Binary not found:", binary)
+        sys.exit(1)
+    }
+    statsFix: string = sys.join(root, "tests/resources/resource_stats_fixture.nva")
+
+    tmp: string = sys.join(sys.tempDir(), "nva_resource_" + str(sys.pid()))
+    sys.removeAll(tmp)
+    sys.mkdirAll(tmp)
+
+    passed: int = 0
+    total: int = 0
+
+    // 1. cgroup v2 finite limit
+    cg2: string = sys.join(tmp, "cg2")
+    setupFixture(cg2, "v2", gib, 256 * mib, 64 * mib, 200000, 100000, 64 * gib, 48 * gib, 32768, -1, -1)
+    r1 = runStats(binary, statsFix, cg2, [])
+    st1 = r1["stats"]
+    hr1: int = gib - (256 * mib - 64 * mib)
+    exp1: int = expectedGc(hr1, 32 * mib, 0)
+    total = total + 1
+    if (int(r1["rc"]) == 0 && int(st1["smartLimits"]) == 1 && int(st1["budgetSource"]) == 2 && int(st1["staleBudget"]) == 0 && int(st1["memoryBudgetBytes"]) == exp1) {
+        passed = passed + 1
+        print("[PASS] cgroup v2 finite limit ignores host meminfo and derives GC budget")
+    } else {
+        print("[FAIL] cgroup v2 GC budget")
+    }
+
+    usable1: int = percentOf(hr1 + 32 * mib, 80)
+    mcExp: int = usable1 / (64 * kib)
+    if (mcExp > 256) { mcExp = 256 }
+    mcExp = clampSize(mcExp, 64, 16384)
+    total = total + 1
+    if (int(st1["maxConnections"]) >= 64 && int(st1["workers"]) == 2 && int(st1["activeBodyBudget"]) == clampSize(usable1 / 4, 1 * mib, 512 * mib) && int(st1["bufferMaxTotalBytes"]) == clampSize(usable1 / 4, 8 * mib, 512 * mib)) {
+        passed = passed + 1
+        print("[PASS] cgroup v2 derives HTTP, worker, body, and buffer limits")
+    } else {
+        print("[FAIL] cgroup v2 derived limits", "mc=", st1["maxConnections"], "exp=", mcExp, "w=", st1["workers"], "ab=", st1["activeBodyBudget"], "expAb=", clampSize(usable1 / 4, 1 * mib, 512 * mib), "bt=", st1["bufferMaxTotalBytes"], "expBt=", clampSize(usable1 / 4, 8 * mib, 512 * mib))
+    }
+
+    // 2. Host fallback
+    hostRoot: string = sys.join(tmp, "host")
+    setupFixture(hostRoot, "host", 0, 0, 0, 200000, 100000, 8 * gib, 4 * gib, 32768, -1, -1)
+    r2 = runStats(binary, statsFix, hostRoot, [])
+    st2 = r2["stats"]
+    exp2: int = expectedGc(4 * gib, 32 * mib, 0)
+    total = total + 1
+    if (int(r2["rc"]) == 0 && int(st2["smartLimits"]) == 1 && int(st2["budgetSource"]) == 1 && int(st2["memoryBudgetBytes"]) == exp2) {
+        passed = passed + 1
+        print("[PASS] host fallback uses MemAvailable realtime headroom")
+    } else {
+        print("[FAIL] host fallback")
+    }
+
+    // 3. Low vs High scaling
+    lowRoot: string = sys.join(tmp, "low")
+    highRoot: string = sys.join(tmp, "high")
+    setupFixture(lowRoot, "host", 0, 0, 0, 3200000, 100000, 64 * mib, 32 * mib, 1024, -1, -1)
+    setupFixture(highRoot, "host", 0, 0, 0, 3200000, 100000, 8 * gib, 4 * gib, 16384, -1, -1)
+    sLow = runStats(binary, statsFix, lowRoot, [])["stats"]
+    sHigh = runStats(binary, statsFix, highRoot, [])["stats"]
+    total = total + 1
+    if (int(sHigh["memoryBudgetBytes"]) > int(sLow["memoryBudgetBytes"]) * 4 && int(sHigh["maxConnections"]) > int(sLow["maxConnections"]) && int(sHigh["activeBodyBudget"]) > int(sLow["activeBodyBudget"]) && int(sHigh["bufferMaxBytes"]) > int(sLow["bufferMaxBytes"]) && int(sHigh["asyncQueueLimit"]) > int(sLow["asyncQueueLimit"]) && int(sHigh["maxHandles"]) > int(sLow["maxHandles"])) {
+        passed = passed + 1
+        print("[PASS] high-capacity environment expands derived limits beyond small host")
+    } else {
+        print("[FAIL] low vs high scaling")
+    }
+
+    // 4. cgroup v1
+    v1Root: string = sys.join(tmp, "v1")
+    setupFixture(v1Root, "v1", 512 * mib, 128 * mib, 16 * mib, 100000, 100000, 64 * gib, 48 * gib, 16384, -1, -1)
+    rV1 = runStats(binary, statsFix, v1Root, [])
+    stV1 = rV1["stats"]
+    expV1: int = expectedGc(512 * mib - (128 * mib - 16 * mib), 16 * mib, 0)
+    total = total + 1
+    if (int(rV1["rc"]) == 0 && int(stV1["budgetSource"]) == 3 && int(stV1["smartLimits"]) == 1 && int(stV1["memoryBudgetBytes"]) == expV1) {
+        passed = passed + 1
+        print("[PASS] cgroup v1 finite limits derive budget without host contamination")
+    } else {
+        print("[FAIL] cgroup v1")
+    }
+
+    // 5. PSI pressure
+    pRoot: string = sys.join(tmp, "pressure")
+    nRoot: string = sys.join(tmp, "normal")
+    setupFixture(pRoot, "v2", gib, 256 * mib, 64 * mib, 800000, 100000, 64 * gib, 48 * gib, 32768, 90, 90)
+    setupFixture(nRoot, "v2", gib, 256 * mib, 64 * mib, 800000, 100000, 64 * gib, 48 * gib, 32768, -1, -1)
+    stP = runStats(binary, statsFix, pRoot, [])["stats"]
+    stN = runStats(binary, statsFix, nRoot, [])["stats"]
+    total = total + 1
+    if (int(stP["memoryBudgetBytes"]) <= (int(stN["memoryBudgetBytes"]) * 55) / 100 && int(stP["maxConnections"]) < int(stN["maxConnections"]) && int(stP["activeBodyBudget"]) <= (int(stN["activeBodyBudget"]) * 55) / 100) {
+        passed = passed + 1
+        print("[PASS] PSI pressure tightens memory and CPU-derived limits")
+    } else {
+        print("[FAIL] PSI pressure", "p=", stP["memoryBudgetBytes"], "n=", stN["memoryBudgetBytes"], "pmc=", stP["maxConnections"], "nmc=", stN["maxConnections"])
+    }
+
+    // 6. Explicit overrides
+    rOv = runStats(binary, statsFix, cg2, [
+        "NEVAARIZE_HTTP_MAX_CONNECTIONS=7", "NEVAARIZE_HTTP_MAX_BODY_BYTES=1234",
+        "NEVAARIZE_HTTP_ACTIVE_BODY_BUDGET=4321", "NEVAARIZE_HTTP_WORKERS=3",
+        "NEVAARIZE_MAX_MEMORY_BYTES=1048576", "NEVAARIZE_BUFFER_MAX_BYTES=64",
+        "NEVAARIZE_BUFFER_MAX_TOTAL_BYTES=128", "NEVAARIZE_MAX_ASYNC_QUEUE=5",
+        "NEVAARIZE_MAX_HANDLES=9"
+    ])
+    stOv = rOv["stats"]
+    total = total + 1
+    if (int(rOv["rc"]) == 0 && int(stOv["maxConnections"]) == 7 && int(stOv["maxBodyBytes"]) == 1234 && int(stOv["activeBodyBudget"]) == 4321 && int(stOv["workers"]) == 3 && int(stOv["memoryBudgetBytes"]) == 1048576 && int(stOv["bufferMaxBytes"]) == 64 && int(stOv["bufferMaxTotalBytes"]) == 128 && int(stOv["asyncQueueLimit"]) == 5 && int(stOv["maxHandles"]) == 9) {
+        passed = passed + 1
+        print("[PASS] explicit env overrides take precedence over smart defaults")
+    } else {
+        print("[FAIL] explicit env overrides")
+    }
+
+    // 7. Explicit zero
+    rZ = runStats(binary, statsFix, cg2, [
+        "NEVAARIZE_HTTP_MAX_CONNECTIONS=0", "NEVAARIZE_HTTP_MAX_BODY_BYTES=0",
+        "NEVAARIZE_HTTP_ACTIVE_BODY_BUDGET=0", "NEVAARIZE_HTTP_WORKERS=0",
+        "NEVAARIZE_MAX_MEMORY_BYTES=0", "NEVAARIZE_BUFFER_MAX_BYTES=0",
+        "NEVAARIZE_BUFFER_MAX_TOTAL_BYTES=0", "NEVAARIZE_MAX_ASYNC_QUEUE=0",
+        "NEVAARIZE_MAX_HANDLES=0"
+    ])
+    stZ = rZ["stats"]
+    total = total + 1
+    if (int(rZ["rc"]) == 0 && int(stZ["maxConnections"]) == 0 && int(stZ["maxBodyBytes"]) == 0 && int(stZ["activeBodyBudget"]) == 0 && int(stZ["workers"]) == 2 && int(stZ["memoryBudgetBytes"]) == 0 && int(stZ["bufferMaxBytes"]) == 0 && int(stZ["bufferMaxTotalBytes"]) == 0 && int(stZ["asyncQueueLimit"]) == 0 && int(stZ["maxHandles"]) == 0) {
+        passed = passed + 1
+        print("[PASS] explicit zero keeps documented unlimited semantics")
+    } else {
+        print("[FAIL] explicit zero")
+    }
+
+    // 8. Smart off
+    rOff = runStats(binary, statsFix, cg2, ["NEVAARIZE_SMART_LIMITS=0"])
+    stOff = rOff["stats"]
+    total = total + 1
+    if (int(rOff["rc"]) == 0 && int(stOff["smartLimits"]) == 0 && int(stOff["maxConnections"]) == 1024 && int(stOff["maxBodyBytes"]) == 16 * mib && int(stOff["memoryBudgetBytes"]) == gib) {
+        passed = passed + 1
+        print("[PASS] smart-off restores legacy static defaults")
+    } else {
+        print("[FAIL] smart-off")
+    }
+
+    // 9. Invalid env fallback
+    rBad = runStats(binary, statsFix, cg2, ["NEVAARIZE_HTTP_MAX_CONNECTIONS=bad"])
+    stBad = rBad["stats"]
+    total = total + 1
+    if (int(rBad["rc"]) == 0 && int(stBad["smartLimits"]) == 1 && int(stBad["maxConnections"]) > 0) {
+        passed = passed + 1
+        print("[PASS] invalid env value falls back to safe smart derivation")
+    } else {
+        print("[FAIL] invalid env fallback")
+    }
+
+    // 10. Startup resource log
+    rLog = runStats(binary, statsFix, cg2, ["NEVAARIZE_RESOURCE_LOG=1"])
+    total = total + 1
+    if (int(rLog["rc"]) == 0 && s.contains(str(rLog["err"]), "[resource]") == 1 && s.contains(str(rLog["err"]), "source=cgroup_v2") == 1 && s.contains(str(rLog["err"]), "smart=1") == 1) {
+        passed = passed + 1
+        print("[PASS] startup resource log reports source and smart state")
+    } else {
+        print("[FAIL] startup resource log")
+    }
+
+    // 11. Derived buffer cap
+    lowBuf: string = sys.join(tmp, "low-buffer")
+    setupFixture(lowBuf, "host", 0, 0, 0, 100000, 100000, 64 * mib, 32 * mib, 4096, -1, -1)
+    bufScript: string = sys.join(tmp, "buffer_derived_limit.nva")
+    io.WriteFile(bufScript, "import stdlib buffer as b\nbig = b.create(67108864)\nsmall = b.create(1024)\nif (big <= 0 and small > 0) { print(\"[PASS] buffer-derived-limit\") } else { print(\"[FAIL] buffer-derived-limit\", big, small) }\nif (small > 0) { b.free(small) }\n")
+    rb = sys.runProcess("/usr/bin/env", ["NEVAARIZE_RESOURCE_TEST_ROOT=" + lowBuf, binary, bufScript], "", 30000)
+    total = total + 1
+    if (int(rb["exitCode"]) == 0 && s.contains(str(rb["stdout"]), "[PASS] buffer-derived-limit") == 1) {
+        passed = passed + 1
+        print("[PASS] derived buffer cap rejects oversized allocation and allows small buffer")
+    } else {
+        print("[FAIL] derived buffer cap")
+    }
+
+    // 12. Derived GC heap budget
+    behav: string = sys.join(tmp, "behavior")
+    setupFixture(behav, "host", 0, 0, 0, 400000, 100000, 32 * mib, 16 * mib, 2048, -1, -1)
+    gcScript: string = sys.join(tmp, "gc_derived_limit.nva")
+    io.WriteFile(gcScript, "caught = 0\ntry {\n    s = \"0123456789abcdef\"\n    i = 0\n    while (i < 28) {\n        s = s + s\n        i = i + 1\n    }\n} catch (err) { caught = 1 }\nif (caught == 1) { print(\"[PASS] gc-derived-budget\") } else { print(\"[FAIL] gc-derived-budget\") }\n")
+    rg = sys.runProcess("/usr/bin/env", ["NEVAARIZE_RESOURCE_TEST_ROOT=" + behav, binary, gcScript], "", 30000)
+    total = total + 1
+    if (int(rg["exitCode"]) == 0 && s.contains(str(rg["stdout"]), "[PASS] gc-derived-budget") == 1) {
+        passed = passed + 1
+        print("[PASS] derived GC heap budget produces catchable OOM without crash")
+    } else {
+        print("[FAIL] derived GC heap budget")
+    }
+
+    // 13. Derived handle cap
+    hScript: string = sys.join(tmp, "handle_derived_limit.nva")
+    io.WriteFile(hScript, "import stdlib buffer as b\nhandles = []\ni = 0\nwhile (i < 1100) {\n    h = b.create(0)\n    if (h <= 0) { i = 10000 } else { handles.push(h); i = i + 1 }\n}\ncount = len(handles)\nj = 0\nwhile (j < count) { b.free(handles[j]); j = j + 1 }\nif (count == 1024) { print(\"[PASS] handle-derived-limit\") } else { print(\"[FAIL] handle-derived-limit\", count) }\n")
+    rh = sys.runProcess("/usr/bin/env", ["NEVAARIZE_RESOURCE_TEST_ROOT=" + behav, binary, hScript], "", 30000)
+    total = total + 1
+    if (int(rh["exitCode"]) == 0 && s.contains(str(rh["stdout"]), "[PASS] handle-derived-limit") == 1) {
+        passed = passed + 1
+        print("[PASS] derived handle cap fails closed after capacity floor")
+    } else {
+        print("[FAIL] derived handle cap")
+    }
+
+    // 14. Orchestrator job cap
+    oScript: string = sys.join(tmp, "orchestrator_derived_limit.nva")
+    io.WriteFile(oScript, "import stdlib orchestrator as o\nh = o.health()\nprint(\"maxJobs=\" + h[\"maxJobs\"])\n")
+    ro = sys.runProcess("/usr/bin/env", ["NEVAARIZE_RESOURCE_TEST_ROOT=" + behav, binary, oScript], "", 30000)
+    total = total + 1
+    if (int(ro["exitCode"]) == 0 && s.trim(str(ro["stdout"])) == "maxJobs=24") {
+        passed = passed + 1
+        print("[PASS] orchestrator job cap derives from realtime CPU budget")
+    } else {
+        print("[FAIL] orchestrator job cap")
+    }
+
+    sys.removeAll(tmp)
+    print("Summary:", str(passed) + "/" + str(total), "resource budget checks passed")
+    if (passed == total) {
+        print("[PASS] resource budget suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()
