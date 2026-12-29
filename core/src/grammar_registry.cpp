@@ -25,7 +25,7 @@ const std::unordered_set<std::string>& knownStdlibModuleSet() {
     static const std::unordered_set<std::string> modules = {
         "ai", "async", "baremetal", "buffer", "claw", "crypto", "csv", "harness", "http",
         "io", "json", "math", "net", "orchestrator", "regex", "simd", "string", "sync",
-        "system", "time"
+        "system", "time", "websocket"
     };
     return modules;
 }
@@ -206,6 +206,10 @@ void GrammarChecker::initBuiltins() {
         "setmaxoutputbytes", "setcanceltoken", "start", "status", "wait",
         "readstdout", "readstderr", "signal", "cancel", "close", "activecount",
         "health"
+    });
+    addMethods("websocket", {
+        "client", "connect", "listen", "accept", "send", "sendbinary",
+        "recv", "ping", "close", "closehandle", "lastopcode", "lasterror"
     });
 }
 

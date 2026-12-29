@@ -528,6 +528,32 @@
                             }
                         }
 
+                        if (moduleName == "websocket") {
+                            std::string lowerName = memberName;
+                            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
+                                           [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
+                            auto dispatch = [&](uint64_t fnPtr, int requiredArgs, int64_t retType) -> JITValue {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < static_cast<size_t>(requiredArgs)) padSlotZero(slots);
+                                if (slots.size() > static_cast<size_t>(requiredArgs)) {
+                                    slots.resize(static_cast<size_t>(requiredArgs));
+                                }
+                                return emitNativeCall(fnPtr, slots, retType);
+                            };
+                            if (lowerName == "client" || lowerName == "connect") return dispatch(reinterpret_cast<uint64_t>(jit_http_ws_client), 4, 0);
+                            if (lowerName == "listen") return dispatch(reinterpret_cast<uint64_t>(jit_http_ws_listen), 3, 0);
+                            if (lowerName == "accept") return dispatch(reinterpret_cast<uint64_t>(jit_http_ws_accept), 1, 0);
+                            if (lowerName == "send") return dispatch(reinterpret_cast<uint64_t>(jit_http_ws_send), 2, 0);
+                            if (lowerName == "sendbinary") return dispatch(reinterpret_cast<uint64_t>(jit_http_ws_send_binary), 2, 0);
+                            if (lowerName == "recv") return dispatch(reinterpret_cast<uint64_t>(jit_http_ws_recv), 2, 4);
+                            if (lowerName == "ping") return dispatch(reinterpret_cast<uint64_t>(jit_http_ws_ping), 2, 0);
+                            if (lowerName == "close") return dispatch(reinterpret_cast<uint64_t>(jit_http_ws_close), 3, 0);
+                            if (lowerName == "closehandle") return dispatch(reinterpret_cast<uint64_t>(jit_http_ws_close_handle), 1, 0);
+                            if (lowerName == "lastopcode") return dispatch(reinterpret_cast<uint64_t>(jit_http_ws_last_opcode), 1, 0);
+                            if (lowerName == "lasterror") return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_ws_last_error), {}, 4);
+                            throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'websocket'");
+                        }
+
                         if (moduleName == "regex") {
                             std::string lowerName = memberName;
                             std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),

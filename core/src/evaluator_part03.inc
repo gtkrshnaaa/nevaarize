@@ -24,6 +24,21 @@
         throw RuntimeError("Unknown net method: " + method);
     }
 
+    if (moduleName == "websocket") {
+        if (lowerMethod == "client" || lowerMethod == "connect") return Value::fromInt(nevaarize::stdlib::wsClientConnect(argString(0), argInt(1), argString(2), argInt(3)));
+        if (lowerMethod == "listen") return Value::fromInt(nevaarize::stdlib::wsListen(argInt(0), argString(1), argInt(2)));
+        if (lowerMethod == "accept") return Value::fromInt(nevaarize::stdlib::wsAccept(argInt(0)));
+        if (lowerMethod == "send") return Value::fromInt(nevaarize::stdlib::wsSend(argInt(0), argString(1), 1));
+        if (lowerMethod == "sendbinary") return Value::fromInt(nevaarize::stdlib::wsSend(argInt(0), argString(1), 2));
+        if (lowerMethod == "recv") return Value::fromString(nevaarize::stdlib::wsRecv(argInt(0), argInt(1)));
+        if (lowerMethod == "ping") return Value::fromInt(nevaarize::stdlib::wsPing(argInt(0), argString(1)));
+        if (lowerMethod == "close") return Value::fromInt(nevaarize::stdlib::wsClose(argInt(0), argInt(1), argString(2)));
+        if (lowerMethod == "closehandle") return Value::fromInt(nevaarize::stdlib::wsCloseHandle(argInt(0)));
+        if (lowerMethod == "lastopcode") return Value::fromInt(nevaarize::stdlib::wsLastOpcode(argInt(0)));
+        if (lowerMethod == "lasterror") return Value::fromString(nevaarize::stdlib::wsLastError());
+        throw RuntimeError("Unknown websocket method: " + method);
+    }
+
     if (moduleName == "sync") {
         auto& runtime = nevaarize::stdlib::SyncRuntime::instance();
         if (lowerMethod == "mutexcreate") return Value::fromInt(runtime.mutexCreate());

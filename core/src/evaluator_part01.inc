@@ -33,6 +33,7 @@
 #include "claw.hpp"
 #include "ai.hpp"
 #include "buffer.hpp"
+#include "websocket.hpp"
 #include "views.hpp"
 #include "system.hpp"
 #include "net.hpp"
