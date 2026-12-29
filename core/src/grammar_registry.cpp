@@ -79,7 +79,7 @@ void GrammarChecker::initBuiltins() {
         "hour", "minute", "second"
     });
     addMethods("io", {
-        "print", "println", "write", "input", "readline", "readfile",
+        "print", "println", "write", "input", "readline", "readstdin", "readfile",
         "writefile", "appendfile", "fileexists", "writefileatomic"
     });
     addMethods("ai", {
@@ -105,7 +105,7 @@ void GrammarChecker::initBuiltins() {
         "parsecsv", "parsecsvstring", "writecsv", "writefile", "savecsv"
     });
     addMethods("json", {
-        "parsejson", "parsejsonstring", "stringify", "isvalid", "lasterror",
+        "parsejson", "parsejsonstring", "stringify", "stringifypretty", "isvalid", "lasterror",
         "pointerget", "mergepatch", "scantoken", "tokenize", "streamcreate",
         "streamfree", "streamreset", "streamfeed", "streamfinish",
         "streamstatus", "streamtokencount", "streamerror", "streamvalue"
@@ -115,7 +115,7 @@ void GrammarChecker::initBuiltins() {
     });
     addMethods("string", {
         "touppercase", "tolowercase", "trim", "split", "replace", "substring",
-        "contains", "indexof", "startswith", "endswith", "length", "join",
+        "contains", "indexof", "lastindexof", "count", "replacefirst", "startswith", "endswith", "length", "join",
         "repeat", "splitjoin", "format", "template", "bytelength", "charat", "charcodeat", "isvalidutf8",
         "codepointcount", "codepointat", "fromcodepoint", "viewroot",
         "viewslice", "viewlength", "viewbyteat", "viewtostring", "viewfree",
@@ -159,7 +159,7 @@ void GrammarChecker::initBuiltins() {
         "tempdir", "tempfile", "readlines", "writeatomic", "walk", "glob",
         "join", "dirname", "basename", "ext", "normalize", "abs",
         "cwd", "chdir", "args", "argv", "parseargs", "parsecommand", "formathelp",
-        "env", "getenv", "setenv",
+        "env", "getenv", "setenv", "which",
         "pid", "waitsignal", "exit", "runprocess", "capture"
     });
     addMethods("baremetal", {
@@ -197,7 +197,7 @@ void GrammarChecker::initBuiltins() {
         "spawn", "await", "status", "istask", "free"
     });
     addMethods("regex", {
-        "isvalid", "ismatch", "fullmatch", "find", "replaceall"
+        "isvalid", "ismatch", "fullmatch", "find", "findall", "split", "replaceall"
     });
     addMethods("orchestrator", {
         "create", "setcwd", "setenv", "setcapabilities", "settimeout",

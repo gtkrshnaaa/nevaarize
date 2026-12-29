@@ -1,0 +1,84 @@
+// Enforce bounded source-unit size for the formerly monolithic core units.
+
+import stdlib io as io
+import stdlib regex as rx
+import stdlib string as s
+import stdlib system as sys
+
+function countLines(text: string): int {
+    if (len(text) == 0) {
+        return 0
+    }
+    rawLines = s.split(text, "\n")
+    total: int = len(rawLines)
+    if (total > 0 && rawLines[total - 1] == "") {
+        total = total - 1
+    }
+    return total
+}
+
+function main(): int {
+    limited = [
+        "core/src/jit/jit_expr.cpp",
+        "core/src/jit/jit_stmt.cpp",
+        "core/src/jit/jit_stdlib_bridge.cpp",
+        "core/src/jit/jit_compiler.cpp",
+        "core/src/jit/jit_runtime.cpp",
+        "core/stdlib/src/http.cpp",
+        "core/src/evaluator.cpp"
+    ]
+    maxLines: int = 1000
+    root: string = sys.cwd()
+    problems = []
+    i: int = 0
+    while (i < len(limited)) {
+        relative: string = limited[i]
+        fullPath: string = sys.join(root, relative)
+        if (sys.fileExists(fullPath) != 1) {
+            problems.push("missing source wrapper: " + relative)
+            i = i + 1
+            continue
+        }
+        text: string = io.ReadFile(fullPath)
+        lineCount: int = countLines(text)
+        if (lineCount > maxLines) {
+            problems.push(relative + ": " + str(lineCount) + " lines exceeds " + str(maxLines))
+        }
+        dir: string = sys.dirname(relative)
+        matches = rx.FindAll("#include\\s+\"[^\"]+\"", text)
+        j: int = 0
+        while (j < len(matches)) {
+            inc: string = matches[j]
+            firstQ: int = s.indexOf(inc, "\"")
+            lastQ: int = s.lastIndexOf(inc, "\"")
+            if (firstQ >= 0 && lastQ > firstQ) {
+                incName: string = s.substring(inc, firstQ + 1, lastQ - firstQ - 1)
+                partRel: string = sys.join(dir, incName)
+                partFull: string = sys.join(root, partRel)
+                if (sys.fileExists(partFull) != 1) {
+                    problems.push(relative + ": missing decomposition part " + incName)
+                } else {
+                    partText: string = io.ReadFile(partFull)
+                    partLines: int = countLines(partText)
+                    if (partLines > maxLines) {
+                        problems.push(partRel + ": " + str(partLines) + " lines exceeds " + str(maxLines))
+                    }
+                }
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    if (len(problems) > 0) {
+        k: int = 0
+        while (k < len(problems)) {
+            print("[FAIL] source size audit:", problems[k])
+            k = k + 1
+        }
+        sys.exit(1)
+    }
+    print("[PASS] source size audit:", len(limited), "core units and all decomposition parts are <=", maxLines, "lines")
+    return 0
+}
+
+main()

@@ -443,7 +443,7 @@ case "$MODE" in
         ;;
 
     invariants)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} invariants && python3 tests/invariants/audit_source_size.py && python3 tests/invariants/audit_gc_bridges.py && python3 tests/invariants/audit_bridge_error_paths.py && python3 tests/invariants/audit_runtime_handles.py && python3 tests/invariants/check_soundness_model.py"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} invariants && ./bin/nevaarize tests/invariants/auditSourceSize.nva && python3 tests/invariants/audit_gc_bridges.py && python3 tests/invariants/audit_bridge_error_paths.py && python3 tests/invariants/audit_runtime_handles.py && python3 tests/invariants/check_soundness_model.py"
         echo "[OK] Mechanical source size, GC, codegen, bridge, runtime handle, and soundness model invariants passed."
         ;;
 
@@ -615,7 +615,7 @@ case "$MODE" in
             python3 tests/tooling/run_debug_production_tests.py --bin ./bin/nevaarize
             python3 tests/product/run_job_api_tests.py --bin ./bin/nevaarize
             python3 tests/adequacy/run_adequacy.py
-            python3 tests/invariants/audit_source_size.py
+            ./bin/nevaarize tests/invariants/auditSourceSize.nva
             python3 tests/invariants/audit_gc_bridges.py
             python3 tests/invariants/audit_bridge_error_paths.py
             python3 tests/invariants/audit_runtime_handles.py
