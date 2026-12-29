@@ -59,5 +59,12 @@ All Supremacy framework code remains strictly inside `products/framework/suprema
 
 ## Timeline
 
-- `2026-12-28T17:04:15+00:00`: Goal `G015` registered as `active` (task `304`).
-- `2026-12-28T17:08:00+00:00`: Goal `G015` achieved (`30` files `0 errors`, `46/46 ALL_SUPREMACY_TESTS_PASSED`, `60,867`-byte zero-engine `supremacy` ELF64 binary via `install.sh`, live E2E `curl` matrix green: CSP, `401`, `429` throttle, `302`, `403`, `400`, `409`, Create/Update/Delete, `JOBS_CREATED=YES`, `EVENTS_CREATED=YES`, `404`, `CLEAN_NAMING_OK`).
+- 2026-12-28T17:04:15+00:00: Goal `G015` registered as `active` (task `304`).
+- 2026-12-28T17:08:00+00:00: Goal `G015` achieved (`30` files `0 errors`, `46/46 ALL_SUPREMACY_TESTS_PASSED`, `60,867`-byte zero-engine `supremacy` ELF64 binary via `install.sh`, live E2E `curl` matrix green: CSP, `401`, `429` throttle, `302`, `403`, `400`, `409`, Create/Update/Delete, `JOBS_CREATED=YES`, `EVENTS_CREATED=YES`, `404`, `CLEAN_NAMING_OK`).
+
+## Verification Evidence
+
+- Command: `./bin/nevaarize products/framework/supremacy/tests/runSupremacyTests.nva && ./scripts/test.sh goals`
+- Commit: `ca9db3b`
+- Result: `30` files `0 errors`, `46/46 ALL_SUPREMACY_TESTS_PASSED`, `60,867`-byte zero-engine `supremacy` ELF64 binary via `install.sh`, live E2E `curl` matrix green.
+- Task: `304`

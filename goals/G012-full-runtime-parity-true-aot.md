@@ -51,3 +51,10 @@ Upgrade `nevaarize build` (zero-engine static Linux x86-64 ELF64 true AOT) from 
 
 - 2026-12-28T04:22:30+00:00: goal created and registered in active status in INDEX.md covering Phases 1-8 for full runtime parity in freestanding true AOT.
 - 2026-12-28T04:50:00+00:00: G012 achieved (tasks 276-279): added `_start` `envp` capture + `sysGetEnv`, real `json.Stringify` (map/array/string/bool/float/int matching JIT spacing) + `json.IsValid`/`LastError` (`0x602050`), real `harness` metrics + Prometheus `metricRender` + structured JSON `logEvent` + `AF_UNIX` `listenUnix`/`acceptUnix`/`closeUnix`, real `http.Response`/`Stats` + `AF_INET` TCP loopback `http.ListenAsync`/`http.Stop` (`SYS_socket`/`SYS_setsockopt`/`SYS_bind`/`SYS_listen`/`SYS_getsockname`/`SYS_close`), real `ai.RandU` (`SYS_getrandom`) + `ai.Softmax` (x87 `exp`), and real `claw.CrawlFile` HTML parser + `claw.Select` tag matcher. Verified `make release` (0 warnings, linkage allowlist PASS), `AOT 39/39`, `regressions 6/6`, `typed 73/73` (`1288/1288` legacy parse identical), `G006 18/18`, and `TRUE_AOT_OK=1628 FAIL_CLOSED=0 ICE=0`.
+
+## Verification Evidence
+
+- Command: `./scripts/test.sh goals && ./scripts/test.sh verify && ./scripts/test.sh benchmarks`
+- Commit: `fef4866`
+- Result: `make release` (0 warnings, linkage allowlist PASS), `AOT 39/39`, `regressions 6/6`, `typed 73/73` (`1288/1288` legacy parse identical), `G006 18/18`, and `TRUE_AOT_OK=1628 FAIL_CLOSED=0 ICE=0`.
+- Task: `279`
