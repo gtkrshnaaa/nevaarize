@@ -1,0 +1,176 @@
+// Systematic deterministic allocation fault-injection sweep.
+
+import stdlib string as s
+import stdlib system as sys
+
+function hasEngineFault(rc: int, out: string, err: string): string {
+    markers = [
+        "AddressSanitizer", "LeakSanitizer", "UndefinedBehaviorSanitizer",
+        "ThreadSanitizer", "[Nevaarize Core Panic]", "Fatal Runtime Error",
+        "Fatal hardware trap", "Segmentation fault", "GC invariant violation",
+        "JIT verifier", "terminate called"
+    ]
+    comb: string = out + "\n" + err
+    mi: int = 0
+    while (mi < len(markers)) {
+        m: string = str(markers[mi])
+        if (s.contains(comb, m) == 1) {
+            return m
+        }
+        mi = mi + 1
+    }
+    if (rc < 0 || rc >= 128) {
+        return "signal exit " + str(rc)
+    }
+    return ""
+}
+
+function isCleanOom(out: string, err: string): bool {
+    if (s.contains(s.toLowerCase(out + "\n" + err), "out of memory") == 1) {
+        return true
+    }
+    return false
+}
+
+function runFixture(binary: string, fixture: string, envPairs: any, timeoutMs: int) {
+    args = []
+    ei: int = 0
+    while (ei < len(envPairs)) {
+        args.push(str(envPairs[ei]))
+        ei = ei + 1
+    }
+    args.push(binary)
+    args.push(fixture)
+    return sys.runProcess("/usr/bin/env", args, "", timeoutMs)
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    releaseBin: string = sys.join(root, "bin/nevaarize")
+    stressBin: string = sys.join(root, "bin/nevaarize-stress-gc")
+    asanBin: string = sys.join(root, "bin/nevaarize-asan")
+    ubsanBin: string = sys.join(root, "bin/nevaarize-ubsan")
+    maxIdx: int = 32
+
+    args = sys.args()
+    ai: int = 0
+    while (ai < len(args)) {
+        arg: string = str(args[ai])
+        if (arg == "--bin" && ai + 1 < len(args)) {
+            releaseBin = str(args[ai + 1])
+            ai = ai + 2
+        } elif (arg == "--stress-bin" && ai + 1 < len(args)) {
+            stressBin = str(args[ai + 1])
+            ai = ai + 2
+        } elif (arg == "--asan-bin" && ai + 1 < len(args)) {
+            asanBin = str(args[ai + 1])
+            ai = ai + 2
+        } elif (arg == "--ubsan-bin" && ai + 1 < len(args)) {
+            ubsanBin = str(args[ai + 1])
+            ai = ai + 2
+        } elif (arg == "--max-index" && ai + 1 < len(args)) {
+            maxIdx = int(args[ai + 1])
+            ai = ai + 2
+        } else {
+            ai = ai + 1
+        }
+    }
+
+    bins = [releaseBin, stressBin, asanBin, ubsanBin]
+    bi: int = 0
+    while (bi < len(bins)) {
+        if (sys.fileExists(str(bins[bi])) != 1) {
+            print("[x] Missing fault-injection binary:", bins[bi])
+            sys.exit(1)
+        }
+        bi = bi + 1
+    }
+
+    validDir: string = sys.join(root, "tests/stability/valid")
+    resDir: string = sys.join(root, "tests/stability/resource")
+    bridgeFix: string = sys.join(root, "tests/torture/bridge_hardening_torture.nva")
+    fixtures = [
+        [sys.join(validDir, "01-core-semantics.nva"), "[PASS] stability-core", ""],
+        [sys.join(validDir, "02-calls-and-closures.nva"), "[PASS] stability-calls", ""],
+        [sys.join(validDir, "03-exceptions-and-loops.nva"), "[PASS] stability-exceptions", ""],
+        [sys.join(validDir, "04-gc-churn.nva"), "[PASS] stability-gc", ""],
+        [sys.join(resDir, "01-oom-catch.nva"), "[PASS] stability-resource-catch", "NEVAARIZE_MAX_MEMORY_BYTES=786432"],
+        [bridgeFix, "[PASS] bridge-hardening", ""]
+    ]
+
+    errors = []
+    totalChecks: int = 0
+    triggered: int = 0
+
+    // Release ignores debug-only injection variable.
+    rRel = runFixture(releaseBin, sys.join(validDir, "01-core-semantics.nva"), ["NEVAARIZE_FAIL_ALLOC_AT=1"], 30000)
+    totalChecks = totalChecks + 1
+    fRel: string = hasEngineFault(int(rRel["exitCode"]), str(rRel["stdout"]), str(rRel["stderr"]))
+    if (len(fRel) > 0 || int(rRel["exitCode"]) != 0 || s.contains(str(rRel["stdout"]), "[PASS] stability-core") == 0) {
+        errors.push("release ignored injection failed: " + fRel)
+    }
+
+    fi: int = 0
+    while (fi < len(fixtures)) {
+        item = fixtures[fi]
+        fixPath: string = str(item[0])
+        marker: string = str(item[1])
+        baseEnv: string = str(item[2])
+        fixTrig: int = 0
+        fixPass: int = 0
+        idx: int = 1
+        while (idx <= maxIdx) {
+            totalChecks = totalChecks + 1
+            envPairs = [
+                "NEVAARIZE_FAIL_ALLOC_AT=" + str(idx),
+                "ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:abort_on_error=1"
+            ]
+            if (len(baseEnv) > 0) {
+                envPairs.push(baseEnv)
+            }
+            r = runFixture(asanBin, fixPath, envPairs, 30000)
+            rc: int = int(r["exitCode"])
+            out: string = str(r["stdout"])
+            err: string = str(r["stderr"])
+            flt: string = hasEngineFault(rc, out, err)
+            if (len(flt) > 0) {
+                errors.push(sys.basename(fixPath) + " fail-at=" + str(idx) + ": " + flt)
+            } elif (rc == 0 && s.contains(out, marker) == 1 && s.contains(out + err, "[FAIL]") == 0) {
+                fixPass = fixPass + 1
+            } elif (rc > 0 && rc < 128 && isCleanOom(out, err)) {
+                fixTrig = fixTrig + 1
+                triggered = triggered + 1
+            } else {
+                errors.push(sys.basename(fixPath) + " fail-at=" + str(idx) + " unexpected rc=" + str(rc))
+            }
+            idx = idx + 1
+        }
+        print("[INFO] fault sweep", sys.basename(fixPath) + ": indices=1.." + str(maxIdx), "clean_oom=" + str(fixTrig), "normal_pass=" + str(fixPass))
+        fi = fi + 1
+    }
+
+    rStr = runFixture(stressBin, sys.join(validDir, "04-gc-churn.nva"), ["NEVAARIZE_FAIL_ALLOC_AT=8"], 30000)
+    totalChecks = totalChecks + 1
+    if (len(hasEngineFault(int(rStr["exitCode"]), str(rStr["stdout"]), str(rStr["stderr"]))) > 0) {
+        errors.push("stress-gc injection check failed")
+    }
+
+    rUb = runFixture(ubsanBin, sys.join(validDir, "01-core-semantics.nva"), ["NEVAARIZE_FAIL_ALLOC_AT=1"], 30000)
+    totalChecks = totalChecks + 1
+    if (len(hasEngineFault(int(rUb["exitCode"]), str(rUb["stdout"]), str(rUb["stderr"]))) > 0) {
+        errors.push("ubsan injection check failed")
+    }
+
+    if (len(errors) > 0) {
+        ei: int = 0
+        while (ei < len(errors)) {
+            print("[FAIL] allocation fault injection:", errors[ei])
+            ei = ei + 1
+        }
+        sys.exit(1)
+    }
+    print("[PASS] allocation fault injection:", totalChecks, "sweep checks passed;", triggered, "clean OOM failures across", len(fixtures), "fixtures")
+    return 0
+}
+
+main()
