@@ -1,0 +1,183 @@
+// Headless JSON harness protocol and stdlib verification runner.
+
+import stdlib http as http
+import stdlib io as io
+import stdlib json as json
+import stdlib string as s
+import stdlib system as sys
+
+function compact(v: any): string {
+    return s.replace(json.Stringify(v), ": ", ":")
+}
+
+function runUnit(binary: string, root: string): bool {
+    ok: bool = true
+    r1 = sys.runProcess(binary, [sys.join(root, "tests/harness/unitStdlib.nva")], "", 30000)
+    c1: string = str(r1["stdout"]) + str(r1["stderr"])
+    if (int(r1["exitCode"]) == 0 && s.contains(c1, "[PASS]") == 1 && s.contains(c1, "[FAIL]") == 0) {
+        print("[PASS] unitStdlib")
+    } else {
+        print("[FAIL] unitStdlib")
+        ok = false
+    }
+
+    r2 = sys.runProcess("/usr/bin/env", ["NEVAARIZE_BUFFER_MAX_BYTES=64", binary, sys.join(root, "tests/harness/limitBuffer.nva")], "", 30000)
+    c2: string = str(r2["stdout"]) + str(r2["stderr"])
+    if (int(r2["exitCode"]) == 0 && s.contains(c2, "[PASS]") == 1 && s.contains(c2, "[FAIL]") == 0) {
+        print("[PASS] bufferLimit")
+    } else {
+        print("[FAIL] bufferLimit")
+        ok = false
+    }
+    return ok
+}
+
+function parseLines(text: string) {
+    out = []
+    lines = s.split(s.trim(text), "\n")
+    li: int = 0
+    while (li < len(lines)) {
+        line: string = s.trim(str(lines[li]))
+        if (len(line) > 0) {
+            p = json.ParseJSONString(line)
+            if (int(type(p)) == 6) {
+                out.push(p)
+            }
+        }
+        li = li + 1
+    }
+    return out
+}
+
+function runProtocol(binary: string, harness: string): bool {
+    wire: string = ""
+    wire = wire + json.Stringify({"jsonrpc": "2.0", "id": 1, "method": "system.ping"}) + "\n"
+    wire = wire + json.Stringify({"jsonrpc": "2.0", "id": 2, "method": "echo", "params": {"nested": [1, "two", true, json.ParseJSONString("null")]}}) + "\n"
+    wire = wire + json.Stringify({"jsonrpc": "2.0", "id": 3, "method": "system.capabilities"}) + "\n"
+    wire = wire + json.Stringify({"jsonrpc": "2.0", "id": 4, "method": "stream.echo"}) + "\n"
+    wire = wire + "{malformed json\n"
+    wire = wire + "{\"id\": 90, \"method\": \"echo\", \"params\": " + s.repeat("[", 600) + s.repeat("]", 600) + "}\n"
+    wire = wire + "{\"id\":1,\"method\":\"echo\"} trailing\n"
+    wire = wire + json.Stringify({"jsonrpc": "2.0", "id": 5, "method": "missing.method"}) + "\n"
+    wire = wire + json.Stringify({"jsonrpc": "2.0", "id": 6, "method": "session.create", "params": {"id": "s-1"}}) + "\n"
+    wire = wire + json.Stringify({"jsonrpc": "2.0", "id": 60, "method": "session.close", "params": {"id": "s-1"}}) + "\n"
+    wire = wire + json.Stringify({"jsonrpc": "2.0", "id": 7, "method": "system.metrics"}) + "\n"
+    wire = wire + json.Stringify({"jsonrpc": "2.0", "id": 8, "method": "system.shutdown"}) + "\n"
+
+    r = sys.runProcess(binary, [harness], wire, 15000)
+    out: string = str(r["stdout"])
+    comp: string = s.replace(s.replace(out, ": ", ":"), ", ", ",")
+    ok: bool = true
+    if (int(r["exitCode"]) != 0) { ok = false }
+    if (s.contains(comp, "\"ok\":1") == 0) { ok = false; print("[FAIL] ping response") }
+    if (s.contains(comp, "\"nested\":[1,\"two\",true,null]") == 0) { ok = false; print("[FAIL] echo roundtrip") }
+    if (s.contains(comp, "stream.echo") == 0 || s.contains(comp, "system.shutdown") == 0) { ok = false; print("[FAIL] capabilities contract") }
+    if (s.contains(comp, "\"event.chunk\"") == 0 || s.contains(comp, "\"streamed\":2") == 0) { ok = false; print("[FAIL] stream echo") }
+    if (s.contains(comp, "-32700") == 0 || s.contains(comp, "depth") == 0 || s.contains(comp, "trailing") == 0) { ok = false; print("[FAIL] parse error contracts") }
+    if (s.contains(comp, "-32601") == 0) { ok = false; print("[FAIL] unknown method error") }
+    if (s.contains(comp, "\"created\":1") == 0 || s.contains(comp, "\"closed\":1") == 0) { ok = false; print("[FAIL] session lifecycle") }
+    if (s.contains(comp, "\"shutdown\":1") == 0) { ok = false; print("[FAIL] shutdown response") }
+    if (ok) {
+        print("[PASS] protocol tests")
+    }
+    return ok
+}
+
+function runWorkerIsolation(binary: string, root: string): bool {
+    r = sys.runProcess(binary, [sys.join(root, "tests/harness/workerTest.nva")], "", 15000)
+    lines = s.split(s.trim(str(r["stdout"])), "\n")
+    last: string = str(lines[len(lines) - 1])
+    rep = json.ParseJSONString(last)
+    ok: bool = false
+    if (int(r["exitCode"]) == 0 && int(type(rep)) == 6) {
+        echo = rep["echo"]
+        crash = rep["crash"]
+        slow = rep["slow"]
+        if (int(echo["exitCode"]) == 0 && s.contains(str(echo["stdout"]), "worker:hello") == 1 && int(crash["exitCode"]) != 0 && !crash["timedOut"] && slow["timedOut"] && int(slow["exitCode"]) == 137) {
+            ok = true
+        }
+    }
+    if (ok) {
+        print("[PASS] worker isolation test")
+    } else {
+        print("[FAIL] worker isolation test")
+    }
+    return ok
+}
+
+function runCapabilitySandbox(binary: string, root: string): bool {
+    r = sys.runProcess("/usr/bin/env", ["NEVAARIZE_TEST_ENV=ok", binary, sys.join(root, "tests/harness/capabilityTest.nva")], "", 15000)
+    comb: string = str(r["stdout"]) + str(r["stderr"])
+    if (int(r["exitCode"]) == 0 && s.contains(comb, "[PASS]") == 1 && s.contains(comb, "[FAIL]") == 0) {
+        print("[PASS] capability test")
+        return true
+    }
+    print("[FAIL] capability test")
+    return false
+}
+
+function runAsyncFrames(binary: string, root: string): bool {
+    r = sys.runProcess(binary, [sys.join(root, "tests/harness/asyncFrames.nva")], "", 30000)
+    if (int(r["exitCode"]) != 0 || s.contains(str(r["stderr"]), "ASYNC_DONE=30,45") == 0) {
+        print("[FAIL] async frame test")
+        return false
+    }
+    lines = parseLines(str(r["stdout"]))
+    seen = {}
+    ok: bool = true
+    li: int = 0
+    while (li < len(lines)) {
+        obj = lines[li]
+        k: string = str(obj["worker"]) + ":" + str(obj["seq"])
+        if (seen.has(k)) {
+            ok = false
+        }
+        seen[k] = true
+        li = li + 1
+    }
+    if (ok && len(seen) == 75) {
+        print("[PASS] async frame test")
+        return true
+    }
+    print("[FAIL] async frame test count=", len(seen))
+    return false
+}
+
+function runTruncationAndEof(binary: string, harness: string): bool {
+    wire: string = "{\"id\":1,\"method\":\"echo\",\"params\":\"" + s.repeat("x", 80) + "\"}\n{\"id\":2,\"method\":\"echo\"}\n"
+    r = sys.runProcess("/usr/bin/env", ["NEVAARIZE_HARNESS_MAX_LINE_BYTES=32", binary, harness], wire, 15000)
+    out: string = str(r["stdout"])
+    if (int(r["exitCode"]) == 0 && s.contains(out, "frame_too_large") == 1 && s.contains(s.replace(out, ": ", ":"), "\"id\":2") == 1) {
+        print("[PASS] truncation/eof tests")
+        return true
+    }
+    print("[FAIL] truncation/eof tests")
+    return false
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    harness: string = sys.join(root, "examples/harness/echoHarness.nva")
+    if (sys.fileExists(binary) != 1) {
+        print("[x] binary missing")
+        sys.exit(1)
+    }
+
+    ok: bool = true
+    if (!runUnit(binary, root)) { ok = false }
+    if (!runProtocol(binary, harness)) { ok = false }
+    if (!runWorkerIsolation(binary, root)) { ok = false }
+    if (!runCapabilitySandbox(binary, root)) { ok = false }
+    if (!runAsyncFrames(binary, root)) { ok = false }
+    if (!runTruncationAndEof(binary, harness)) { ok = false }
+
+    if (ok) {
+        print("[PASS] harness suite: 6/6 groups passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

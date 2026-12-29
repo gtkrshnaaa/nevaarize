@@ -302,7 +302,7 @@ def regression_checks():
     except subprocess.TimeoutExpired:
         results.append(("regression suites timeout", False))
     try:
-        res = run([sys.executable, "tests/harness/run_tests.py"], timeout=120)
+        res = run([str(BINARY), "tests/harness/runTests.nva"], timeout=120)
         results.append(("harness protocol/worker/transport suite", res.returncode == 0,
                         "" if res.returncode == 0 else (res.stdout + res.stderr)[-400:]))
     except subprocess.TimeoutExpired:
