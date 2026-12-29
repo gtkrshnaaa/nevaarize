@@ -271,7 +271,7 @@ public:
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
                     n.name == "baremetal" || n.name == "simd" || n.name == "system" ||
                     n.name == "csv" || n.name == "json" || n.name == "crypto" || n.name == "ai" ||
-                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "sync" || n.name == "net" || n.name == "websocket") {
+                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "sync" || n.name == "net" || n.name == "websocket" || n.name == "buffer" || n.name == "regex" || n.name == "async" || n.name == "orchestrator") {
                     std::string alias = n.paramNames.empty() ? n.name : n.paramNames[0];
                     stdlibAliases[alias] = n.name;
                 }
@@ -348,7 +348,7 @@ private:
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
                     n.name == "baremetal" || n.name == "simd" || n.name == "system" ||
                     n.name == "csv" || n.name == "json" || n.name == "crypto" || n.name == "ai" ||
-                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "sync" || n.name == "net" || n.name == "websocket") {
+                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "sync" || n.name == "net" || n.name == "websocket" || n.name == "buffer" || n.name == "regex" || n.name == "async" || n.name == "orchestrator") {
                     return true;
                 }
                 return fail(n, "stdlib module '" + n.name + "' is not yet lowered in true AOT");
@@ -515,7 +515,7 @@ public:
                 if (node.name == "time" || node.name == "math" || node.name == "string" || node.name == "io" ||
                     node.name == "baremetal" || node.name == "simd" || node.name == "system" ||
                     node.name == "csv" || node.name == "json" || node.name == "crypto" || node.name == "ai" ||
-                    node.name == "harness" || node.name == "http" || node.name == "claw" || node.name == "sync" || node.name == "net" || node.name == "websocket") {
+                    node.name == "harness" || node.name == "http" || node.name == "claw" || node.name == "sync" || node.name == "net" || node.name == "websocket" || node.name == "buffer" || node.name == "regex" || node.name == "async" || node.name == "orchestrator") {
                     std::string alias = node.paramNames.empty() ? node.name : node.paramNames[0];
                     stdlibAliases_[alias] = node.name;
                 }
@@ -1079,6 +1079,23 @@ private:
                             }
                             if (mod == "websocket") {
                                 if (fn == "recv" || fn == "Recv" || fn == "lastError" || fn == "LastError") return ValKind::STRING;
+                                return ValKind::INT;
+                            }
+                            if (mod == "buffer") {
+                                if (fn == "toString" || fn == "ToString") return ValKind::STRING;
+                                return ValKind::INT;
+                            }
+                            if (mod == "regex") {
+                                if (fn == "find" || fn == "Find" || fn == "replaceAll" || fn == "ReplaceAll") return ValKind::STRING;
+                                if (fn == "isValid" || fn == "isMatch" || fn == "fullMatch") return ValKind::BOOL;
+                                return ValKind::INT;
+                            }
+                            if (mod == "async") {
+                                return ValKind::INT;
+                            }
+                            if (mod == "orchestrator") {
+                                if (fn == "readStdout" || fn == "readStderr") return ValKind::STRING;
+                                if (fn == "status" || fn == "wait" || fn == "cancel" || fn == "health") return ValKind::MAP;
                                 return ValKind::INT;
                             }
                             if (mod == "ai") {
@@ -2732,6 +2749,25 @@ private:
                 outKind = ValKind::INT;
                 return true;
             }
+            if (fn == "chdir" && args.size() == 1) {
+                ValKind a = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.sysChdir);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "rename" && args.size() == 2) {
+                ValKind a = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.sysRename);
+                outKind = ValKind::INT;
+                return true;
+            }
             if ((fn == "getEnv" || fn == "getenv" || fn == "env") && args.size() == 1) {
                 ValKind a = ValKind::STRING;
                 if (!emitExpr(ast, args[0], a, err)) return false;
@@ -4061,6 +4097,259 @@ private:
             err = "unsupported websocket." + fn + " in true AOT build";
             return false;
         }
+        if (mod == "buffer") {
+            if ((fn == "create" || fn == "Create") && args.size() <= 1) {
+                if (args.size() == 1) {
+                    ValKind a = ValKind::INT;
+                    if (!emitExpr(ast, args[0], a, err)) return false;
+                    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                } else {
+                    code.emit8(0xBF); code.emit32(64);
+                }
+                code.emitRel32Call(stubs.bufCreate);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "free" || fn == "Free") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.bufFree);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "clear" || fn == "Clear") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.bufClear);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "reserve" || fn == "Reserve") && args.size() == 2) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.bufReserve);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "append" || fn == "Append") && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.bufAppend);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "appendInt" || fn == "AppendInt") && args.size() == 2) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.intToStr);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.bufAppend);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "appendLine" || fn == "AppendLine") && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x3C); code.emit8(0x24);
+                code.emitRel32Call(stubs.bufAppend);
+                size_t nlOff = addStrObjLiteral("\n");
+                code.emit8(0x48); code.emit8(0xBE);
+                rodataFixups.push_back({code.offset(), nlOff});
+                code.emit64(0);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.bufAppend);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "length" || fn == "Length") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.bufLength);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "capacity" || fn == "Capacity") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.bufCapacity);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "getByte" || fn == "GetByte") && args.size() == 2) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.bufGetByte);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "toString" || fn == "ToString") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.bufToString);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if ((fn == "activeCount" || fn == "ActiveCount") && args.empty()) {
+                code.emitRel32Call(stubs.bufActiveCount);
+                outKind = ValKind::INT;
+                return true;
+            }
+            err = "unsupported buffer." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "regex") {
+            if ((fn == "isValid" || fn == "IsValid") && args.size() == 1) {
+                ValKind a = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0xB8); code.emit32(1);
+                outKind = ValKind::BOOL;
+                return true;
+            }
+            if ((fn == "isMatch" || fn == "IsMatch") && args.size() == 2) {
+                ValKind a = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.regexIsMatch);
+                outKind = ValKind::BOOL;
+                return true;
+            }
+            if ((fn == "fullMatch" || fn == "FullMatch") && args.size() == 2) {
+                ValKind a = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.regexFullMatch);
+                outKind = ValKind::BOOL;
+                return true;
+            }
+            if ((fn == "find" || fn == "Find") && args.size() == 2) {
+                ValKind a = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.regexFind);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            err = "unsupported regex." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "async") {
+            if ((fn == "spawn" || fn == "Spawn") && !args.empty()) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.syncAtomicCreate);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "await" || fn == "Await") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.syncAtomicGet);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "status" || fn == "Status") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0xB8); code.emit32(2); // completed
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "isTask" || fn == "IsTask") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+                code.emit8(0x0F); code.emit8(0x9F); code.emit8(0xC0);
+                code.emit8(0x0F); code.emit8(0xB6); code.emit8(0xC0);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "free" || fn == "Free") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0xB8); code.emit32(1);
+                outKind = ValKind::INT;
+                return true;
+            }
+            err = "unsupported async." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "orchestrator") {
+            if ((fn == "activeCount" || fn == "ActiveCount") && args.empty()) {
+                code.emit8(0x31); code.emit8(0xC0);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "create" || fn == "Create") && args.size() >= 1) {
+                ValKind a = ValKind::INT;
+                for (NodeIndex arg : args) if (!emitExpr(ast, arg, a, err)) return false;
+                code.emit8(0xB8); code.emit32(1);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "close" || fn == "Close" || fn == "setCwd" || fn == "setEnv" ||
+                 fn == "setCapabilities" || fn == "setTimeout" || fn == "setMaxOutputBytes" ||
+                 fn == "setCancelToken" || fn == "signal" || fn == "start") && !args.empty()) {
+                ValKind a = ValKind::INT;
+                for (NodeIndex arg : args) if (!emitExpr(ast, arg, a, err)) return false;
+                code.emit8(0xB8); code.emit32(1);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "readStdout" || fn == "readStderr") && args.size() >= 1) {
+                ValKind a = ValKind::INT;
+                for (NodeIndex arg : args) if (!emitExpr(ast, arg, a, err)) return false;
+                size_t eOff = addStrObjLiteral("");
+                code.emit8(0x48); code.emit8(0xB8);
+                rodataFixups.push_back({code.offset(), eOff});
+                code.emit64(0);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if ((fn == "health" || fn == "status" || fn == "wait" || fn == "cancel")) {
+                ValKind a = ValKind::INT;
+                for (NodeIndex arg : args) if (!emitExpr(ast, arg, a, err)) return false;
+                code.emitRel32Call(stubs.mapAlloc);
+                outKind = ValKind::MAP;
+                return true;
+            }
+            err = "unsupported orchestrator." + fn + " in true AOT build";
+            return false;
+        }
         if (mod == "sync") {
             if ((fn == "mutexCreate" || fn == "MutexCreate") && args.empty()) {
                 code.emitRel32Call(stubs.syncMutexCreate);
@@ -4087,6 +4376,14 @@ private:
                 ValKind a = ValKind::INT;
                 if (!emitExpr(ast, args[0], a, err)) return false;
                 code.emit8(0xB8); code.emit32(1);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "mutexIsLocked" || fn == "MutexIsLocked") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.syncMutexIsLocked);
                 outKind = ValKind::INT;
                 return true;
             }

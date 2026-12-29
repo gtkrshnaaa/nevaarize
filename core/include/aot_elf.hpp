@@ -221,6 +221,22 @@ struct RuntimeStubs {
     size_t cryptoBase64Encode = 0;  // rdi=StrObj* -> rax=StrObj*
     size_t cryptoHexDecode = 0;     // rdi=StrObj* -> rax=StrObj*
     size_t cryptoSha1 = 0;          // rdi=StrObj* -> rax=StrObj* (20 raw bytes)
+    size_t bufCreate = 0;           // rdi=cap -> rax=handle
+    size_t bufFree = 0;             // rdi=handle -> rax=1/0
+    size_t bufClear = 0;            // rdi=handle -> rax=1/0
+    size_t bufReserve = 0;          // rdi=handle, rsi=cap -> rax=1/0
+    size_t bufAppend = 0;           // rdi=handle, rsi=StrObj* -> rax=1/0
+    size_t bufLength = 0;           // rdi=handle -> rax=len
+    size_t bufCapacity = 0;         // rdi=handle -> rax=cap
+    size_t bufGetByte = 0;          // rdi=handle, rsi=idx -> rax=byte (or -1)
+    size_t bufToString = 0;         // rdi=handle -> rax=StrObj*
+    size_t bufActiveCount = 0;      // -> rax=count
+    size_t regexIsMatch = 0;        // rdi=pat(StrObj*), rsi=text(StrObj*) -> rax=1/0
+    size_t regexFullMatch = 0;      // rdi=pat(StrObj*), rsi=text(StrObj*) -> rax=1/0
+    size_t regexFind = 0;           // rdi=pat(StrObj*), rsi=text(StrObj*) -> rax=StrObj*
+    size_t syncMutexIsLocked = 0;   // rdi=handle -> rax=1/0
+    size_t sysChdir = 0;            // rdi=path(StrObj*) -> rax=1/0
+    size_t sysRename = 0;           // rdi=old(StrObj*), rsi=new(StrObj*) -> rax=1/0
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

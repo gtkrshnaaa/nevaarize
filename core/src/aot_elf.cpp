@@ -4883,6 +4883,13 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x4C); code.emit8(0x8D); code.emit8(0x54); code.emit8(0x24); code.emit8(20);
     code.emit8(0x41); code.emit8(0xB8); code.emit32(4);
     code.emit8(0xB8); code.emit32(54); code.emit8(0x0F); code.emit8(0x05);
+    // SO_REUSEPORT = 1 (SO_REUSEPORT=15) for multi-process core scaling
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
+    code.emit8(0xBE); code.emit32(1);
+    code.emit8(0xBA); code.emit32(15);
+    code.emit8(0x4C); code.emit8(0x8D); code.emit8(0x54); code.emit8(0x24); code.emit8(20);
+    code.emit8(0x41); code.emit8(0xB8); code.emit32(4);
+    code.emit8(0xB8); code.emit32(54); code.emit8(0x0F); code.emit8(0x05);
     // Build sockaddr_in {family=2, port=htons(r12), addr=127.0.0.1 (0x0100007F), zero}
     code.emit8(0x48); code.emit8(0xC7); code.emit8(0x04); code.emit8(0x24); code.emit32(0);
     code.emit8(0x48); code.emit8(0xC7); code.emit8(0x44); code.emit8(0x24); code.emit8(8); code.emit32(0);
@@ -6194,6 +6201,7 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
     code.emit8(0x5D); code.emit8(0xC3);
 #include "aot_elf_ext.inc"
+#include "aot_elf_p2.inc"
     return stubs;
 }
 
