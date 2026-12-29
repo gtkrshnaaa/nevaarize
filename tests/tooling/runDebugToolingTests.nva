@@ -1,0 +1,231 @@
+// Verify DAP debugger server, deterministic profiler, and JIT image disassembler.
+
+import stdlib io as io
+import stdlib json as json
+import stdlib string as s
+import stdlib system as sys
+import "../lsp/lspHelper.nva" as rpc
+
+function findDapResp(msgs: any, reqSeq: int): any {
+    i: int = 0
+    while (i < len(msgs)) {
+        m = msgs[i]
+        if (m.has("type") && str(m["type"]) == "response" && m.has("request_seq") && int(m["request_seq"]) == reqSeq) {
+            return m
+        }
+        i = i + 1
+    }
+    return {}
+}
+
+function findDapEvent(msgs: any, evName: string, nth: int): any {
+    seen: int = 0
+    i: int = 0
+    while (i < len(msgs)) {
+        m = msgs[i]
+        if (m.has("type") && str(m["type"]) == "event" && m.has("event") && str(m["event"]) == evName) {
+            if (seen == nth) {
+                return m
+            }
+            seen = seen + 1
+        }
+        i = i + 1
+    }
+    return {}
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    args = sys.args()
+    if (len(args) >= 2 && args[0] == "--bin") {
+        binary = str(args[1])
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    probe: string = sys.join(root, "tests/tooling/dap_probe.nva")
+    passed: int = 0
+    total: int = 15
+
+    // Profiler (JIT)
+    pr = sys.runProcess(binary, ["--profile", probe], "", 20000)
+    pLines = s.split(str(pr["stderr"]), "\n")
+    pJson: any = {}
+    li: int = len(pLines) - 1
+    while (li >= 0) {
+        line: string = str(pLines[li])
+        if (s.startsWith(line, "{\"profile\":") == 1) {
+            parsed = json.ParseJSONString(line)
+            if (int(type(parsed)) != 3 && parsed.has("profile")) {
+                pJson = parsed["profile"]
+            }
+            break
+        }
+        li = li - 1
+    }
+    if (int(pr["exitCode"]) == 0 && str(pJson["mode"]) == "jit" && int(pJson["wallNs"]) >= 0 && int(pJson["peakRssKb"]) > 0 && int(pJson["codeBytes"]) > 0 && int(pJson["functions"]) >= 1) {
+        passed = passed + 1
+        print("[PASS] profiler emits deterministic JSON schema with compile and memory metrics")
+    } else {
+        print("[FAIL] profiler JIT schema")
+    }
+
+    // Profiler (eval)
+    pe = sys.runProcess(binary, ["--profile", "--eval-oracle", probe], "", 20000)
+    if (int(pe["exitCode"]) == 0 && s.contains(str(pe["stderr"]), "\"mode\":\"eval\"") == 1) {
+        passed = passed + 1
+        print("[PASS] profiler reports evaluator mode")
+    } else {
+        print("[FAIL] profiler eval mode")
+    }
+
+    // Disassembler
+    dm = sys.runProcess(binary, ["--dump-asm", probe], "", 20000)
+    dErr: string = str(dm["stderr"])
+    if (int(dm["exitCode"]) == 0 && s.contains(dErr, "JIT image bytes=") == 1 && s.contains(dErr, "functions=") == 1) {
+        passed = passed + 1
+        print("[PASS] JIT disassembler emits deterministic byte rows and size metadata")
+    } else {
+        print("[FAIL] disassembler metadata")
+    }
+    if (s.contains(dErr, "; span ") == 1 && s.contains(dErr, " line ") == 1) {
+        passed = passed + 1
+        print("[PASS] JIT disassembler includes source span annotations")
+    } else {
+        print("[FAIL] disassembler spans")
+    }
+
+    // Interactive DAP session via timed pipeline (gives debuggee thread time to emit stopped events)
+    f1: string = rpc.frame({"seq": 1, "type": "request", "command": "initialize", "arguments": {"clientID": "nevaarize-test", "adapterID": "nevaarize"}})
+    f2: string = rpc.frame({"seq": 2, "type": "request", "command": "launch", "arguments": {"program": probe}})
+    f3: string = rpc.frame({"seq": 3, "type": "request", "command": "setBreakpoints", "arguments": {"source": {"path": probe}, "breakpoints": [{"line": 2}]}})
+    f4: string = rpc.frame({"seq": 4, "type": "request", "command": "configurationDone", "arguments": {}})
+    f5: string = rpc.frame({"seq": 5, "type": "request", "command": "stackTrace", "arguments": {"threadId": 1}})
+    f6: string = rpc.frame({"seq": 6, "type": "request", "command": "scopes", "arguments": {"frameId": 1}})
+    f7: string = rpc.frame({"seq": 7, "type": "request", "command": "variables", "arguments": {"variablesReference": 1}})
+    f8: string = rpc.frame({"seq": 8, "type": "request", "command": "next", "arguments": {"threadId": 1}})
+    f9: string = rpc.frame({"seq": 9, "type": "request", "command": "variables", "arguments": {"variablesReference": 1}})
+    f10: string = rpc.frame({"seq": 10, "type": "request", "command": "continue", "arguments": {"threadId": 1}})
+    f11: string = rpc.frame({"seq": 11, "type": "request", "command": "disconnect", "arguments": {}})
+
+    tmp: string = sys.join(sys.tempDir(), "nva_dap_" + str(sys.pid()))
+    sys.removeAll(tmp)
+    sys.mkdirAll(tmp)
+    io.WriteFile(sys.join(tmp, "p1.bin"), f1 + f2 + f3 + f4)
+    io.WriteFile(sys.join(tmp, "p2.bin"), f5 + f6 + f7 + f8)
+    io.WriteFile(sys.join(tmp, "p3.bin"), f9 + f10)
+    io.WriteFile(sys.join(tmp, "p4.bin"), f11)
+    cmd: string = "{ cat " + tmp + "/p1.bin; sleep 0.25; cat " + tmp + "/p2.bin; sleep 0.25; cat " + tmp + "/p3.bin; sleep 0.25; cat " + tmp + "/p4.bin; } | " + binary + " dap"
+    dr = sys.runProcess("/bin/sh", ["-c", cmd], "", 15000)
+    sys.removeAll(tmp)
+    msgs = rpc.parseFrames(str(dr["stdout"]))
+
+    initR = findDapResp(msgs, 1)
+    if (len(initR) > 0 && initR["success"] && initR["body"]["supportsConfigurationDoneRequest"]) {
+        passed = passed + 1
+        print("[PASS] DAP initialize advertises capabilities")
+    } else {
+        print("[FAIL] DAP initialize")
+    }
+
+    launchR = findDapResp(msgs, 2)
+    if (len(launchR) > 0 && launchR["success"]) {
+        passed = passed + 1
+        print("[PASS] DAP launch accepts program path")
+    } else {
+        print("[FAIL] DAP launch")
+    }
+
+    bpR = findDapResp(msgs, 3)
+    bpStr: string = s.replace(json.Stringify(bpR), ": ", ":")
+    if (len(bpR) > 0 && bpR["success"] && s.contains(bpStr, "\"verified\":true") == 1 && s.contains(bpStr, "\"line\":2") == 1) {
+        passed = passed + 1
+        print("[PASS] DAP setBreakpoints verifies requested line")
+    } else {
+        print("[FAIL] DAP setBreakpoints")
+    }
+
+    stop0 = findDapEvent(msgs, "stopped", 0)
+    cfgR = findDapResp(msgs, 4)
+    if (len(cfgR) > 0 && cfgR["success"] && len(stop0) > 0 && str(stop0["body"]["reason"]) == "breakpoint") {
+        passed = passed + 1
+        print("[PASS] DAP breakpoint stops execution")
+    } else {
+        print("[FAIL] DAP breakpoint stop")
+    }
+
+    stR = findDapResp(msgs, 5)
+    stStr: string = s.replace(json.Stringify(stR), ": ", ":")
+    if (len(stR) > 0 && s.contains(stStr, "\"name\":\"add\"") == 1 && s.contains(stStr, "\"line\":2") == 1 && s.contains(stStr, probe) == 1) {
+        passed = passed + 1
+        print("[PASS] DAP stackTrace reports source-located frame")
+    } else {
+        print("[FAIL] DAP stackTrace")
+    }
+
+    scR = findDapResp(msgs, 6)
+    if (len(scR) > 0 && len(scR["body"]["scopes"]) > 0) {
+        passed = passed + 1
+        print("[PASS] DAP scopes exposes locals")
+    } else {
+        print("[FAIL] DAP scopes")
+    }
+
+    v1R = findDapResp(msgs, 7)
+    v1Str: string = s.replace(json.Stringify(v1R), ": ", ":")
+    if (len(v1R) > 0 && s.contains(v1Str, "\"name\":\"a\"") == 1 && s.contains(v1Str, "\"name\":\"b\"") == 1 && len(v1R["body"]["variables"]) <= 64) {
+        passed = passed + 1
+        print("[PASS] DAP variables returns bounded local snapshot")
+    } else {
+        print("[FAIL] DAP variables")
+    }
+
+    stop1 = findDapEvent(msgs, "stopped", 1)
+    if (len(stop1) > 0 && str(stop1["body"]["reason"]) == "step") {
+        passed = passed + 1
+        print("[PASS] DAP next steps to next source statement")
+    } else {
+        print("[FAIL] DAP next step")
+    }
+
+    v2R = findDapResp(msgs, 9)
+    v2Str: string = s.replace(json.Stringify(v2R), ": ", ":")
+    if (len(v2R) > 0 && s.contains(v2Str, "\"name\":\"sum\"") == 1 && s.contains(v2Str, "\"value\":\"5\"") == 1) {
+        passed = passed + 1
+        print("[PASS] DAP variable inspection reflects stepped assignment")
+    } else {
+        print("[FAIL] DAP stepped variables")
+    }
+
+    contR = findDapResp(msgs, 10)
+    termEv = findDapEvent(msgs, "terminated", 0)
+    if (len(contR) > 0 && contR["success"] && contR["body"]["allThreadsContinued"] && len(termEv) > 0) {
+        passed = passed + 1
+        print("[PASS] DAP continue resumes to terminated event")
+    } else {
+        print("[FAIL] DAP continue")
+    }
+
+    if (int(dr["exitCode"]) == 0) {
+        passed = passed + 1
+        print("[PASS] DAP server exits cleanly on disconnect")
+    } else {
+        print("[FAIL] DAP exit rc=", dr["exitCode"])
+    }
+
+    print("Summary:", str(passed) + "/" + str(total), "debug tooling checks passed")
+    if (passed == total) {
+        print("[PASS] debug tooling suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()
