@@ -140,6 +140,29 @@ extern "C" void* jit_io_read_line() {
     return result;
 }
 
+extern "C" void* jit_io_read_stdin() {
+    JITExecutionGuard guard;
+    constexpr size_t kMaxStdinBytes = 64ULL * 1024ULL * 1024ULL;
+    std::string data;
+    char buf[8192];
+    for (;;) {
+        ssize_t n = ::read(STDIN_FILENO, buf, sizeof(buf));
+        if (n > 0) {
+            if (data.size() + static_cast<size_t>(n) > kMaxStdinBytes) {
+                jit_raise_runtime_error("io.ReadStdin exceeded 64 MiB limit");
+            }
+            data.append(buf, static_cast<size_t>(n));
+        } else if (n == 0) {
+            break;
+        } else if (errno != EINTR) {
+            break;
+        }
+    }
+    void* result = jit_try_alloc_string_copy(data.data(), data.size());
+    if (!result) jit_raise_runtime_error("Out of memory while allocating string");
+    return result;
+}
+
 extern "C" void* jit_io_input(const char* prompt) {
     JITExecutionGuard guard;
     bool readOk = false;
@@ -697,6 +720,81 @@ extern "C" void* jit_json_stringify(int64_t val) {
         std::string jsonStr = value_to_json_string(val, type);
         result = jit_try_alloc_string_copy(jsonStr.data(), jsonStr.size());
     }
+    if (!result) jit_raise_runtime_error("Out of memory while allocating string");
+    return result;
+}
+
+namespace {
+
+std::string formatJsonPretty(const std::string& compact, int indentWidth) {
+    if (indentWidth < 0) indentWidth = 0;
+    if (indentWidth > 8) indentWidth = 8;
+    std::string out;
+    out.reserve(compact.size() + compact.size() / 2);
+    int depth = 0;
+    bool inStr = false;
+    bool esc = false;
+    auto writeIndent = [&]() {
+        for (int i = 0; i < depth * indentWidth; ++i) out.push_back(' ');
+    };
+    for (size_t i = 0; i < compact.size(); ++i) {
+        char c = compact[i];
+        if (inStr) {
+            out.push_back(c);
+            if (esc) {
+                esc = false;
+            } else if (c == '\\') {
+                esc = true;
+            } else if (c == '"') {
+                inStr = false;
+            }
+            continue;
+        }
+        if (c == '"') {
+            inStr = true;
+            out.push_back(c);
+        } else if (c == '{' || c == '[') {
+            out.push_back(c);
+            size_t next = i + 1;
+            while (next < compact.size() && (compact[next] == ' ' || compact[next] == '\t' || compact[next] == '\n' || compact[next] == '\r')) ++next;
+            if (next < compact.size() && ((c == '{' && compact[next] == '}') || (c == '[' && compact[next] == ']'))) {
+                out.push_back(compact[next]);
+                i = next;
+            } else {
+                ++depth;
+                out.push_back('\n');
+                writeIndent();
+            }
+        } else if (c == '}' || c == ']') {
+            if (depth > 0) --depth;
+            out.push_back('\n');
+            writeIndent();
+            out.push_back(c);
+        } else if (c == ',') {
+            out.push_back(',');
+            out.push_back('\n');
+            writeIndent();
+        } else if (c == ':') {
+            out.push_back(':');
+            out.push_back(' ');
+        } else if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+            continue;
+        } else {
+            out.push_back(c);
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+extern "C" void* jit_json_stringify_pretty(int64_t val, int64_t explicitType, int64_t indentVal) {
+    JITExecutionGuard guard;
+    int64_t type = (explicitType >= 0) ? explicitType : jit_detect_type(val);
+    int indent = (indentVal <= 0) ? 2 : static_cast<int>(indentVal);
+    std::string compact = value_to_json_string(val, type);
+    std::string pretty = formatJsonPretty(compact, indent);
+    void* result = jit_try_alloc_string_copy(pretty.data(), pretty.size());
     if (!result) jit_raise_runtime_error("Out of memory while allocating string");
     return result;
 }

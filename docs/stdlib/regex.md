@@ -13,6 +13,8 @@ import stdlib regex as rx
 - `rx.FullMatch(pattern, text)`: Returns `1` only when the entire text matches.
 - `rx.Find(pattern, text)`: Returns the first matched substring or an empty string.
 - `rx.ReplaceAll(pattern, text, replacement)`: Replaces every non-overlapping match. `$0` or `$1` inserts the matched text and `$$` inserts a literal dollar sign.
+- `rx.FindAll(pattern, text)`: Returns an array of all non-overlapping matched substrings.
+- `rx.Split(pattern, text)`: Splits `text` by every non-overlapping match of `pattern` and returns an array of substrings.
 
 ## Syntax and Limits
 

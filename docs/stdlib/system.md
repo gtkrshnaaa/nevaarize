@@ -22,6 +22,8 @@ File handles are opaque positive integers. All read and write operations preserv
 - `fileExists(path)`, `isFile(path)`, `isDir(path)`: Return `1` or `0`.
 - `fileSize(path)`: Returns byte size or `-1`.
 - `listDir(path)`: Returns a sorted array of directory entry names.
+- `walk(path)`: Recursively walks `path` and returns an array of file paths (bounded at 50,000 entries). Requires filesystem read capability (`1`).
+- `glob(pattern)`: Recursively matches files against `*`, `?`, or `**` wildcard patterns. Requires filesystem read capability (`1`).
 - `mkdir(path)` / `mkdirAll(path)`: Create one directory or a full parent chain.
 - `remove(path)` / `removeAll(path)`: Remove one entry or recursively remove a tree.
 - `rename(oldPath, newPath)`: Renames or moves an entry.

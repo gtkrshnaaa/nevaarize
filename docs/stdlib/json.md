@@ -20,6 +20,7 @@ import stdlib json as json
 - `ParseJSON(filePath)`: Reads and parses a JSON file into native maps, arrays, strings, numbers, booleans, and nil.
 - `ParseJSONString(jsonText)`: Strictly parses an in-memory JSON string.
 - `Stringify(value)`: Serializes native values into deterministic compact JSON with sorted map keys, complete escaping, and finite number formatting.
+- `StringifyPretty(value [, indent])`: Serializes native values into indented pretty-printed JSON (default indent `2` spaces, clamped to `0..8`).
 - `IsValid(jsonText)`: Returns `1` when the input is valid JSON, otherwise `0` and records the error.
 - `LastError()`: Returns the last parse or pointer error description including byte offset.
 - `PointerGet(document, pointer)`: Resolves an RFC 6901 JSON Pointer against a native JSON value. An empty pointer returns `document`; non-empty pointers must start with `/`. Object tokens are exact map keys with `~1` decoded to `/` and `~0` decoded to `~` in a single left-to-right pass. Array tokens are canonical decimal indexes (`0` or non-zero digits with no leading zeros); `-` is rejected because it never references an existing element. Malformed pointers, non-string pointers, missing paths, scalar descent, invalid escapes, out-of-range indexes, and leading-zero indexes return `nil` and set `LastError`; any successful lookup clears `LastError`, including lookups whose selected value is `null`.

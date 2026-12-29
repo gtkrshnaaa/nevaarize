@@ -2,6 +2,7 @@
 #include "regex_engine.hpp"
 
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -59,4 +60,39 @@ extern "C" void* jit_regex_replace_all(const char* pattern, const char* text,
         jit_raise_runtime_error(error.c_str());
     }
     return regexAllocString(output);
+}
+
+namespace {
+
+void* regexAllocStringArray(const std::vector<std::string>& items) {
+    void* arr = jit_try_alloc_typed_array(static_cast<int64_t>(items.size()), 4);
+    if (!arr) jit_raise_runtime_error("Out of memory while allocating regex array");
+    for (size_t i = 0; i < items.size(); ++i) {
+        void* s = jit_try_alloc_string_copy(items[i].data(), items[i].size());
+        if (!s) jit_raise_runtime_error("Out of memory while allocating regex array element");
+        arr = jit_array_set_typed(arr, static_cast<int64_t>(i), reinterpret_cast<int64_t>(s), 4);
+    }
+    return arr;
+}
+
+} // namespace
+
+extern "C" void* jit_regex_find_all(const char* pattern, const char* text) {
+    JITExecutionGuard guard;
+    std::vector<std::string> matches;
+    std::string error;
+    if (!nevaarize::stdlib::regexFindAll(regexStringArg(pattern), regexStringArg(text), matches, error)) {
+        jit_raise_runtime_error(error.c_str());
+    }
+    return regexAllocStringArray(matches);
+}
+
+extern "C" void* jit_regex_split(const char* pattern, const char* text) {
+    JITExecutionGuard guard;
+    std::vector<std::string> parts;
+    std::string error;
+    if (!nevaarize::stdlib::regexSplit(regexStringArg(pattern), regexStringArg(text), parts, error)) {
+        jit_raise_runtime_error(error.c_str());
+    }
+    return regexAllocStringArray(parts);
 }

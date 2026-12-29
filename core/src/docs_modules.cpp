@@ -422,6 +422,7 @@ Methods:
 - Write(args...): write values without trailing newline
 - Input(prompt): prompt and read one line from stdin
 - ReadLine(): read one line from stdin
+- ReadStdin(): read all available bytes from stdin until EOF (binary-safe, 64 MiB cap)
 - ReadFile(path): read entire file, empty string on denial/failure
 - WriteFile(path, content) / AppendFile(path, content): write/append bytes,
   returning 1 on success or 0 on failure/denial
@@ -460,6 +461,7 @@ containers, and over-depth values raise catchable runtime errors.
 Methods:
 - ParseJSON(path) / ParseJSONString(text)
 - Stringify(value): deterministic compact JSON
+- StringifyPretty(value [, indent]): indented pretty-printed JSON (default 2 spaces)
 - IsValid(text) / LastError()
 - PointerGet(document, pointer): RFC 6901 lookup, nil plus LastError on error
 - MergePatch(target, patch): RFC 7396 recursive patch, null removes members
@@ -696,6 +698,8 @@ Methods:
 - FullMatch(pattern, text): 1 only when the whole text matches
 - Find(pattern, text): first matched substring or empty string
 - ReplaceAll(pattern, text, replacement): replace non-overlapping matches;
+- FindAll(pattern, text): return array of all non-overlapping matched substrings
+- Split(pattern, text): split text on non-overlapping matches into string array
   $0 or $1 inserts the matched text and $$ inserts a literal dollar sign
 
 Registered method names (case-insensitive):
@@ -842,7 +846,7 @@ Methods:
 - File handles: fileOpen(path, mode) (0 read, 1 write/truncate, 2 append,
   3 read/write), fileRead(handle, count), fileWrite(handle, data),
   fileSeek(handle, offset, whence), fileClose, fileFlush, fileSize(path)
-- Filesystem: fileExists/exists, isDir, isFile, listDir, mkdir, mkdirAll, remove,
+- Filesystem: fileExists/exists, isDir, isFile, listDir, walk, glob, mkdir, mkdirAll, remove,
   removeAll, rename, copy, move, tempDir, tempFile(prefix), readLines(path),
   writeAtomic(path, content), walk(root), glob(pattern), cwd, chdir
 - Paths: join(base, child), dirname, basename, ext, normalize, abs

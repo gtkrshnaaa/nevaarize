@@ -672,6 +672,10 @@
                                 auto slots = evalArgsToSlots(node.children);
                                 return emitNativeCall(reinterpret_cast<uint64_t>(jit_io_read_line), slots, 4);
                             }
+                            if (memberName == "ReadStdin" || memberName == "readStdin") {
+                                auto slots = evalArgsToSlots(node.children);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_io_read_stdin), slots, 4);
+                            }
                             if (memberName == "Input" || memberName == "input") {
                                 auto slots = evalArgsToSlots(node.children);
                                 while (slots.size() < 1) padSlotZero(slots);

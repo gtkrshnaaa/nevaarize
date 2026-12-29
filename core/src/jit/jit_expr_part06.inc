@@ -652,6 +652,18 @@
                             auto slots = evalTypedArgsToSlots(node.children, 2);
                             return emitNativeCall(reinterpret_cast<uint64_t>(jit_json_merge_patch), slots, -1);
                         }
+                        if (moduleName == "json" && (memberName == "StringifyPretty" || memberName == "stringifyPretty")) {
+                            std::vector<NodeIndex> valArg;
+                            if (!node.children.empty()) valArg.push_back(node.children[0]);
+                            auto slots = evalTypedArgsToSlots(valArg, 1);
+                            if (node.children.size() >= 2) {
+                                auto indSlots = evalArgsToSlots({node.children[1]});
+                                slots.push_back(indSlots[0]);
+                            } else {
+                                padSlotZero(slots);
+                            }
+                            return emitNativeCall(reinterpret_cast<uint64_t>(jit_json_stringify_pretty), slots, 4);
+                        }
 
                         if (moduleName == "json" && (memberName == "Stringify" || memberName == "stringify")) {
                             CodeBuffer& buf = codegen.getCode();

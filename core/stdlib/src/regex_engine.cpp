@@ -516,5 +516,104 @@ bool regexReplaceAll(const std::string& pattern, const std::string& text,
     return true;
 }
 
+bool regexFindAll(const std::string& pattern, const std::string& text,
+                  std::vector<std::string>& matches, std::string& error,
+                  int64_t maxSteps) {
+    matches.clear();
+    if (text.size() > (1u << 20)) {
+        error = "Regex subject exceeds 1 MiB";
+        return false;
+    }
+    std::shared_ptr<Node> root;
+    if (!parseAndPrepare(pattern, root, error)) return false;
+    Engine engine(text, maxSteps > 0 ? maxSteps : 500000);
+    size_t cursor = 0;
+    while (cursor <= text.size()) {
+        size_t matchStart = text.size() + 1;
+        size_t matchEnd = 0;
+        for (size_t start = cursor; start <= text.size(); ++start) {
+            size_t end = start;
+            bool matched = engine.match(root, start, [&](size_t position) {
+                end = position;
+                return true;
+            });
+            if (engine.budgetExceeded) {
+                error = "Regex step budget exceeded";
+                return false;
+            }
+            if (matched) {
+                matchStart = start;
+                matchEnd = end;
+                break;
+            }
+        }
+        if (matchStart > text.size()) break;
+        matches.push_back(text.substr(matchStart, matchEnd - matchStart));
+        if (matchEnd == matchStart) {
+            cursor = matchStart + 1;
+        } else {
+            cursor = matchEnd;
+        }
+        if (matches.size() > 100000) {
+            error = "Regex match count exceeded";
+            return false;
+        }
+    }
+    return true;
+}
+
+bool regexSplit(const std::string& pattern, const std::string& text,
+                std::vector<std::string>& parts, std::string& error,
+                int64_t maxSteps) {
+    parts.clear();
+    if (text.size() > (1u << 20)) {
+        error = "Regex subject exceeds 1 MiB";
+        return false;
+    }
+    std::shared_ptr<Node> root;
+    if (!parseAndPrepare(pattern, root, error)) return false;
+    Engine engine(text, maxSteps > 0 ? maxSteps : 500000);
+    size_t cursor = 0;
+    while (cursor <= text.size()) {
+        size_t matchStart = text.size() + 1;
+        size_t matchEnd = 0;
+        for (size_t start = cursor; start <= text.size(); ++start) {
+            size_t end = start;
+            bool matched = engine.match(root, start, [&](size_t position) {
+                end = position;
+                return true;
+            });
+            if (engine.budgetExceeded) {
+                error = "Regex step budget exceeded";
+                return false;
+            }
+            if (matched) {
+                matchStart = start;
+                matchEnd = end;
+                break;
+            }
+        }
+        if (matchStart > text.size()) break;
+        if (matchEnd == matchStart) {
+            if (matchStart == cursor) {
+                if (matchStart >= text.size()) break;
+                cursor = matchStart + 1;
+                continue;
+            }
+            parts.push_back(text.substr(cursor, matchStart - cursor));
+            cursor = matchStart + 1;
+        } else {
+            parts.push_back(text.substr(cursor, matchStart - cursor));
+            cursor = matchEnd;
+        }
+        if (parts.size() > 100000) {
+            error = "Regex split count exceeded";
+            return false;
+        }
+    }
+    parts.push_back(cursor <= text.size() ? text.substr(cursor) : std::string{});
+    return true;
+}
+
 } // namespace stdlib
 } // namespace nevaarize

@@ -517,6 +517,8 @@
                             if (lowerName == "ismatch") return dispatch(reinterpret_cast<uint64_t>(jit_regex_is_match), 2, 0);
                             if (lowerName == "fullmatch") return dispatch(reinterpret_cast<uint64_t>(jit_regex_full_match), 2, 0);
                             if (lowerName == "find") return dispatch(reinterpret_cast<uint64_t>(jit_regex_find), 2, 4);
+                            if (lowerName == "findall") return dispatch(reinterpret_cast<uint64_t>(jit_regex_find_all), 2, 5);
+                            if (lowerName == "split") return dispatch(reinterpret_cast<uint64_t>(jit_regex_split), 2, 5);
                             if (lowerName == "replaceall") return dispatch(reinterpret_cast<uint64_t>(jit_regex_replace_all), 3, 4);
                             throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'regex'");
                         }

@@ -12,6 +12,7 @@ import stdlib io as io
 - `io.Write(arg1, arg2, ...)`: Writes values to standard output without appending a newline.
 - `io.Input(prompt)`: Displays a prompt string and blocks waiting for user text entry on standard input. Returns the entered line as a string.
 - `io.ReadLine()`: Reads one line from standard input.
+- `io.ReadStdin()`: Reads all available bytes from standard input until EOF (binary-safe, bounded at 64 MiB).
 - `io.ReadFile(path)`: Reads a complete file in binary mode; embedded NUL bytes and all byte values are preserved. Returns an empty string when denied or unreadable. Requires filesystem read capability (`1`).
 - `io.WriteFile(path, content)` / `io.AppendFile(path, content)`: Write or append raw bytes to a file. Return `1` on success and `0` on failure or capability denial. Require filesystem write capability (`2`).
 - `io.WriteFileAtomic(path, content)`: Writes bytes to a same-directory temporary file, flushes and `fsync`s it, atomically renames it over `path`, and `fsync`s the parent directory. Files are mode `0600`; an existing target is replaced atomically on success and left untouched if preparation fails. Returns `1` on success and `0` on empty/invalid path, missing parent directory, write failure, or capability denial. Requires filesystem write capability (`2`).
