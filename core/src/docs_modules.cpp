@@ -377,19 +377,12 @@ Server methods:
   TlsAlpn(handle), TlsLastError()
 - HTTP/2 over TLS/ALPN: H2Get(url, caFile, timeoutMs), H2Serve(port, certFile,
   keyFile, body, maxRequests, bindAddr), H2LastError()
-- WebSocket RFC 6455: WsClient(host, port, path, timeoutMs),
-  WsListen(port, bindAddr, timeoutMs), WsAccept(server), WsSend(handle, data),
-  WsSendBinary(handle, data), WsRecv(handle, maxBytes), WsPing(handle, data),
-  WsClose(handle, code, reason), WsCloseHandle(handle), WsLastOpcode(handle),
-  WsLastError()
 
 Registered method names (case-insensitive):
 cookieparse cookieserialize get h2get h2lasterror h2serve listen listenasync
 next parsemultipart parse port post request response route serve server stats
 streamend streamevent streamstart streamwrite stringify tlsaccept tlsalpn
 tlsclose tlsconnect tlslasterror tlslisten tlsread tlswrite unixserver use
-wsaccept wsclient wsclose wsclosehandle wslasterror wslisten wslastopcode
-wsping wsrecv wssend wssendbinary
 
 Limits and defaults: 64 KiB headers, 16 MiB request bodies, 16 MiB client
 responses, 5 s server read/write deadlines, 5 s client timeout, 1024 active
@@ -532,6 +525,28 @@ Example:
   print(m.Hypot(3.0, 4.0), m.Popcnt(255), m.IsPrime(97))
   print(m.Dot([1.0, 2.0, 3.0], [4.0, 5.0, 6.0]))
 )NVA_DOC"
+    },
+    {
+        "websocket",
+        "Native RFC 6455 WebSocket client and server",
+        R"NVA_DOC(MODULE: websocket
+=================
+Import: import stdlib websocket as ws
+
+Dedicated RFC 6455 WebSocket client and server module, cleanly separated from
+stdlib http. Handles are positive integers; invalid endpoints or protocol
+errors fail cleanly and report details via lastError().
+
+Methods:
+- client(host, port, path, timeoutMs) / connect(host, port, path, timeoutMs)
+- listen(port, bindAddr, timeoutMs), accept(server)
+- send(handle, data), sendBinary(handle, data), recv(handle, maxBytes)
+- ping(handle, data), close(handle, code, reason), closeHandle(handle)
+- lastOpcode(handle), lastError()
+
+Registered method names (case-insensitive):
+accept client close closehandle connect lasterror lastopcode listen ping recv
+send sendbinary)NVA_DOC"
     },
     {
         "net",

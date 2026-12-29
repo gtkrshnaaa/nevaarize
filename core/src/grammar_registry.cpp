@@ -99,9 +99,7 @@ void GrammarChecker::initBuiltins() {
         "parse", "stringify", "streamstart", "streamwrite", "streamevent",
         "streamend", "cookieparse", "cookieserialize", "parsemultipart",
         "tlsconnect", "tlslisten", "tlsaccept", "tlsread", "tlswrite", "tlsclose",
-        "tlsalpn", "tlslasterror", "h2get", "h2serve", "h2lasterror",
-        "wsclient", "wslisten", "wsaccept", "wssend", "wssendbinary", "wsrecv",
-        "wsping", "wsclose", "wsclosehandle", "wslastopcode", "wslasterror"
+        "tlsalpn", "tlslasterror", "h2get", "h2serve", "h2lasterror"
     });
     addMethods("csv", {
         "parsecsv", "parsecsvstring", "writecsv", "writefile", "savecsv"

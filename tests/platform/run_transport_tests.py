@@ -174,16 +174,16 @@ class WsPythonServer(threading.Thread):
 def run_ws_python_server(binary: Path, script: Path) -> None:
     server = WsPythonServer()
     server.start()
-    script.write_text(f'''import stdlib http as h
+    script.write_text(f'''import stdlib websocket as ws
 import stdlib system as sys
-w = h.WsClient("127.0.0.1", {server.port}, "/ws", 5000)
-if (w <= 0) {{ print("ERR:" + h.WsLastError()); sys.exit(1) }}
-sent = h.WsSend(w, "ws-hi")
-part = h.WsRecv(w, 3)
-rest = h.WsRecv(w, 64)
-print("sent=" + sent + " part=" + part + " rest=" + rest + " opcode=" + h.WsLastOpcode(w) + " err=" + h.WsLastError())
-h.WsClose(w, 1000, "bye")
-h.WsCloseHandle(w)
+w = ws.client("127.0.0.1", {server.port}, "/ws", 5000)
+if (w <= 0) {{ print("ERR:" + ws.lastError()); sys.exit(1) }}
+sent = ws.send(w, "ws-hi")
+part = ws.recv(w, 3)
+rest = ws.recv(w, 64)
+print("sent=" + sent + " part=" + part + " rest=" + rest + " opcode=" + ws.lastOpcode(w) + " err=" + ws.lastError())
+ws.close(w, 1000, "bye")
+ws.closeHandle(w)
 ''', encoding="utf-8")
     proc = subprocess.run([str(binary), str(script)], cwd=ROOT,
                           capture_output=True, text=True, timeout=15)
@@ -281,19 +281,19 @@ print("served=" + served + " err=" + h.H2LastError())
         # Python raw WebSocket client -> native WebSocket server.
         ws_port = free_port()
         ws_server = tmp / "ws_server.nva"
-        ws_server.write_text(f'''import stdlib http as h
+        ws_server.write_text(f'''import stdlib websocket as ws
 import stdlib system as sys
-srv = h.WsListen({ws_port}, "127.0.0.1", 5000)
-if (srv <= 0) {{ print("ERR:" + h.WsLastError()); sys.exit(1) }}
+srv = ws.listen({ws_port}, "127.0.0.1", 5000)
+if (srv <= 0) {{ print("ERR:" + ws.lastError()); sys.exit(1) }}
 print("READY")
-conn = h.WsAccept(srv)
-if (conn <= 0) {{ print("ACCERR:" + h.WsLastError()); sys.exit(1) }}
-msg = h.WsRecv(conn, 4096)
-print("got=" + msg + " opcode=" + h.WsLastOpcode(conn))
-h.WsSend(conn, "echo:" + msg)
-h.WsClose(conn, 1000, "bye")
-h.WsCloseHandle(conn)
-h.WsCloseHandle(srv)
+conn = ws.accept(srv)
+if (conn <= 0) {{ print("ACCERR:" + ws.lastError()); sys.exit(1) }}
+msg = ws.recv(conn, 4096)
+print("got=" + msg + " opcode=" + ws.lastOpcode(conn))
+ws.send(conn, "echo:" + msg)
+ws.close(conn, 1000, "bye")
+ws.closeHandle(conn)
+ws.closeHandle(srv)
 ''', encoding="utf-8")
         ws_proc = subprocess.Popen([str(binary), str(ws_server)], cwd=ROOT,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
