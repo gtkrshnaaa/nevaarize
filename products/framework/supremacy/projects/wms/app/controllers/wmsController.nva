@@ -1,6 +1,7 @@
 // Main WMS HTTP controller using Supremacy's engine/response.nva, engine/bone.nva,
 // engine/query.nva, engine/form.nva, and engine/ai.nva (slugify).
 
+import stdlib http as srv
 import stdlib time as t
 import "../../engine/ai.nva" as ai
 import "../../engine/bone.nva" as bone
@@ -295,7 +296,7 @@ function recordMovement(req: any): any {
         "qty": newQty,
         "minQty": item["minQty"]
     }
-    wms.updateItem(str(item["slug"]), updated)
+    wms.updateItemRaw(str(item["slug"]), updated)
 
     tsMs: int = t.millis()
     ts: int = tsMs / 1000
@@ -312,13 +313,13 @@ function recordMovement(req: any): any {
     return renderMovementsPage(req, true, "Recorded " + dir + " " + str(qty) + " for " + sku + " (new qty: " + str(newQty) + ")")
 }
 
-// JSON API endpoints using engine/response.nva helpers.
+// JSON API endpoints using pre-serialized snapshots (Tier 1) to avoid per-request parsing.
 function apiSummary(req: any): any {
-    return response.ok(wms.computeSummary())
+    return srv.Response(200, {"Content-Type": "application/json; charset=utf-8", "X-Content-Type-Options": "nosniff"}, wms.summaryJson())
 }
 
 function apiItems(req: any): any {
-    return response.ok(wms.allItems())
+    return srv.Response(200, {"Content-Type": "application/json; charset=utf-8", "X-Content-Type-Options": "nosniff"}, wms.itemsJson())
 }
 
 function apiMovements(req: any): any {

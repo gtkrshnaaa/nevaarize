@@ -1,6 +1,12 @@
 // WMS domain model built on Supremacy's opinionated engine/model.nva helpers.
-// Manages inventory SKUs, warehouses, and atomic stock movement records.
+// Tier 1: Maintains pre-serialized JSON snapshots in storage/cache/ invalidated on writes
+//         so read endpoints avoid per-request multi-file JSON parsing and re-serialization.
+// Tier 2: Writes stock movements to an O(1) append-only NDJSON ledger (movements.ndjson)
+//         instead of rewriting the entire movements.json array on every movement.
 
+import stdlib io as io
+import stdlib json as j
+import stdlib string as s
 import "../../engine/model.nva" as model
 
 // Collection file path helpers relative to public/serve.nva.
@@ -14,6 +20,149 @@ function warehousesPath(): string {
 
 function movementsPath(): string {
     return "../storage/data/movements.json"
+}
+
+function movementsLedgerPath(): string {
+    return "../storage/data/movements.ndjson"
+}
+
+function summarySnapshotPath(): string {
+    return "../storage/cache/summarySnapshot.json"
+}
+
+function itemsSnapshotPath(): string {
+    return "../storage/cache/itemsSnapshot.json"
+}
+
+function movementCountPath(): string {
+    return "../storage/cache/movementCount.txt"
+}
+
+// Counts newline-delimited JSON records in movements.ndjson without parsing each line.
+function countNdjsonLines(raw: string): int {
+    if (len(raw) == 0) {
+        return 0
+    }
+    lines: any = s.split(raw, "\n")
+    count: int = 0
+    i: int = 0
+    while (i < len(lines)) {
+        if (len(s.trim(str(lines[i]))) > 0) {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+// Reads both legacy movements.json records and O(1) append-only movements.ndjson records.
+function allMovements(): any {
+    records: any = model.all(movementsPath())
+    ledgerPath: string = movementsLedgerPath()
+    if (io.FileExists(ledgerPath) == 1) {
+        raw: string = io.ReadFile(ledgerPath)
+        if (len(raw) > 0) {
+            lines: any = s.split(raw, "\n")
+            i: int = 0
+            while (i < len(lines)) {
+                line: string = s.trim(str(lines[i]))
+                if (len(line) > 0) {
+                    parsed: any = j.ParseJSONString(line)
+                    if (len(j.LastError()) == 0 && type(parsed) == 6) {
+                        records.push(parsed)
+                    }
+                }
+                i = i + 1
+            }
+        }
+    }
+    return records
+}
+
+// Reads total movement count from fast counter cache, falling back to full count once.
+function totalMovementCount(): int {
+    cp: string = movementCountPath()
+    if (io.FileExists(cp) == 1) {
+        raw: string = s.trim(io.ReadFile(cp))
+        if (len(raw) > 0) {
+            return int(raw)
+        }
+    }
+    base: int = len(model.all(movementsPath()))
+    ledgerPath: string = movementsLedgerPath()
+    if (io.FileExists(ledgerPath) == 1) {
+        base = base + countNdjsonLines(io.ReadFile(ledgerPath))
+    }
+    io.WriteFileAtomic(cp, str(base))
+    return base
+}
+
+// Increments cached movement count in O(1) without scanning the ledger.
+function bumpMovementCount(): int {
+    next: int = totalMovementCount() + 1
+    io.WriteFile(movementCountPath(), str(next))
+    return next
+}
+
+// Recomputes KPI summary and writes pre-serialized JSON snapshots to storage/cache/.
+// Cache snapshots are rebuildable on boot, so WriteFile avoids redundant fsync stalls.
+function refreshSnapshots(): any {
+    items: any = model.all(itemsPath())
+    warehouses: any = model.all(warehousesPath())
+    movCount: int = totalMovementCount()
+    totalUnits: int = 0
+    lowStock: int = 0
+    outOfStock: int = 0
+
+    i: int = 0
+    while (i < len(items)) {
+        qty: int = items[i]["qty"]
+        minQty: int = items[i]["minQty"]
+        totalUnits = totalUnits + qty
+        if (qty <= 0) {
+            outOfStock = outOfStock + 1
+        } elif (qty <= minQty) {
+            lowStock = lowStock + 1
+        }
+        i = i + 1
+    }
+
+    summary: any = {
+        "totalSkus": len(items),
+        "totalUnits": totalUnits,
+        "lowStock": lowStock,
+        "outOfStock": outOfStock,
+        "warehouses": len(warehouses),
+        "movements": movCount
+    }
+    io.WriteFile(summarySnapshotPath(), j.Stringify(summary))
+    io.WriteFile(itemsSnapshotPath(), j.Stringify(items))
+    return summary
+}
+
+// Returns pre-serialized JSON for GET /api/summary without re-reading 3 JSON collections.
+function summaryJson(): string {
+    sp: string = summarySnapshotPath()
+    if (io.FileExists(sp) == 1) {
+        cached: string = io.ReadFile(sp)
+        if (len(cached) > 0) {
+            return cached
+        }
+    }
+    return j.Stringify(refreshSnapshots())
+}
+
+// Returns pre-serialized JSON for GET /api/items without re-parsing items.json.
+function itemsJson(): string {
+    ip: string = itemsSnapshotPath()
+    if (io.FileExists(ip) == 1) {
+        cached: string = io.ReadFile(ip)
+        if (len(cached) > 0) {
+            return cached
+        }
+    }
+    refreshSnapshots()
+    return io.ReadFile(ip)
 }
 
 // Inventory SKU accessors and mutators.
@@ -43,15 +192,25 @@ function itemExists(slug: string): bool {
 }
 
 function createItem(rec: any): any {
-    return model.create(itemsPath(), rec)
+    res: any = model.create(itemsPath(), rec)
+    refreshSnapshots()
+    return res
 }
 
-function updateItem(slug: string, rec: any): any {
+function updateItemRaw(slug: string, rec: any): any {
     return model.update(itemsPath(), slug, rec)
 }
 
+function updateItem(slug: string, rec: any): any {
+    res: any = updateItemRaw(slug, rec)
+    refreshSnapshots()
+    return res
+}
+
 function deleteItem(slug: string): any {
-    return model.destroy(itemsPath(), slug)
+    res: any = model.destroy(itemsPath(), slug)
+    refreshSnapshots()
+    return res
 }
 
 // Warehouse accessors and mutators.
@@ -64,50 +223,39 @@ function warehouseExists(slug: string): bool {
 }
 
 function createWarehouse(rec: any): any {
-    return model.create(warehousesPath(), rec)
+    res: any = model.create(warehousesPath(), rec)
+    refreshSnapshots()
+    return res
 }
 
 function deleteWarehouse(slug: string): any {
-    return model.destroy(warehousesPath(), slug)
+    res: any = model.destroy(warehousesPath(), slug)
+    refreshSnapshots()
+    return res
 }
 
-// Stock movement accessors and writer.
-function allMovements(): any {
-    return model.all(movementsPath())
+// O(1) append-only stock movement writer using movements.ndjson.
+function appendMovement(rec: any): bool {
+    line: string = j.Stringify(rec) + "\n"
+    if (io.AppendFile(movementsLedgerPath(), line) != 1) {
+        return false
+    }
+    bumpMovementCount()
+    refreshSnapshots()
+    return true
 }
 
-function appendMovement(rec: any): any {
-    return model.create(movementsPath(), rec)
-}
-
-// Aggregates live KPI metrics across all WMS collections.
+// Aggregates live KPI metrics (reads cached snapshot when available).
 function computeSummary(): any {
-    items: any = allItems()
-    warehouses: any = allWarehouses()
-    movements: any = allMovements()
-    totalUnits: int = 0
-    lowStock: int = 0
-    outOfStock: int = 0
-
-    i: int = 0
-    while (i < len(items)) {
-        qty: int = items[i]["qty"]
-        minQty: int = items[i]["minQty"]
-        totalUnits = totalUnits + qty
-        if (qty <= 0) {
-            outOfStock = outOfStock + 1
-        } elif (qty <= minQty) {
-            lowStock = lowStock + 1
+    sp: string = summarySnapshotPath()
+    if (io.FileExists(sp) == 1) {
+        cached: string = io.ReadFile(sp)
+        if (len(cached) > 0) {
+            parsed: any = j.ParseJSONString(cached)
+            if (len(j.LastError()) == 0 && type(parsed) == 6) {
+                return parsed
+            }
         }
-        i = i + 1
     }
-
-    return {
-        "totalSkus": len(items),
-        "totalUnits": totalUnits,
-        "lowStock": lowStock,
-        "outOfStock": outOfStock,
-        "warehouses": len(warehouses),
-        "movements": len(movements)
-    }
+    return refreshSnapshots()
 }

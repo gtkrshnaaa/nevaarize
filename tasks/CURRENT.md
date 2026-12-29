@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 317-fix-concurrent-write-race-coldstart-soak.md
-- ID: 317
-- Status: done
-- Goal: none
+- Task: 318-high-concurrency-low-ram-optimization.md
+- ID: 318
+- Status: in_progress
+- Goal: high-concurrency-low-ram-optimization

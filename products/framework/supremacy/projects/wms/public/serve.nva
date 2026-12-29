@@ -9,6 +9,7 @@ import "../engine/lock.nva" as lock
 import "../engine/middleware.nva" as mw
 import "../engine/response.nva" as response
 import "../engine/view.nva" as view
+import "../app/models/wmsStore.nva" as wms
 import "../app/controllers/wmsController.nva" as wmsCtrl
 
 // Pre-warms compiled .bone.nva view caches so the first HTTP request avoids cold compile latency.
@@ -99,6 +100,7 @@ function cAsset(req: any): any {
 function main(): void {
     storeMutex: int = lock.init()
     warmViews()
+    wms.refreshSnapshots()
 
     port: int = 20000
     args: any = sys.args()
