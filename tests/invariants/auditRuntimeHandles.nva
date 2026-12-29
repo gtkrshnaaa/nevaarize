@@ -1,0 +1,164 @@
+// Mechanical audit for fail-closed runtime helpers and handle state guards.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+import "./auditHelpers.nva" as helpers
+
+function requireCond(cond: bool, msg: string, errors: any): void {
+    if (cond == false) {
+        errors.push(msg)
+    }
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    errors = []
+    checks: int = 0
+
+    header: string = helpers.readExpanded(root, "core/include/jit_internal.hpp")
+    hdrHelpers = [
+        "inline JITString* jit_string_from_data_checked(void* dataPtr)",
+        "inline JITArray* jit_array_from_data_checked(void* dataPtr)",
+        "inline JITMap* jit_map_from_entries_checked(void* entriesPtr)",
+        "inline JITStruct* jit_struct_from_fields_checked(void* fieldsPtr)"
+    ]
+    i: int = 0
+    while (i < len(hdrHelpers)) {
+        checks = checks + 1
+        requireCond(s.contains(header, hdrHelpers[i]) == 1, "jit_internal.hpp missing checked helper: " + hdrHelpers[i], errors)
+        i = i + 1
+    }
+    checks = checks + 6
+    requireCond(s.contains(header, "jit_is_tracked_header(headerAddr)") == 1, "checked helpers must verify GC/shared ownership before dereferencing headers", errors)
+    requireCond(s.contains(header, "hops < 64") == 1, "forwarded array/map resolution must bound forwarding hops", errors)
+    requireCond(s.contains(header, "arr->capacity > (1ll << 40)") == 1 && s.contains(header, "arr->size > arr->capacity") == 1, "array checked helper must validate capacity/size invariants", errors)
+    requireCond(s.contains(header, "map->capacity > (1ll << 34)") == 1 && s.contains(header, "map->size > map->capacity") == 1, "map checked helper must validate capacity/size invariants", errors)
+    requireCond(s.contains(header, "std::strlen(data)") == 0, "string view extraction must not fall back to unbounded raw C string strlen", errors)
+    requireCond(s.contains(header, "data = \"\";") == 1 && s.contains(header, "length = 0;") == 1, "string view extraction must fail closed with empty view on invalid pointers", errors)
+
+    bridge: string = helpers.readExpanded(root, "core/src/jit/jit_stdlib_bridge.cpp")
+    brHelpers = [
+        "static inline JITString* jitRequireString",
+        "static inline JITArray* jitRequireArray",
+        "static inline JITMap* jitRequireMap"
+    ]
+    i = 0
+    while (i < len(brHelpers)) {
+        checks = checks + 1
+        requireCond(s.contains(bridge, brHelpers[i]) == 1, "jit_stdlib_bridge.cpp missing helper: " + brHelpers[i], errors)
+        i = i + 1
+    }
+    checks = checks + 5
+    requireCond(s.contains(bridge, "jit_string_from_data_checked") == 1 && s.contains(bridge, "jit_array_from_data_checked") == 1, "string/array bridges must route through checked helpers", errors)
+    requireCond(s.contains(bridge, "jit_map_from_entries_checked") == 1, "map bridges must route through checked map resolution", errors)
+    bLines = s.split(bridge, "\n")
+    directCastFound: bool = false
+    i = 0
+    while (i < len(bLines)) {
+        ln: string = bLines[i]
+        if (s.contains(ln, "reinterpret_cast<JITString*>") == 1 && s.contains(ln, "static_cast<char*>(strPtr)") == 1) {
+            directCastFound = true
+            break
+        }
+        i = i + 1
+    }
+    requireCond(directCastFound == false, "jit_stdlib_bridge.cpp still dereferences string pointers without checked helper", errors)
+    requireCond(s.contains(bridge, "jit_buffer_append") == 1 && s.contains(bridge, "jit_string_from_data_checked(strPtr)") == 1, "buffer append must reject malformed string pointers", errors)
+    requireCond(s.contains(bridge, "jit_string_view_root") == 1 && s.contains(bridge, "jitRequireString") == 1, "viewRoot must validate its string input", errors)
+
+    checks = checks + 1
+    requireCond(s.contains(bridge, "map->padding = 0") == 1 || s.contains(bridge, "jit_map_from_entries_checked(reinterpret_cast<void*>(headersVal))") == 1, "HTTP map bridges must validate header/response maps", errors)
+
+    runtime: string = helpers.readExpanded(root, "core/src/jit/jit_runtime.cpp")
+    rtHelpers = [
+        "jit_raise_member_access_error",
+        "jit_raise_index_access_error",
+        "jit_raise_index_assign_error",
+        "jit_raise_length_access_error"
+    ]
+    i = 0
+    while (i < len(rtHelpers)) {
+        checks = checks + 1
+        requireCond(s.contains(runtime, rtHelpers[i]) == 1, "jit_runtime.cpp missing fail-closed helper: " + rtHelpers[i], errors)
+        i = i + 1
+    }
+    checks = checks + 4
+    requireCond(s.contains(runtime, "jit_struct_from_fields_checked(fieldsPtr)") == 1, "struct member resolution must validate struct ownership and magic", errors)
+    requireCond(s.contains(runtime, "push requires an array receiver") == 1, "array push must reject malformed receivers", errors)
+    requireCond(s.contains(runtime, "Invalid async function pointer") == 1, "async spawn must reject null function pointers", errors)
+    requireCond(s.contains(runtime, "Invalid async argument count") == 1, "async spawn must validate argument counts", errors)
+
+    expr: string = helpers.readExpanded(root, "core/src/jit/jit_expr.cpp")
+    stmt: string = helpers.readExpanded(root, "core/src/jit/jit_stmt.cpp")
+    checks = checks + 4
+    requireCond(s.contains(expr, "jit_raise_index_access_error") == 1, "INDEX_ACCESS codegen must reject non-array/non-map targets before array fast path", errors)
+    requireCond(s.contains(stmt, "jit_raise_index_assign_error") == 1, "INDEX_ASSIGN codegen must reject non-array/non-map targets before array fast path", errors)
+    requireCond(s.contains(expr, "jit_raise_member_access_error") == 1 && s.contains(stmt, "jit_raise_member_access_error") == 1, "MEMBER_ACCESS/MEMBER_ASSIGN codegen must reject non-struct receivers", errors)
+    requireCond(s.contains(expr, "jit_raise_length_access_error") == 1, "length property codegen must reject non-container receivers", errors)
+
+    syncHpp: string = helpers.readExpanded(root, "core/stdlib/include/sync.hpp")
+    syncCpp: string = helpers.readExpanded(root, "core/stdlib/src/sync.cpp")
+    checks = checks + 6
+    requireCond(s.contains(syncHpp, "bool closed = false;") == 1, "semaphore entries must track closed state", errors)
+    requireCond(s.contains(syncCpp, "entry->locked.exchange(false)") == 1, "mutexUnlock must fail closed when the mutex is not held", errors)
+    requireCond(s.contains(syncCpp, "if (it->second->locked.load()) return 0;") == 1, "mutexFree must reject freeing a locked mutex", errors)
+    requireCond(s.contains(syncCpp, "entry->cv.wait(lock, [&]() { return entry->closed || entry->count > 0; });") == 1, "semWait must wake when a semaphore is closed/freed", errors)
+    requireCond(s.contains(syncCpp, "entry->closed = true;") == 1 && s.contains(syncCpp, "entry->cv.notify_all();") == 1, "semFree must close and wake blocked semaphore waiters", errors)
+    requireCond(s.contains(syncCpp, "return entry->closed ? 0") == 1 || s.contains(syncCpp, "if (entry->closed) return 0;") == 1, "semWait must return failure after semaphore free", errors)
+
+    bufferCpp: string = helpers.readExpanded(root, "core/stdlib/src/buffer.cpp")
+    jsonCpp: string = helpers.readExpanded(root, "core/stdlib/src/json.cpp")
+    viewsCpp: string = helpers.readExpanded(root, "core/stdlib/src/views.cpp")
+    systemCpp: string = helpers.readExpanded(root, "core/stdlib/src/system.cpp")
+    netCpp: string = helpers.readExpanded(root, "core/stdlib/src/net.cpp")
+    srcNames = ["buffer.cpp", "json.cpp", "views.cpp", "system.cpp", "net.cpp", "sync.cpp"]
+    srcTexts = [bufferCpp, jsonCpp, viewsCpp, systemCpp, netCpp, syncCpp]
+    tables = ["buffers", "streams", "views", "files", "sockets", "mutexes", "semaphores", "channels", "cancellations", "atomics"]
+    i = 0
+    while (i < len(srcNames)) {
+        j: int = 0
+        while (j < len(tables)) {
+            checks = checks + 1
+            requireCond(s.contains(srcTexts[i], tables[j] + "[handle]") == 0, srcNames[i] + " must not index handle maps without existence checks", errors)
+            j = j + 1
+        }
+        i = i + 1
+    }
+
+    checks = checks + 5
+    requireCond(s.contains(jsonCpp, "streams.find(handle) == streams.end()") == 0, "JSON stream registry must never crash on missing handles", errors)
+    requireCond(s.contains(jsonCpp, "out of memory while buffering JSON chunk") == 1, "JSON stream feed must catch buffering allocation failures", errors)
+    requireCond(s.contains(systemCpp, "catch (...) {") == 1, "fileRead must catch allocation failures and fail closed", errors)
+    httpHpp: string = helpers.readExpanded(root, "core/stdlib/include/http.hpp")
+    httpCpp: string = helpers.readExpanded(root, "core/stdlib/src/http.cpp")
+    requireCond(s.contains(httpHpp, "std::atomic<int> serverSocket_;") == 1, "HTTP server socket state must be atomic under stop/accept concurrency", errors)
+    requireCond(s.contains(httpCpp, "serverSocket_.exchange(-1, std::memory_order_acq_rel)") == 1, "HTTP stop must atomically detach listener before waking accept loop", errors)
+
+    fixtures = ["01-malformed-values.nva", "02-malformed-handles.nva", "03-invalid-states.nva"]
+    markers = ["[PASS] hardening-malformed-values", "[PASS] hardening-malformed-handles", "[PASS] hardening-invalid-states"]
+    i = 0
+    while (i < len(fixtures)) {
+        checks = checks + 1
+        fp: string = sys.join(root, "tests/stability/fixtures/hardening/" + fixtures[i])
+        if (sys.fileExists(fp) == 1 && s.contains(io.ReadFile(fp), markers[i]) == 1) {
+            i = i + 1
+            continue
+        }
+        errors.push("missing fail-closed fixture or marker: " + fixtures[i])
+        i = i + 1
+    }
+
+    if (len(errors) > 0) {
+        k: int = 0
+        while (k < len(errors)) {
+            print("[FAIL] runtime handle audit:", errors[k])
+            k = k + 1
+        }
+        sys.exit(1)
+    }
+    print("[PASS] runtime handle audit:", checks, "fail-closed invariants checked")
+    return 0
+}
+
+main()

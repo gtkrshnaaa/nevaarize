@@ -1,0 +1,55 @@
+// Shared helpers for Nevaarize invariant audit scripts.
+
+import stdlib io as io
+import stdlib regex as rx
+import stdlib string as s
+import stdlib system as sys
+
+function readExpandedInner(fullPath: string, seen: any): string {
+    if (sys.fileExists(fullPath) != 1) {
+        return ""
+    }
+    raw: string = io.ReadFile(fullPath)
+    dir: string = sys.dirname(fullPath)
+    lines = s.split(raw, "\n")
+    out = []
+    i: int = 0
+    while (i < len(lines)) {
+        line: string = lines[i]
+        trimmed: string = s.trim(line)
+        if (s.startsWith(trimmed, "#include") == 1 && s.contains(trimmed, "\"") == 1) {
+            firstQ: int = s.indexOf(trimmed, "\"")
+            lastQ: int = s.lastIndexOf(trimmed, "\"")
+            if (firstQ >= 0 && lastQ > firstQ) {
+                incName: string = s.substring(trimmed, firstQ + 1, lastQ - firstQ - 1)
+                if (s.endsWith(incName, ".inc") == 1) {
+                    child: string = sys.normalize(sys.join(dir, incName))
+                    already: bool = false
+                    k: int = 0
+                    while (k < len(seen)) {
+                        if (seen[k] == child) {
+                            already = true
+                            break
+                        }
+                        k = k + 1
+                    }
+                    if (already == false && sys.fileExists(child) == 1) {
+                        seen.push(child)
+                        out.push(readExpandedInner(child, seen))
+                        i = i + 1
+                        continue
+                    }
+                }
+            }
+        }
+        out.push(line)
+        i = i + 1
+    }
+    return s.join(out, "\n")
+}
+
+function readExpanded(root: string, relative: string): string {
+    fullPath: string = sys.normalize(sys.join(root, relative))
+    seen = [fullPath]
+    return readExpandedInner(fullPath, seen)
+}
