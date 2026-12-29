@@ -237,6 +237,7 @@ struct RuntimeStubs {
     size_t syncMutexIsLocked = 0;   // rdi=handle -> rax=1/0
     size_t sysChdir = 0;            // rdi=path(StrObj*) -> rax=1/0
     size_t sysRename = 0;           // rdi=old(StrObj*), rsi=new(StrObj*) -> rax=1/0
+    size_t installFaultHandlers = 0; // installs async-signal-safe SIGILL/SIGABRT/SIGFPE/SIGSEGV handler
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

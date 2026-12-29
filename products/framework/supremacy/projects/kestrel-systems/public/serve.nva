@@ -5,9 +5,7 @@
 import stdlib http as srv
 import stdlib system as sys
 import "../engine/auth.nva" as auth
-import "../engine/lock.nva" as lock
 import "../engine/migrate.nva" as migrate
-import "../engine/view.nva" as view
 import "../database/seeders/adminSeeder.nva" as adminSeeder
 import "../app/middleware/requestLog.nva" as reqLog
 import "../app/controllers/siteController.nva" as siteCtrl
@@ -164,6 +162,18 @@ function cUserDelete(req: any): any {
 }
 
 // Public JSON API delegates.
+function cHealthz(req: any): any {
+    return apiCtrl.healthz(req)
+}
+
+function cReadyz(req: any): any {
+    return apiCtrl.readyz(req)
+}
+
+function cMetrics(req: any): any {
+    return apiCtrl.metricsEndpoint(req)
+}
+
 function cApiHealth(req: any): any {
     return apiCtrl.health(req)
 }
@@ -188,27 +198,12 @@ function cApiAiDraft(req: any): any {
     return apiCtrl.aiDraft(req)
 }
 
-// Pre-warms core compiled .bone.nva layouts and primary views before listening.
-function warmViews(): void {
-    view.loadCompiledTemplate("../storage/cache", "layoutSite", "../views/layouts/site.bone.nva")
-    view.loadCompiledTemplate("../storage/cache", "layoutAdmin", "../views/layouts/admin.bone.nva")
-    view.loadCompiledTemplate("../storage/cache", "sitehome", "../views/site/home.bone.nva")
-    view.loadCompiledTemplate("../storage/cache", "siteproducts", "../views/site/products.bone.nva")
-    view.loadCompiledTemplate("../storage/cache", "siteservices", "../views/site/services.bone.nva")
-    view.loadCompiledTemplate("../storage/cache", "siteblog", "../views/site/blog.bone.nva")
-    view.loadCompiledTemplate("../storage/cache", "sitearticle", "../views/site/article.bone.nva")
-    view.loadCompiledTemplate("../storage/cache", "authlogin", "../views/auth/login.bone.nva")
-    view.loadCompiledTemplate("../storage/cache", "admindashboard", "../views/admin/dashboard.bone.nva")
-}
-
 // Runs startup migrations, seeds admin if env vars are provided, registers routes,
 // and starts listening on the requested port (default: 8088).
 function main(): void {
-    storeMutex: int = lock.init()
     migrate.runMigrations("../storage/data")
     auth.ensureAdminUser("../storage/data/users.json")
     adminSeeder.seedDefaultAdmin("../storage/data/users.json")
-    warmViews()
 
     port: int = 8088
     args: any = sys.args()
@@ -258,6 +253,11 @@ function main(): void {
     srv.Route(server, "POST", "/admin/users", cUserCreate)
     srv.Route(server, "POST", "/admin/users/role", cUserRole)
     srv.Route(server, "POST", "/admin/users/delete", cUserDelete)
+
+    // Observability probe routes.
+    srv.Route(server, "GET", "/healthz", cHealthz)
+    srv.Route(server, "GET", "/readyz", cReadyz)
+    srv.Route(server, "GET", "/metrics", cMetrics)
 
     // Public JSON API routes.
     srv.Route(server, "GET", "/api/health", cApiHealth)

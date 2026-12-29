@@ -1,0 +1,119 @@
+import stdlib io as io
+import stdlib json as j
+import stdlib string as s
+import stdlib time as t
+
+function parseRssKb(): int {
+    if (io.FileExists("/proc/self/status") != 1) {
+        return -1
+    }
+    raw: string = io.ReadFile("/proc/self/status")
+    lines = s.split(raw, "\n")
+    i: int = 0
+    while (i < len(lines)) {
+        line: string = lines[i]
+        if (s.startsWith(line, "VmRSS:") == 1) {
+            rest: string = s.trim(s.substring(line, 6, len(line) - 6))
+            parts = s.split(rest, " ")
+            if (len(parts) > 0) {
+                return int(parts[0])
+            }
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+function logRequestJsonl(logPath: string, requestId: string, method: string, path: string, status: int, latencyMs: int, errMsg: string): void {
+    entry = {
+        "ts": t.timestamp(),
+        "requestId": requestId,
+        "method": method,
+        "path": path,
+        "status": status,
+        "latencyMs": latencyMs,
+        "error": errMsg
+    }
+    io.AppendFile(logPath, j.Stringify(entry) + "\n")
+}
+
+function buildMetricsSnapshot(logPath: string) {
+    total: int = 0
+    s2xx: int = 0
+    s4xx: int = 0
+    s5xx: int = 0
+    latSum: int = 0
+    latMax: int = 0
+    if (io.FileExists(logPath) == 1) {
+        raw: string = io.ReadFile(logPath)
+        lines = s.split(raw, "\n")
+        i: int = 0
+        while (i < len(lines)) {
+            line: string = s.trim(lines[i])
+            if (len(line) > 2 && s.startsWith(line, "{") == 1) {
+                rec = j.ParseJSONString(line)
+                if (type(rec) == 6) {
+                    total = total + 1
+                    st: int = 0
+                    stType: int = type(rec["status"])
+                    if (stType == 0 || stType == 1 || stType == 2) {
+                        st = int(rec["status"])
+                    }
+                    if (st >= 500) {
+                        s5xx = s5xx + 1
+                    } elif (st >= 400) {
+                        s4xx = s4xx + 1
+                    } elif (st >= 200 && st < 300) {
+                        s2xx = s2xx + 1
+                    }
+                    lat: int = 0
+                    latType: int = type(rec["latencyMs"])
+                    if (latType == 0 || latType == 1 || latType == 2) {
+                        lat = int(rec["latencyMs"])
+                    }
+                    latSum = latSum + lat
+                    if (lat > latMax) {
+                        latMax = lat
+                    }
+                }
+            }
+            i = i + 1
+        }
+    }
+    latAvg: int = 0
+    if (total > 0) {
+        latAvg = latSum / total
+    }
+    return {
+        "requestsTotal": total,
+        "status2xx": s2xx,
+        "status4xx": s4xx,
+        "status5xx": s5xx,
+        "latencyAvgMs": latAvg,
+        "latencyMaxMs": latMax,
+        "rssKb": parseRssKb()
+    }
+}
+
+function healthSnapshot() {
+    return {
+        "status": "ok",
+        "ts": t.timestamp()
+    }
+}
+
+function readinessSnapshot(dataDir: string) {
+    exists: int = io.FileExists(dataDir)
+    if (exists == 1) {
+        return {
+            "status": "ready",
+            "storageReady": true,
+            "ts": t.timestamp()
+        }
+    }
+    return {
+        "status": "degraded",
+        "storageReady": false,
+        "ts": t.timestamp()
+    }
+}

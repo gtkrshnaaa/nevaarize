@@ -98,21 +98,31 @@ void rewriteModuleRefs(AST& ast, NodeIndex idx,
     }
 }
 
-NodeIndex cloneSubtreeInto(AST& dst, const AST& src, NodeIndex srcIdx) {
+NodeIndex cloneSubtreeInto(AST& dst, const AST& src, NodeIndex srcIdx,
+                           std::unordered_map<NodeIndex, std::string>* originFiles = nullptr,
+                           const std::string& originPath = "") {
     if (srcIdx == INVALID_NODE || srcIdx >= src.size()) return INVALID_NODE;
     ASTNode copy = src.get(srcIdx);
-    copy.left = cloneSubtreeInto(dst, src, copy.left);
-    copy.right = cloneSubtreeInto(dst, src, copy.right);
-    copy.extra = cloneSubtreeInto(dst, src, copy.extra);
+    copy.left = cloneSubtreeInto(dst, src, copy.left, originFiles, originPath);
+    copy.right = cloneSubtreeInto(dst, src, copy.right, originFiles, originPath);
+    copy.extra = cloneSubtreeInto(dst, src, copy.extra, originFiles, originPath);
     for (NodeIndex& ch : copy.children) {
-        ch = cloneSubtreeInto(dst, src, ch);
+        ch = cloneSubtreeInto(dst, src, ch, originFiles, originPath);
     }
-    return dst.addNode(std::move(copy));
+    NodeIndex newIdx = dst.addNode(std::move(copy));
+    if (originFiles && !originPath.empty()) {
+        (*originFiles)[newIdx] = originPath;
+    }
+    return newIdx;
 }
 
 bool inlineImportedModules(AST& rootAst, const std::string& filePath,
                            std::unordered_map<std::string, std::string>& visited,
-                           int& modCounter, std::string& err) {
+                           int& modCounter, std::string& err,
+                           std::unordered_map<NodeIndex, std::string>* originFiles = nullptr,
+                           std::string* errFile = nullptr,
+                           int32_t* errLine = nullptr,
+                           int32_t* errCol = nullptr) {
     if (rootAst.root() == INVALID_NODE || rootAst.root() >= rootAst.size()) return true;
     std::string dir = parentDir(filePath);
     std::unordered_map<std::string, std::string> aliasPrefix;
@@ -143,18 +153,29 @@ bool inlineImportedModules(AST& rootAst, const std::string& filePath,
         std::string modSrc;
         if (!readFileText(modPath, modSrc)) {
             err = "could not read imported module file: " + modPath;
+            if (errFile) *errFile = filePath;
+            if (errLine) *errLine = n.line;
+            if (errCol) *errCol = n.column;
             return false;
         }
         Lexer lex(modSrc);
         auto toks = lex.tokenize();
         if (!lex.errors().empty()) {
-            err = "lexer error in imported module: " + modPath;
+            err = "lexer error in imported module: " + modPath + ": " + lex.errors()[0];
+            if (errFile) *errFile = modPath;
+            if (errLine && errCol) {
+                extractLineCol(lex.errors()[0], *errLine, *errCol);
+            }
             return false;
         }
         Parser par(toks, modSrc);
         par.parse();
         if (par.hasErrors()) {
-            err = "parser error in imported module: " + modPath;
+            err = "parser error in imported module: " + modPath + ": " + par.errors()[0];
+            if (errFile) *errFile = modPath;
+            if (errLine && errCol) {
+                extractLineCol(par.errors()[0], *errLine, *errCol);
+            }
             return false;
         }
         AST modAst = std::move(par.getAST());
@@ -167,7 +188,7 @@ bool inlineImportedModules(AST& rootAst, const std::string& filePath,
                 localDecls.insert(mn.name);
             }
         }
-        if (!inlineImportedModules(modAst, modPath, visited, modCounter, err)) return false;
+        if (!inlineImportedModules(modAst, modPath, visited, modCounter, err, originFiles, errFile, errLine, errCol)) return false;
 
         std::unordered_map<std::string, std::string> emptyAliases;
         rewriteModuleRefs(modAst, modAst.root(), emptyAliases, localDecls, prefix);
@@ -177,7 +198,7 @@ bool inlineImportedModules(AST& rootAst, const std::string& filePath,
             if (mt == NodeType::FUNC_DECL || mt == NodeType::ASYNC_FUNC_DECL ||
                 mt == NodeType::STRUCT_DECL || mt == NodeType::ENUM_DECL ||
                 mt == NodeType::IMPORT_STDLIB) {
-                NodeIndex cloned = cloneSubtreeInto(rootAst, modAst, mc);
+                NodeIndex cloned = cloneSubtreeInto(rootAst, modAst, mc, originFiles, modPath);
                 if ((mt == NodeType::FUNC_DECL || mt == NodeType::ASYNC_FUNC_DECL ||
                      mt == NodeType::STRUCT_DECL) &&
                     localDecls.count(modAst.get(mc).name) > 0) {
@@ -254,6 +275,8 @@ public:
     std::string reason;
     int32_t line = 0;
     int32_t column = 0;
+    NodeIndex failNode = INVALID_NODE;
+    NodeIndex curNode_ = INVALID_NODE;
     std::unordered_map<std::string, std::string> stdlibAliases;
 
     bool check(const AST& ast) {
@@ -307,12 +330,16 @@ private:
         reason = msg;
         line = n.line;
         column = n.column;
+        failNode = curNode_;
         return false;
     }
 
     bool checkNode(const AST& ast, NodeIndex idx) {
         if (idx == INVALID_NODE || idx >= ast.size()) return true;
+        NodeIndex prevNode = curNode_;
+        curNode_ = idx;
         const ASTNode& n = ast.get(idx);
+        (void)prevNode;
         switch (n.type) {
             case NodeType::PROGRAM:
             case NodeType::BLOCK:
@@ -500,6 +527,9 @@ public:
     std::vector<std::pair<size_t, size_t>> rodataFixups;
     std::vector<std::pair<size_t, size_t>> rodataPtrFixups;
     size_t entryOffset = 0;
+    NodeIndex lastNode_ = INVALID_NODE;
+    int32_t lastLine_ = 0;
+    int32_t lastCol_ = 0;
 
     bool compile(const AST& ast, std::string& err) {
         stubs = emitMinimalRuntimeStubs(code);
@@ -591,6 +621,7 @@ public:
         code.emit8(0x49); code.emit8(0x89); code.emit8(0x0B);                   // [0x602048] = envp
         code.emit8(0x55);                                     // push rbp
         code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5); // mov rbp, rsp
+        code.emitRel32Call(stubs.installFaultHandlers);
         std::unordered_map<std::string, int32_t> topLocals;
         std::unordered_map<std::string, ValKind> topKinds;
         std::unordered_map<std::string, ValKind> topElems;
@@ -1311,6 +1342,11 @@ private:
             return true;
         }
         const ASTNode& n = ast.get(idx);
+        if (n.line > 0) {
+            lastNode_ = idx;
+            lastLine_ = n.line;
+            lastCol_ = n.column;
+        }
         switch (n.type) {
             case NodeType::LITERAL_INT:
                 emitMovRaxImm64(static_cast<uint64_t>(std::get<int64_t>(n.literal.data)));
@@ -4960,6 +4996,11 @@ private:
     bool emitStmt(const AST& ast, NodeIndex idx, std::string& err) {
         if (idx == INVALID_NODE || idx >= ast.size()) return true;
         const ASTNode& n = ast.get(idx);
+        if (n.line > 0) {
+            lastNode_ = idx;
+            lastLine_ = n.line;
+            lastCol_ = n.column;
+        }
         switch (n.type) {
             case NodeType::BLOCK:
                 for (NodeIndex ch : n.children) {
@@ -5458,16 +5499,30 @@ int runBuildCli(const std::vector<std::string>& args, const char* exePath) {
         }
         AST ast = std::move(parser.getAST());
         currentPhase = "module-inline";
+        std::unordered_map<NodeIndex, std::string> nodeOriginFiles;
+        auto resolveNodeFile = [&](NodeIndex idx) -> std::string {
+            auto it = nodeOriginFiles.find(idx);
+            return (it != nodeOriginFiles.end()) ? it->second : inputPath;
+        };
+        auto loadDiagSource = [&](const std::string& path) -> std::string {
+            if (path == inputPath) return source;
+            std::string other;
+            return readFileText(path, other) ? other : std::string{};
+        };
         {
             std::unordered_map<std::string, std::string> visitedModules;
             visitedModules[path_util::lexicalNormalize(inputPath)] = "";
             int modCounter = 0;
             std::string modErr;
-            if (!inlineImportedModules(ast, inputPath, visitedModules, modCounter, modErr)) {
-                BuildDiagnostic d{"error", "user", "aot.import", inputPath, 0, 0, modErr,
+            std::string modErrFile = inputPath;
+            int32_t modErrLine = 0;
+            int32_t modErrCol = 0;
+            if (!inlineImportedModules(ast, inputPath, visitedModules, modCounter, modErr,
+                                       &nodeOriginFiles, &modErrFile, &modErrLine, &modErrCol)) {
+                BuildDiagnostic d{"error", "user", "aot.import", modErrFile, modErrLine, modErrCol, modErr,
                                   "verify the imported relative module path exists and parses cleanly"};
-                renderBuildDiagnostics({d}, source, jsonDiag);
-                renderBuildSummary(1, 0, inputPath, jsonDiag);
+                renderBuildDiagnostics({d}, loadDiagSource(modErrFile), jsonDiag);
+                renderBuildSummary(1, 0, modErrFile, jsonDiag);
                 return 1;
             }
         }
@@ -5513,11 +5568,12 @@ int runBuildCli(const std::vector<std::string>& args, const char* exePath) {
         currentPhase = "aot-eligibility";
         PureEligibility elig;
         if (!elig.check(ast)) {
-            BuildDiagnostic d{"error", "user", "aot.unsupported", inputPath, elig.line, elig.column,
+            std::string diagFile = resolveNodeFile(elig.failNode);
+            BuildDiagnostic d{"error", "user", "aot.unsupported", diagFile, elig.line, elig.column,
                               elig.reason,
-                              "run this program with `nevaarize <file.nva>` (JIT) until this construct is lowered in G011 true AOT"};
-            renderBuildDiagnostics({d}, source, jsonDiag);
-            renderBuildSummary(1, warnCount, inputPath, jsonDiag);
+                              "run this program with `nevaarize <file.nva>` (JIT) until this construct is lowered in true AOT"};
+            renderBuildDiagnostics({d}, loadDiagSource(diagFile), jsonDiag);
+            renderBuildSummary(1, warnCount, diagFile, jsonDiag);
             return 1;
         }
 
@@ -5525,10 +5581,11 @@ int runBuildCli(const std::vector<std::string>& args, const char* exePath) {
         TrueAotEmitter emitter;
         std::string err;
         if (!emitter.compile(ast, err)) {
-            BuildDiagnostic d{"error", "user", "aot.unsupported", inputPath, 0, 0, err,
-                              "run this program with `nevaarize <file.nva>` (JIT) until this construct is lowered in G011 true AOT"};
-            renderBuildDiagnostics({d}, source, jsonDiag);
-            renderBuildSummary(1, warnCount, inputPath, jsonDiag);
+            std::string diagFile = resolveNodeFile(emitter.lastNode_);
+            BuildDiagnostic d{"error", "user", "aot.unsupported", diagFile, emitter.lastLine_, emitter.lastCol_, err,
+                              "run this program with `nevaarize <file.nva>` (JIT) until this construct is lowered in true AOT"};
+            renderBuildDiagnostics({d}, loadDiagSource(diagFile), jsonDiag);
+            renderBuildSummary(1, warnCount, diagFile, jsonDiag);
             return 1;
         }
         if (!writeStaticElf64Image(outputPath, emitter.code.data(), emitter.rodata, emitter.entryOffset, err)) {

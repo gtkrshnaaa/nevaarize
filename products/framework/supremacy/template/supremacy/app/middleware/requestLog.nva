@@ -1,16 +1,33 @@
 import stdlib http as srv
-import stdlib io as io
 import stdlib time as t
+import "../../engine/metrics.nva" as metrics
 import "../../engine/middleware.nva" as mw
 
 function handle(req: any) {
+    startMs: int = t.millis()
     mw.logAccess(req)
-    logPath: string = "../storage/logs/access.log"
-    line: string = str(t.millis() / 1000) + " " + str(req["method"]) + " " + str(req["path"]) + "\n"
-    prev: string = ""
-    if (io.FileExists(logPath) == 1) {
-        prev = io.ReadFile(logPath)
+    method: string = "-"
+    path: string = "-"
+    if (type(req["method"]) == 4) {
+        method = req["method"]
     }
-    io.WriteFileAtomic(logPath, prev + line)
-    return srv.Next()
+    if (type(req["path"]) == 4) {
+        path = req["path"]
+    }
+    rid: string = "req-" + str(t.timestamp()) + "-" + str(startMs % 1000000)
+    resp = srv.Next()
+    latencyMs: int = t.millis() - startMs
+    if (latencyMs < 0) {
+        latencyMs = 0
+    }
+    status: int = 200
+    errMsg: string = ""
+    if (type(resp) == 6 && type(resp["status"]) == 1) {
+        status = resp["status"]
+    }
+    if (status >= 400) {
+        errMsg = "http_status_" + str(status)
+    }
+    metrics.logRequestJsonl("../storage/logs/access.jsonl", rid, method, path, status, latencyMs, errMsg)
+    return resp
 }

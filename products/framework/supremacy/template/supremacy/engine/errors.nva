@@ -1,24 +1,47 @@
+import stdlib json as j
+import stdlib time as t
 import "./bone.nva" as bone
 import "./http.nva" as http
 
-function formatErrorDetailed(status: int, title: string, message: string, method: string, path: string, hint: string, mode: string) {
+function makeRequestId(): string {
+    return "req-" + str(t.timestamp()) + "-" + str(t.millis() % 1000000)
+}
+
+function formatErrorWithId(status: int, title: string, message: string, method: string, path: string, hint: string, mode: string, requestId: string) {
+    rid: string = requestId
+    if (len(rid) == 0) {
+        rid = makeRequestId()
+    }
     if (mode == "api") {
-        body: string = "{\"status\":" + str(status) + ",\"title\":\"" + title + "\",\"error\":\"" + message + "\",\"method\":\"" + method + "\",\"path\":\"" + path + "\",\"hint\":\"" + hint + "\"}"
-        return http.jsonResponse(status, body)
+        payload = {
+            "status": status,
+            "title": title,
+            "error": message,
+            "method": method,
+            "path": path,
+            "hint": hint,
+            "requestId": rid
+        }
+        return http.jsonResponse(status, j.Stringify(payload))
     }
     safeTitle: string = bone.escapeHtml(title)
     safeMsg: string = bone.escapeHtml(message)
     safeMethod: string = bone.escapeHtml(method)
     safePath: string = bone.escapeHtml(path)
     safeHint: string = bone.escapeHtml(hint)
+    safeRid: string = bone.escapeHtml(rid)
     html: string = "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>" + str(status) + " " + safeTitle + "</title>"
     html = html + "<style>body{margin:0;background:#0a0a0a;color:#e5e5e5;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;padding:40px 24px}.card{max-width:720px;margin:0 auto;border:1px solid #262626;border-radius:10px;padding:28px;background:#111}.code{color:#f87171;font-size:13px;letter-spacing:.08em;text-transform:uppercase}.title{margin:8px 0 16px;font-size:24px;color:#fff}.meta{background:#171717;border:1px solid #262626;border-radius:6px;padding:12px 14px;margin:14px 0;font-size:13px}.hint{color:#a3a3a3;font-size:13px;margin-top:16px;border-top:1px solid #262626;padding-top:12px}</style></head><body>"
     html = html + "<div class=\"card\"><div class=\"code\">HTTP " + str(status) + "</div>"
     html = html + "<h1 class=\"title\">" + safeTitle + "</h1>"
     html = html + "<p>" + safeMsg + "</p>"
-    html = html + "<div class=\"meta\">" + safeMethod + " " + safePath + "</div>"
+    html = html + "<div class=\"meta\">" + safeMethod + " " + safePath + " (" + safeRid + ")</div>"
     html = html + "<div class=\"hint\">Hint: " + safeHint + "</div></div></body></html>"
     return http.htmlResponse(status, html)
+}
+
+function formatErrorDetailed(status: int, title: string, message: string, method: string, path: string, hint: string, mode: string) {
+    return formatErrorWithId(status, title, message, method, path, hint, mode, "")
 }
 
 function formatError(status: int, message: string, mode: string) {

@@ -1,6 +1,7 @@
 import stdlib json as j
 import "../../engine/ai.nva" as ai
 import "../../engine/form.nva" as form
+import "../../engine/metrics.nva" as metrics
 import "../../engine/query.nva" as queryEngine
 import "../models/article.nva" as articleModel
 import "../models/catalog.nva" as catalog
@@ -9,6 +10,36 @@ import "./shared.nva" as shared
 function health(req: any) {
     body: string = "{\"status\":\"ok\",\"framework\":\"supremacy\",\"site\":\"kestrel-systems\",\"mode\":\"fullstack\",\"storage\":\"atomic-json\",\"auth\":\"pbkdf2-hmac\",\"path\":\"" + req["path"] + "\"}"
     return shared.jsonResp(200, body)
+}
+
+function healthz(req: any) {
+    p: string = req["path"]
+    if (len(p) < 0) {
+        return shared.jsonResp(500, "{}")
+    }
+    return shared.jsonResp(200, j.Stringify(metrics.healthSnapshot()))
+}
+
+function readyz(req: any) {
+    p: string = req["path"]
+    if (len(p) < 0) {
+        return shared.jsonResp(500, "{}")
+    }
+    snap = metrics.readinessSnapshot("../storage/data/articles.json")
+    code: int = 200
+    if (snap["storageReady"] == false) {
+        code = 503
+    }
+    return shared.jsonResp(code, j.Stringify(snap))
+}
+
+function metricsEndpoint(req: any) {
+    p: string = req["path"]
+    if (len(p) < 0) {
+        return shared.jsonResp(500, "{}")
+    }
+    snap = metrics.buildMetricsSnapshot("../storage/logs/access.jsonl")
+    return shared.jsonResp(200, j.Stringify(snap))
 }
 
 function products(req: any) {

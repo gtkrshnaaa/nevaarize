@@ -162,6 +162,18 @@ function cUserDelete(req: any): any {
 }
 
 // Public JSON API delegates.
+function cHealthz(req: any): any {
+    return apiCtrl.healthz(req)
+}
+
+function cReadyz(req: any): any {
+    return apiCtrl.readyz(req)
+}
+
+function cMetrics(req: any): any {
+    return apiCtrl.metricsEndpoint(req)
+}
+
 function cApiHealth(req: any): any {
     return apiCtrl.health(req)
 }
@@ -241,6 +253,11 @@ function main(): void {
     srv.Route(server, "POST", "/admin/users", cUserCreate)
     srv.Route(server, "POST", "/admin/users/role", cUserRole)
     srv.Route(server, "POST", "/admin/users/delete", cUserDelete)
+
+    // Observability probe routes.
+    srv.Route(server, "GET", "/healthz", cHealthz)
+    srv.Route(server, "GET", "/readyz", cReadyz)
+    srv.Route(server, "GET", "/metrics", cMetrics)
 
     // Public JSON API routes.
     srv.Route(server, "GET", "/api/health", cApiHealth)
