@@ -7,7 +7,10 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <errno.h>
+#include <fcntl.h>
 #include <string>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
@@ -166,11 +169,61 @@ std::string build(const std::string& errorText, const std::string& scriptPath,
     return out;
 }
 
+std::string crashLogPath() {
+    if (const char* overridePath = std::getenv("NEVAARIZE_CRASH_LOG")) {
+        if (overridePath[0] != '\0') return std::string(overridePath);
+    }
+    if (const char* xdgState = std::getenv("XDG_STATE_HOME")) {
+        if (xdgState[0] != '\0') return std::string(xdgState) + "/nevaarize/crashes.jsonl";
+    }
+    if (const char* home = std::getenv("HOME")) {
+        if (home[0] != '\0') return std::string(home) + "/.local/state/nevaarize/crashes.jsonl";
+    }
+    return {};
+}
+
+void ensureParentDirs(const std::string& filePath) {
+    size_t slash = filePath.find_last_of('/');
+    if (slash == std::string::npos || slash == 0) return;
+    std::string dir = filePath.substr(0, slash);
+    std::string cur;
+    for (size_t i = 0; i < dir.size(); ++i) {
+        cur.push_back(dir[i]);
+        if (dir[i] == '/' && cur.size() > 1) {
+            ::mkdir(cur.c_str(), 0700);
+        }
+    }
+    ::mkdir(cur.c_str(), 0700);
+}
+
+void persistCrashLog(const std::string& reportLine) {
+    constexpr off_t kMaxCrashLogBytes = 2 * 1024 * 1024;
+    std::string path = crashLogPath();
+    if (path.empty()) return;
+    ensureParentDirs(path);
+    struct stat st {};
+    if (::stat(path.c_str(), &st) == 0 && st.st_size >= kMaxCrashLogBytes) {
+        std::string rotated = path + ".1";
+        ::rename(path.c_str(), rotated.c_str());
+    }
+    int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+    if (fd < 0) return;
+    size_t offset = 0;
+    while (offset < reportLine.size()) {
+        ssize_t n = ::write(fd, reportLine.data() + offset, reportLine.size() - offset);
+        if (n > 0) { offset += static_cast<size_t>(n); continue; }
+        if (n < 0 && errno == EINTR) continue;
+        break;
+    }
+    ::close(fd);
+}
+
 void emit(const std::string& errorText, const std::string& scriptPath,
           const std::string& mode) {
     if (!enabled()) return;
     std::string report = build(errorText, scriptPath, mode);
     report.push_back('\n');
+    persistCrashLog(report);
     size_t offset = 0;
     while (offset < report.size()) {
         ssize_t n = ::write(STDERR_FILENO, report.data() + offset, report.size() - offset);
