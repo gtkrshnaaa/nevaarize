@@ -1,0 +1,245 @@
+// Verify HTTP streaming, Unix listener, path params, middleware, cookie, and multipart APIs.
+
+import stdlib http as http
+import stdlib io as io
+import stdlib json as json
+import stdlib net as net
+import stdlib orchestrator as orch
+import stdlib string as s
+import stdlib system as sys
+import stdlib time as tm
+
+function waitLine(job: int, timeoutMs: int): string {
+    deadline: int = int(tm.millis()) + timeoutMs
+    buf: string = ""
+    while (int(tm.millis()) < deadline) {
+        chunk: string = orch.readStdout(job, 4096)
+        if (len(chunk) > 0) {
+            buf = buf + chunk
+            idx: int = s.indexOf(buf, "\n")
+            if (idx > 0) {
+                return s.trim(s.substring(buf, 0, idx))
+            }
+        }
+        tm.sleep(20)
+    }
+    return ""
+}
+
+function rawHttpGet(port: int, path: string): string {
+    sock: int = net.tcpConnect("127.0.0.1", port)
+    if (sock < 0) {
+        return ""
+    }
+    net.send(sock, "GET " + path + " HTTP/1.1\r\nHost: localhost\r\nX-Token: ok\r\nConnection: close\r\n\r\n")
+    buf: string = ""
+    deadline: int = int(tm.millis()) + 4000
+    while (int(tm.millis()) < deadline) {
+        piece: string = net.recv(sock, 4096)
+        if (len(piece) == 0) {
+            break
+        }
+        buf = buf + piece
+        if (s.contains(buf, "0\r\n\r\n") == 1) {
+            break
+        }
+    }
+    net.close(sock)
+    return buf
+}
+
+function stopSvc(job: int) {
+    orch.signal(job, 15)
+    st = orch.wait(job, 10000)
+    out: string = orch.readStdout(job, -1) + orch.readStderr(job, -1)
+    orch.close(job)
+    return {"rc": int(st["exitCode"]), "out": out}
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    args = sys.args()
+    if (len(args) >= 2 && args[0] == "--bin") {
+        binary = str(args[1])
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    fixtures: string = sys.join(root, "tests/backend/fixtures")
+    unixSock: string = "/tmp/nevaarize-http-extensions.sock"
+    passed: int = 0
+    total: int = 0
+
+    sys.setEnv("NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL", "1")
+    job: int = orch.create(binary, [sys.join(fixtures, "http_extensions_service.nva")])
+    orch.start(job)
+    portLine: string = waitLine(job, 10000)
+    port: int = 0
+    if (len(portLine) > 0) {
+        port = int(portLine)
+    }
+    total = total + 1
+    if (port > 0) {
+        passed = passed + 1
+        print("[PASS] HTTP extensions service starts")
+    } else {
+        print("[FAIL] HTTP extensions service starts")
+        stopSvc(job)
+        sys.exit(1)
+    }
+
+    baseUrl: string = "http://127.0.0.1:" + str(port)
+    r401 = http.Request("GET", baseUrl + "/params/42", {}, "", 5000)
+    total = total + 1
+    if (int(r401["status"]) == 401 && str(r401["body"]) == "denied") {
+        passed = passed + 1
+        print("[PASS] middleware short-circuits without token")
+    } else {
+        print("[FAIL] middleware short-circuit")
+    }
+
+    rParam = http.Request("GET", baseUrl + "/params/42", {"X-Token": "ok"}, "", 5000)
+    pBody = json.ParseJSONString(str(rParam["body"]))
+    total = total + 1
+    if (int(rParam["status"]) == 200 && int(type(pBody)) == 6 && str(pBody["id"]) == "42" && str(pBody["path"]) == "/params/42") {
+        passed = passed + 1
+        print("[PASS] path parameter route populates params map")
+    } else {
+        print("[FAIL] path parameter route")
+    }
+
+    streamRaw: string = rawHttpGet(port, "/stream")
+    total = total + 1
+    if (s.contains(streamRaw, "Transfer-Encoding: chunked") == 1 && s.contains(streamRaw, "first\n") == 1) {
+        passed = passed + 1
+        print("[PASS] streaming response uses chunked framing")
+    } else {
+        print("[FAIL] streaming chunked framing")
+    }
+    total = total + 1
+    if (s.contains(streamRaw, "event: tick\nid: 1\ndata: second\n\n") == 1) {
+        passed = passed + 1
+        print("[PASS] streaming SSE event formats fields")
+    } else {
+        print("[FAIL] streaming SSE format")
+    }
+    total = total + 1
+    if (s.contains(streamRaw, "0\r\n\r\n") == 1) {
+        passed = passed + 1
+        print("[PASS] streaming response terminates with final chunk")
+    } else {
+        print("[FAIL] streaming final chunk")
+    }
+
+    rCookie = http.Request("GET", baseUrl + "/cookie", {"X-Token": "ok", "Cookie": "session=xyz; theme=dark"}, "", 5000)
+    cHdr: string = json.Stringify(rCookie["headers"])
+    total = total + 1
+    if (int(rCookie["status"]) == 200 && str(rCookie["body"]) == "cookie=xyz" && s.contains(cHdr, "session=abc123") == 1 && s.contains(cHdr, "HttpOnly") == 1 && s.contains(cHdr, "SameSite=Lax") == 1) {
+        passed = passed + 1
+        print("[PASS] cookie parser and serializer round-trip attributes")
+    } else {
+        print("[FAIL] cookie round-trip")
+    }
+
+    boundary: string = "----nevaarizeBoundary7MA4YWxk"
+    mp: string = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"field\"; filename=\"sample.txt\"\r\nContent-Type: text/plain\r\n\r\npayload-123\r\n--" + boundary + "--\r\n"
+    rMp = http.Request("POST", baseUrl + "/multipart", {"X-Token": "ok", "Content-Type": "multipart/form-data; boundary=" + boundary}, mp, 5000)
+    total = total + 1
+    if (int(rMp["status"]) == 200 && str(rMp["body"]) == "field:sample.txt:payload-123") {
+        passed = passed + 1
+        print("[PASS] multipart parser returns bounded part fields")
+    } else {
+        print("[FAIL] multipart parser")
+    }
+
+    abSock: int = net.tcpConnect("127.0.0.1", port)
+    if (abSock >= 0) {
+        net.send(abSock, "GET /stream HTTP/1.1\r\nHost: localhost\r\nX-Token: ok\r\n\r\n")
+        net.recv(abSock, 64)
+        net.close(abSock)
+    }
+    tm.sleep(250)
+    rAfter = http.Request("GET", baseUrl + "/params/7", {"X-Token": "ok"}, "", 5000)
+    afterBody = json.ParseJSONString(str(rAfter["body"]))
+    total = total + 1
+    if (int(rAfter["status"]) == 200 && int(type(afterBody)) == 6 && str(afterBody["id"]) == "7") {
+        passed = passed + 1
+        print("[PASS] client stream abort does not poison server")
+    } else {
+        print("[FAIL] client stream abort")
+    }
+
+    secDoc: string = io.ReadFile(sys.join(root, "docs/SECURITY.md"))
+    httpDoc: string = io.ReadFile(sys.join(root, "docs/stdlib/http.md"))
+    total = total + 1
+    if (s.contains(secDoc, "HTTP/2") == 1 && s.contains(secDoc, "HTTP/3") == 1 && s.contains(secDoc, "WebSocket") == 1 && s.contains(httpDoc, "Unix") == 1 && s.contains(httpDoc, "StreamStart") == 1 && s.contains(httpDoc, "CookieParse") == 1) {
+        passed = passed + 1
+        print("[PASS] retained HTTP/sidecar boundaries and extension APIs are documented")
+    } else {
+        print("[FAIL] HTTP extension docs")
+    }
+
+    st1 = stopSvc(job)
+    total = total + 1
+    if (int(st1["rc"]) == 0 && s.contains(str(st1["out"]), "Core Panic") == 0) {
+        passed = passed + 1
+        print("[PASS] HTTP extensions service shuts down cleanly")
+    } else {
+        print("[FAIL] HTTP extensions shutdown rc=", st1["rc"])
+    }
+
+    if (sys.fileExists(unixSock) == 1) {
+        sys.remove(unixSock)
+    }
+    uJob: int = orch.create(binary, [sys.join(fixtures, "http_unix_service.nva")])
+    orch.start(uJob)
+    uLine: string = waitLine(uJob, 10000)
+    total = total + 1
+    if (s.startsWith(uLine, "ready") == 1) {
+        passed = passed + 1
+        print("[PASS] Unix-domain HTTP service starts")
+        // Verify Unix-domain socket via curl --unix-socket
+        uRes = sys.runProcess("curl", ["-sS", "--max-time", "5", "--unix-socket", unixSock, "http://localhost/hello"], "", 8000)
+        total = total + 1
+        if (int(uRes["exitCode"]) == 0 && s.contains(str(uRes["stdout"]), "unix-hello") == 1) {
+            passed = passed + 1
+            print("[PASS] Unix-domain HTTP listener serves requests")
+        } else {
+            print("[FAIL] Unix-domain HTTP request")
+        }
+        st2 = stopSvc(uJob)
+        total = total + 1
+        if (int(st2["rc"]) == 0) {
+            passed = passed + 1
+            print("[PASS] Unix-domain HTTP service shuts down cleanly")
+        } else {
+            print("[FAIL] Unix-domain HTTP shutdown")
+        }
+        total = total + 1
+        if (sys.fileExists(unixSock) != 1) {
+            passed = passed + 1
+            print("[PASS] Unix-domain socket file is removed on shutdown")
+        } else {
+            print("[FAIL] Unix-domain socket cleanup")
+        }
+    } else {
+        print("[FAIL] Unix-domain HTTP service starts:", uLine)
+        stopSvc(uJob)
+    }
+
+    print("Summary:", str(passed) + "/" + str(total), "HTTP extension checks passed")
+    if (passed == total) {
+        print("[PASS] HTTP extensions suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

@@ -169,7 +169,7 @@ case "$MODE" in
 
     all)
         echo "[*] Running dependency guard, clean build, smoke check, and core golden/negative tests..."
-        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture && ./bin/nevaarize tests/docs/runDocsTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/docs/runLanguageHygiene.nva && ./bin/nevaarize tests/goals/auditGoals.nva && python3 benchmarks/catalog/audit_catalog.py && python3 tests/benchmarks/run_benchmark_matrix_tests.py && python3 tests/installer/run_install_tests.py --installer scripts/install.sh && ./bin/nevaarize tests/validator/runValidatorTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/diagnostics/runDiagnosticsTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/tooling/runFormatterTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/tooling/runRegexTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/tooling/runDebugToolingTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/orchestrator/runOrchestratorTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/sandbox/runSandboxTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/stdlib/runStdlibExpansionTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/stdlib/runJsonPropertyTests.nva --bin ./bin/nevaarize && python3 tests/resources/run_resource_budget_tests.py --bin ./bin/nevaarize && python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize && python3 tests/packaging/run_package_tests.py && python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize && python3 tests/backend/run_http_extensions_tests.py --bin ./bin/nevaarize && ./bin/nevaarize tests/lsp/runLspTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/lsp/runLspExtendedTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/product/runJobApiTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/backlog/runBacklogAudit.nva --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture && ./bin/nevaarize tests/docs/runDocsTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/docs/runLanguageHygiene.nva && ./bin/nevaarize tests/goals/auditGoals.nva && python3 benchmarks/catalog/audit_catalog.py && python3 tests/benchmarks/run_benchmark_matrix_tests.py && python3 tests/installer/run_install_tests.py --installer scripts/install.sh && ./bin/nevaarize tests/validator/runValidatorTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/diagnostics/runDiagnosticsTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/tooling/runFormatterTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/tooling/runRegexTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/tooling/runDebugToolingTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/orchestrator/runOrchestratorTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/sandbox/runSandboxTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/stdlib/runStdlibExpansionTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/stdlib/runJsonPropertyTests.nva --bin ./bin/nevaarize && python3 tests/resources/run_resource_budget_tests.py --bin ./bin/nevaarize && python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize && python3 tests/packaging/run_package_tests.py && python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize && ./bin/nevaarize tests/backend/runHttpExtensionsTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/lsp/runLspTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/lsp/runLspExtendedTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/product/runJobApiTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/backlog/runBacklogAudit.nva --bin ./bin/nevaarize"
         echo "[OK] Default verification finished successfully."
         ;;
 
@@ -464,12 +464,12 @@ case "$MODE" in
         ;;
 
     backend)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize && python3 tests/backend/run_http_extensions_tests.py --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize && ./bin/nevaarize tests/backend/runHttpExtensionsTests.nva --bin ./bin/nevaarize"
         echo "[OK] Backend hardening and operations gate passed."
         ;;
 
     http-extensions)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/backend/run_http_extensions_tests.py --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && ./bin/nevaarize tests/backend/runHttpExtensionsTests.nva --bin ./bin/nevaarize"
         echo "[OK] HTTP extension gate passed."
         ;;
 
@@ -628,7 +628,7 @@ case "$MODE" in
             ./bin/nevaarize tests/adversarial/runFailureInjection.nva --bin ./bin/nevaarize-asan
             ASAN_OPTIONS=quarantine_size_mb=16:detect_leaks=1 python3 tests/stability/run_stability.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --asan-bin ./bin/nevaarize-asan --ubsan-bin ./bin/nevaarize-ubsan
             python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize
-            python3 tests/backend/run_http_extensions_tests.py --bin ./bin/nevaarize
+            ./bin/nevaarize tests/backend/runHttpExtensionsTests.nva --bin ./bin/nevaarize
             python3 tests/differential/diff_runner.py --check-no-opt --check-eval-oracle --check-ir-opt --count 10000 --seed 2026
             ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=30 -max_len=4096 -seed=2026
             ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=30 -max_len=4096 -seed=2026
