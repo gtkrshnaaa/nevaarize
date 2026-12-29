@@ -1,0 +1,66 @@
+// Opinionated model helper layer wrapping atomic store, query engine, and transactions.
+// Gives domain models concise, consistent CRUD and query calls with zero boilerplate.
+
+import "./store.nva" as store
+import "./query.nva" as queryEngine
+import "./tx.nva" as tx
+
+// Returns all records from a JSON collection file.
+function all(path: string): any {
+    return store.loadCollection(path)
+}
+
+// Finds a single record by slug, returning an empty map if absent.
+function find(path: string, slug: string): any {
+    return store.findBySlug(store.loadCollection(path), slug)
+}
+
+// Returns true when a record with the given slug exists in the collection.
+function exists(path: string, slug: string): bool {
+    return store.slugExists(path, slug)
+}
+
+// Returns the total number of records in the collection.
+function count(path: string): int {
+    return len(store.loadCollection(path))
+}
+
+// Filters records where field equals value exactly.
+function whereEq(path: string, field: string, value: string): any {
+    return queryEngine.filterEq(store.loadCollection(path), field, value)
+}
+
+// Performs a case-insensitive substring search on the given field.
+function search(path: string, field: string, needle: string): any {
+    return queryEngine.filterContains(store.loadCollection(path), field, needle)
+}
+
+// Sorts records ascending or descending on the given field.
+function orderBy(path: string, field: string, direction: string): any {
+    return queryEngine.sortBy(store.loadCollection(path), field, direction)
+}
+
+// Returns a paginated envelope {items, page, perPage, total, totalPages, hasPrev, hasNext}.
+function paginate(path: string, page: int, perPage: int): any {
+    return queryEngine.paginate(store.loadCollection(path), page, perPage)
+}
+
+// Appends a new record atomically.
+function create(path: string, record: any): any {
+    return store.appendItem(path, record)
+}
+
+// Replaces the record matching slug atomically.
+function update(path: string, slug: string, record: any): any {
+    return store.updateBySlug(path, slug, record)
+}
+
+// Deletes the record matching slug atomically.
+function destroy(path: string, slug: string): any {
+    return store.deleteBySlug(path, slug)
+}
+
+// Executes a batch of insert/update/delete ops atomically in memory before a single disk write.
+function transaction(path: string, ops: any): any {
+    return tx.runAtomicBatch(path, ops)
+}

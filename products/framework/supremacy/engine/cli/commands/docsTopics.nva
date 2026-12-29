@@ -9,13 +9,15 @@ struct DocEntry {
 
 function allTopics(): array<string> {
     return [
-        "overview", "routing", "controllers", "models", "views",
+        "overview", "dsl", "routing", "controllers", "models", "views",
         "query", "tx", "auth", "queue", "scheduler", "migrations", "cli"
     ]
 }
 
 function topicDoc(topic: string): DocEntry {
-    if (topic == "routing") {
+    if (topic == "dsl") {
+        return DocEntry("dsl", "Opinionated DSL Helpers", "engine/routeDsl.nva, engine/model.nva, engine/response.nva", "Use r.get/post/group/resource/apiResource for routes, model.all/find/whereEq/paginate/create/update/destroy for collections, and response.ok/created/jsonError/redirect/abort for HTTP responses.", "import \"../engine/routeDsl.nva\" as r", "r.resource(\"/posts\", \"postController\")")
+    } elif (topic == "routing") {
         return DocEntry("routing", "Routing", "routes/web.nva, routes/api.nva, engine/router.nva", "Declare web and API routes as data arrays and bind them to thin wrappers in public/serve.nva.", "import \"../engine/router.nva\" as router", "router.makeRoute(\"GET\", \"/blog/:slug\", \"siteCtrl.showArticle\")")
     } elif (topic == "controllers") {
         return DocEntry("controllers", "Controllers", "app/controllers/", "Keep controllers focused and under ~150 lines. Split large admin areas into subfolders like app/controllers/admin/.", "import \"../models/article.nva\" as articleModel", "function showArticle(req: any) { return shared.htmlResp(200, html) }")

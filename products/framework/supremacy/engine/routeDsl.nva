@@ -1,0 +1,103 @@
+// Expressive, opinionated route builder DSL for Supremacy.
+// Provides verb helpers, middleware tagging, prefix groups, and RESTful resource expansion.
+
+import "./router.nva" as router
+
+// Creates a route descriptor map with optional name and middleware metadata.
+function make(method: string, pattern: string, handler: string): map<string, string> {
+    return router.makeNamedRoute("", method, pattern, handler)
+}
+
+// HTTP verb helpers for declarative route registration.
+function get(pattern: string, handler: string): map<string, string> {
+    return make("GET", pattern, handler)
+}
+
+function post(pattern: string, handler: string): map<string, string> {
+    return make("POST", pattern, handler)
+}
+
+function put(pattern: string, handler: string): map<string, string> {
+    return make("PUT", pattern, handler)
+}
+
+function patch(pattern: string, handler: string): map<string, string> {
+    return make("PATCH", pattern, handler)
+}
+
+function del(pattern: string, handler: string): map<string, string> {
+    return make("DELETE", pattern, handler)
+}
+
+// Attaches a logical route name for reverse URL generation.
+function named(route: map<string, string>, routeName: string): map<string, string> {
+    return router.makeNamedRoute(routeName, route["method"], route["pattern"], route["handler"])
+}
+
+// Attaches a middleware identifier to a route descriptor.
+function withMiddleware(route: map<string, string>, middlewareName: string): map<string, string> {
+    return {
+        "name": route["name"],
+        "method": route["method"],
+        "pattern": route["pattern"],
+        "handler": route["handler"],
+        "middleware": middlewareName
+    }
+}
+
+// Prefixes every route in a list and optionally attaches a shared middleware name.
+function group(prefix: string, middlewareName: string, routes: array<map<string, string>>): array<map<string, string>> {
+    prefixed: array<map<string, string>> = router.groupRoutes(prefix, routes)
+    if (len(middlewareName) == 0) {
+        return prefixed
+    }
+
+    out: array<map<string, string>> = []
+    i: int = 0
+    while (i < len(prefixed)) {
+        out.push(withMiddleware(prefixed[i], middlewareName))
+        i = i + 1
+    }
+    return out
+}
+
+// Expands a base path into the seven standard RESTful web resource routes.
+function resource(basePath: string, controllerName: string): array<map<string, string>> {
+    return [
+        named(get(basePath, controllerName + ".index"), controllerName + ".index"),
+        named(get(basePath + "/create", controllerName + ".create"), controllerName + ".create"),
+        named(post(basePath, controllerName + ".store"), controllerName + ".store"),
+        named(get(basePath + "/:id", controllerName + ".show"), controllerName + ".show"),
+        named(get(basePath + "/:id/edit", controllerName + ".edit"), controllerName + ".edit"),
+        named(put(basePath + "/:id", controllerName + ".update"), controllerName + ".update"),
+        named(del(basePath + "/:id", controllerName + ".destroy"), controllerName + ".destroy")
+    ]
+}
+
+// Expands a base path into the five stateless API resource routes (no HTML form routes).
+function apiResource(basePath: string, controllerName: string): array<map<string, string>> {
+    return [
+        named(get(basePath, controllerName + ".index"), controllerName + ".index"),
+        named(post(basePath, controllerName + ".store"), controllerName + ".store"),
+        named(get(basePath + "/:id", controllerName + ".show"), controllerName + ".show"),
+        named(put(basePath + "/:id", controllerName + ".update"), controllerName + ".update"),
+        named(del(basePath + "/:id", controllerName + ".destroy"), controllerName + ".destroy")
+    ]
+}
+
+// Concatenates two route lists into a single flat route registry.
+function merge(first: array<map<string, string>>, second: array<map<string, string>>): array<map<string, string>> {
+    out: array<map<string, string>> = []
+    i: int = 0
+    while (i < len(first)) {
+        out.push(first[i])
+        i = i + 1
+    }
+
+    j: int = 0
+    while (j < len(second)) {
+        out.push(second[j])
+        j = j + 1
+    }
+    return out
+}

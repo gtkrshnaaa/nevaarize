@@ -1,12 +1,15 @@
-import "../engine/router.nva" as router
+// Declarative JSON API route registry powered by engine/routeDsl.nva.
 
+import "../engine/routeDsl.nva" as r
+
+// Returns all versioned/public JSON API routes.
 function apiRoutes(): array<map<string, string>> {
-    return [
-        router.makeRoute("GET", "/api/health", "apiCtrl.health"),
-        router.makeRoute("GET", "/api/products", "apiCtrl.products"),
-        router.makeRoute("GET", "/api/services", "apiCtrl.services"),
-        router.makeRoute("GET", "/api/articles", "apiCtrl.articles"),
-        router.makeRoute("GET", "/api/articles/query", "apiCtrl.articlesQuery"),
-        router.makeRoute("POST", "/api/ai/draft", "apiCtrl.aiDraft")
-    ]
+    return r.group("/api", "api", [
+        r.named(r.get("/health", "apiCtrl.health"), "api.health"),
+        r.named(r.get("/products", "apiCtrl.products"), "api.products"),
+        r.named(r.get("/services", "apiCtrl.services"), "api.services"),
+        r.named(r.get("/articles", "apiCtrl.articles"), "api.articles"),
+        r.named(r.get("/articles/query", "apiCtrl.articlesQuery"), "api.articles.query"),
+        r.named(r.post("/ai/draft", "apiCtrl.aiDraft"), "api.ai.draft")
+    ])
 }

@@ -17,6 +17,8 @@ import "../engine/scheduler.nva" as sched
 import "../engine/query.nva" as queryEngine
 import "../engine/tx.nva" as tx
 import "../engine/queue.nva" as queueEngine
+import "../engine/routeDsl.nva" as routeDsl
+import "../engine/model.nva" as model
 
 function assertEqStr(label: string, got: string, expected: string): int {
     if (got != expected) {
@@ -239,6 +241,24 @@ function main(): void {
     fails = fails + assertEqStr("bone.component.self", compSelf, "<p><span class=\"b\">New</span></p>")
     compSlot: string = bone.renderComponentSlot("<x-alert>Disk <b>ok</b></x-alert>", "alert", "<div class=\"{{ kind }}\">{{{ slot }}}</div>", {"kind": "info"})
     fails = fails + assertEqStr("bone.component.slot", compSlot, "<div class=\"info\">Disk <b>ok</b></div>")
+
+    // opinionated DSL: routeDsl (get/post/group/resource/apiResource) and model helpers
+    resRoutes = routeDsl.resource("/posts", "postCtrl")
+    fails = fails + assertEqStr("routeDsl.resource.count", str(len(resRoutes)), "7")
+    apiResRoutes = routeDsl.apiResource("/items", "itemCtrl")
+    fails = fails + assertEqStr("routeDsl.apiResource.count", str(len(apiResRoutes)), "5")
+    grpRoutes = routeDsl.group("/admin", "auth", [routeDsl.get("/stats", "statsCtrl.index")])
+    fails = fails + assertEqStr("routeDsl.group.pattern", grpRoutes[0]["pattern"], "/admin/stats")
+    fails = fails + assertEqStr("routeDsl.group.middleware", grpRoutes[0]["middleware"], "auth")
+    mPath: string = "/tmp/supremacy_model_test.json"
+    model.create(mPath, {"slug": "alpha", "category": "Systems", "name": "Alpha"})
+    model.create(mPath, {"slug": "beta", "category": "Guides", "name": "Beta"})
+    fails = fails + assertEqStr("model.count", str(model.count(mPath)), "2")
+    fails = fails + assertEqStr("model.whereEq", str(len(model.whereEq(mPath, "category", "Systems"))), "1")
+    model.update(mPath, "alpha", {"slug": "alpha", "category": "Systems", "name": "Alpha v2"})
+    fails = fails + assertEqStr("model.find", model.find(mPath, "alpha")["name"], "Alpha v2")
+    model.destroy(mPath, "beta")
+    fails = fails + assertEqStr("model.destroy", str(model.count(mPath)), "1")
 
     if (fails > 0) {
         print("TOTAL_FAILS:", fails)
