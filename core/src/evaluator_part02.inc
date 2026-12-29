@@ -178,13 +178,40 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
             map->entries[Value::fromString("error")] = Value::fromString(r.error);
             return Value::fromMap(std::move(map));
         };
+        auto matchesToValue = [](const std::vector<nevaarize::stdlib::EditLineMatch>& matches) -> Value {
+            std::vector<Value> arr;
+            arr.reserve(matches.size());
+            for (const auto& m : matches) {
+                auto map = makeValueMap();
+                map->entries[Value::fromString("line")] = Value::fromInt(m.line);
+                map->entries[Value::fromString("text")] = Value::fromString(m.text);
+                arr.push_back(Value::fromMap(std::move(map)));
+            }
+            return Value::fromArray(std::move(arr));
+        };
+        auto arrayToStrings = [&](size_t idx) -> std::vector<std::string> {
+            std::vector<std::string> out;
+            if (idx >= args.size() || !args[idx].isArray() || !args[idx].arrayVal) return out;
+            const auto& arr = *args[idx].arrayVal;
+            out.reserve(arr.size());
+            for (const auto& v : arr) out.push_back(v.isString() && v.stringVal ? *v.stringVal : "");
+            return out;
+        };
         if (lowerMethod == "replaceexact") return editToValue(nevaarize::stdlib::editReplaceExact(argString(0), argString(1), argString(2)));
         if (lowerMethod == "replaceunique") return editToValue(nevaarize::stdlib::editReplaceUnique(argString(0), argString(1), argString(2)));
+        if (lowerMethod == "replacefirst") return editToValue(nevaarize::stdlib::editReplaceFirst(argString(0), argString(1), argString(2)));
+        if (lowerMethod == "replacelast") return editToValue(nevaarize::stdlib::editReplaceLast(argString(0), argString(1), argString(2)));
+        if (lowerMethod == "replacenth") return editToValue(nevaarize::stdlib::editReplaceNth(argString(0), argString(1), argString(2), argInt(3)));
+        if (lowerMethod == "replaceinrange") return editToValue(nevaarize::stdlib::editReplaceInRange(argString(0), argInt(1), argInt(2), argString(3), argString(4)));
+        if (lowerMethod == "replacebatch") return editToValue(nevaarize::stdlib::editReplaceBatch(argString(0), arrayToStrings(1), arrayToStrings(2)));
         if (lowerMethod == "previewreplace") return editToValue(nevaarize::stdlib::editPreviewReplace(argString(0), argString(1), argString(2)));
         if (lowerMethod == "replaceregex") return editToValue(nevaarize::stdlib::editReplaceRegex(argString(0), argString(1), argString(2)));
         if (lowerMethod == "replacerange") return editToValue(nevaarize::stdlib::editReplaceRange(argString(0), argInt(1), argInt(2), argString(3)));
         if (lowerMethod == "insertlines") return editToValue(nevaarize::stdlib::editInsertLines(argString(0), argInt(1), argString(2)));
         if (lowerMethod == "deleterange") return editToValue(nevaarize::stdlib::editDeleteRange(argString(0), argInt(1), argInt(2)));
+        if (lowerMethod == "countlines") return Value::fromInt(nevaarize::stdlib::editCountLines(argString(0)));
+        if (lowerMethod == "findlines") return matchesToValue(nevaarize::stdlib::editFindLines(argString(0), argString(1)));
+        if (lowerMethod == "findregexlines") return matchesToValue(nevaarize::stdlib::editFindRegexLines(argString(0), argString(1)));
         if (lowerMethod == "readlines") return Value::fromString(nevaarize::stdlib::editReadLines(argString(0), argInt(1), argInt(2)));
         if (lowerMethod == "difftext") return Value::fromString(nevaarize::stdlib::editDiffText(argString(0), argString(1), argString(2)));
         if (lowerMethod == "difffile") return Value::fromString(nevaarize::stdlib::editDiffFile(argString(0), argString(1)));

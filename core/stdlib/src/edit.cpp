@@ -97,6 +97,11 @@ bool writeFileAtomicWithMode(const std::string& path, const std::string& content
         ::unlink(tmpPath.c_str());
         return false;
     }
+    int dirFd = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (dirFd >= 0) {
+        ::fsync(dirFd);
+        ::close(dirFd);
+    }
     return true;
 }
 
@@ -429,6 +434,192 @@ EditResult editInsertLines(const std::string& path,
         return failResult(error);
     }
     return res;
+}
+
+EditResult editReplaceFirst(const std::string& path,
+                            const std::string& target,
+                            const std::string& replacement) {
+    return editReplaceNth(path, target, replacement, 1);
+}
+
+EditResult editReplaceLast(const std::string& path,
+                           const std::string& target,
+                           const std::string& replacement) {
+    return editReplaceNth(path, target, replacement, -1);
+}
+
+EditResult editReplaceNth(const std::string& path,
+                          const std::string& target,
+                          const std::string& replacement,
+                          int64_t occurrence) {
+    if (target.empty()) return failResult("Target string must not be empty");
+    if (occurrence == 0) return failResult("occurrence must be non-zero (1-indexed, or -1 for last)");
+    std::string oldText;
+    mode_t mode = 0644;
+    std::string error;
+    if (!readFileExact(path, oldText, mode, error)) return failResult(error);
+
+    std::vector<size_t> positions;
+    size_t pos = 0;
+    while ((pos = oldText.find(target, pos)) != std::string::npos) {
+        positions.push_back(pos);
+        pos += target.size();
+    }
+    if (positions.empty()) return failResult("Target string not found in " + path);
+
+    int64_t idx = occurrence > 0 ? occurrence - 1 : static_cast<int64_t>(positions.size()) + occurrence;
+    if (idx < 0 || static_cast<size_t>(idx) >= positions.size()) {
+        return failResult("occurrence " + std::to_string(occurrence) +
+                          " out of range (" + std::to_string(positions.size()) + " matches)");
+    }
+
+    size_t hit = positions[static_cast<size_t>(idx)];
+    std::string newText = oldText.substr(0, hit) + replacement + oldText.substr(hit + target.size());
+    EditResult res;
+    res.ok = true;
+    res.changed = (newText != oldText);
+    res.count = 1;
+    res.diff = editDiffText(oldText, newText, path);
+    if (res.changed && !writeFileAtomicWithMode(path, newText, mode, error)) {
+        return failResult(error);
+    }
+    return res;
+}
+
+EditResult editReplaceInRange(const std::string& path,
+                              int64_t startLine,
+                              int64_t endLine,
+                              const std::string& target,
+                              const std::string& replacement) {
+    if (target.empty()) return failResult("Target string must not be empty");
+    if (startLine <= 0 || endLine < startLine) {
+        return failResult("Invalid line range: startLine must be >= 1 and endLine >= startLine");
+    }
+    std::string oldText;
+    mode_t mode = 0644;
+    std::string error;
+    if (!readFileExact(path, oldText, mode, error)) return failResult(error);
+
+    bool crlf = hasCrlf(oldText);
+    bool trailing = false;
+    std::vector<std::string> lines = splitLinesNormalized(oldText, trailing);
+    if (static_cast<size_t>(endLine) > lines.size()) {
+        return failResult("Line range exceeds file length (" + std::to_string(lines.size()) + ")");
+    }
+
+    std::vector<std::string> sub(lines.begin() + (startLine - 1), lines.begin() + endLine);
+    std::string subText = joinLinesWithEnding(sub, crlf, false);
+    int64_t count = countOccurrences(subText, target);
+    if (count == 0) {
+        return failResult("Target string not found in lines " +
+                          std::to_string(startLine) + ".." + std::to_string(endLine));
+    }
+
+    std::string replacedSub = replaceAllLiteral(subText, target, replacement);
+    bool repTrailing = false;
+    std::vector<std::string> repLines = splitLinesNormalized(replacedSub, repTrailing);
+    if (replacedSub.empty()) repLines.clear();
+
+    std::vector<std::string> updated;
+    updated.reserve(lines.size() - sub.size() + repLines.size());
+    for (int64_t i = 0; i < startLine - 1; ++i) updated.push_back(lines[static_cast<size_t>(i)]);
+    for (const auto& l : repLines) updated.push_back(l);
+    for (size_t i = static_cast<size_t>(endLine); i < lines.size(); ++i) updated.push_back(lines[i]);
+
+    std::string newText = joinLinesWithEnding(updated, crlf, trailing);
+    EditResult res;
+    res.ok = true;
+    res.changed = (newText != oldText);
+    res.count = count;
+    res.diff = editDiffText(oldText, newText, path);
+    if (res.changed && !writeFileAtomicWithMode(path, newText, mode, error)) {
+        return failResult(error);
+    }
+    return res;
+}
+
+EditResult editReplaceBatch(const std::string& path,
+                            const std::vector<std::string>& targets,
+                            const std::vector<std::string>& replacements) {
+    if (targets.empty()) return failResult("targets array must not be empty");
+    if (targets.size() != replacements.size()) {
+        return failResult("targets and replacements must have the same length");
+    }
+    std::string oldText;
+    mode_t mode = 0644;
+    std::string error;
+    if (!readFileExact(path, oldText, mode, error)) return failResult(error);
+
+    std::string current = oldText;
+    int64_t totalCount = 0;
+    for (size_t i = 0; i < targets.size(); ++i) {
+        if (targets[i].empty()) {
+            return failResult("Batch target at index " + std::to_string(i) + " must not be empty");
+        }
+        int64_t c = countOccurrences(current, targets[i]);
+        if (c == 0) {
+            return failResult("Batch target at index " + std::to_string(i) + " not found in " + path);
+        }
+        current = replaceAllLiteral(current, targets[i], replacements[i]);
+        totalCount += c;
+    }
+
+    EditResult res;
+    res.ok = true;
+    res.changed = (current != oldText);
+    res.count = totalCount;
+    res.diff = editDiffText(oldText, current, path);
+    if (res.changed && !writeFileAtomicWithMode(path, current, mode, error)) {
+        return failResult(error);
+    }
+    return res;
+}
+
+int64_t editCountLines(const std::string& path) {
+    std::string text;
+    mode_t mode = 0644;
+    std::string error;
+    if (!readFileExact(path, text, mode, error)) return -1;
+    bool trailing = false;
+    return static_cast<int64_t>(splitLinesNormalized(text, trailing).size());
+}
+
+std::vector<EditLineMatch> editFindLines(const std::string& path,
+                                         const std::string& needle) {
+    std::vector<EditLineMatch> out;
+    if (needle.empty()) return out;
+    std::string text;
+    mode_t mode = 0644;
+    std::string error;
+    if (!readFileExact(path, text, mode, error)) return out;
+    bool trailing = false;
+    std::vector<std::string> lines = splitLinesNormalized(text, trailing);
+    for (size_t i = 0; i < lines.size(); ++i) {
+        if (lines[i].find(needle) != std::string::npos) {
+            out.push_back({static_cast<int64_t>(i + 1), lines[i]});
+        }
+    }
+    return out;
+}
+
+std::vector<EditLineMatch> editFindRegexLines(const std::string& path,
+                                              const std::string& pattern) {
+    std::vector<EditLineMatch> out;
+    if (pattern.empty()) return out;
+    std::string text;
+    mode_t mode = 0644;
+    std::string error;
+    if (!readFileExact(path, text, mode, error)) return out;
+    bool trailing = false;
+    std::vector<std::string> lines = splitLinesNormalized(text, trailing);
+    for (size_t i = 0; i < lines.size(); ++i) {
+        auto m = regexSearch(pattern, lines[i]);
+        if (!m.ok) return {};
+        if (m.matched) {
+            out.push_back({static_cast<int64_t>(i + 1), lines[i]});
+        }
+    }
+    return out;
 }
 
 EditResult editDeleteRange(const std::string& path,

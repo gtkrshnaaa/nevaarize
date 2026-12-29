@@ -197,8 +197,10 @@ void GrammarChecker::initBuiltins() {
         "spawn", "await", "status", "istask", "free"
     });
     addMethods("edit", {
-        "replaceexact", "replaceunique", "previewreplace", "replaceregex",
-        "replacerange", "insertlines", "deleterange", "readlines",
+        "replaceexact", "replaceunique", "replacefirst", "replacelast",
+        "replacenth", "replaceinrange", "replacebatch", "previewreplace",
+        "replaceregex", "replacerange", "insertlines", "deleterange",
+        "countlines", "findlines", "findregexlines", "readlines",
         "difftext", "difffile"
     });
     addMethods("regex", {

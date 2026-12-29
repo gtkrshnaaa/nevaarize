@@ -1185,6 +1185,14 @@ extern "C" void* jit_edit_delete_range(const char* path, int64_t startLine, int6
 extern "C" void* jit_edit_read_lines(const char* path, int64_t startLine, int64_t endLine);
 extern "C" void* jit_edit_diff_text(const char* oldText, const char* newText, const char* label);
 extern "C" void* jit_edit_diff_file(const char* path, const char* newText);
+extern "C" void* jit_edit_replace_first(const char* path, const char* target, const char* replacement);
+extern "C" void* jit_edit_replace_last(const char* path, const char* target, const char* replacement);
+extern "C" void* jit_edit_replace_nth(const char* path, const char* target, const char* replacement, int64_t n);
+extern "C" void* jit_edit_replace_in_range(const char* path, int64_t startLine, int64_t endLine, const char* target, const char* replacement);
+extern "C" void* jit_edit_replace_batch(const char* path, void* targetsPtr, void* replacementsPtr);
+extern "C" int64_t jit_edit_count_lines(const char* path);
+extern "C" void* jit_edit_find_lines(const char* path, const char* needle);
+extern "C" void* jit_edit_find_regex_lines(const char* path, const char* pattern);
 
 extern "C" [[noreturn]] void jit_throw_arithmetic_error(int64_t isOverflow);
 

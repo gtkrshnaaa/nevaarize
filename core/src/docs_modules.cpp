@@ -697,18 +697,27 @@ Result map keys: ok (bool), changed (bool), count (int), diff (string), error (s
 Methods:
 - replaceExact(path, target, replacement): atomic literal replace-all; fails if target missing
 - replaceUnique(path, target, replacement): atomic replace requiring exactly 1 match
+- replaceFirst(path, target, replacement): atomic replace of first match only
+- replaceLast(path, target, replacement): atomic replace of last match only
+- replaceNth(path, target, replacement, n): atomic 1-indexed match replace (-1 for last)
+- replaceInRange(path, startLine, endLine, target, replacement): scoped literal replace
+- replaceBatch(path, targets, replacements): all-or-nothing atomic multi-edit
 - previewReplace(path, target, replacement): dry-run returning count and unified diff
 - replaceRegex(path, pattern, replacement): atomic bounded regex replace with diff
 - replaceRange(path, startLine, endLine, replacement): replace 1-indexed inclusive lines
 - insertLines(path, afterLine, text): insert lines after line N (0 inserts at top)
 - deleteRange(path, startLine, endLine): delete 1-indexed inclusive lines
+- countLines(path): return line count or -1 on error
+- findLines(path, needle): return array of {line, text} matching literal substring
+- findRegexLines(path, pattern): return array of {line, text} matching bounded regex
 - readLines(path, startLine, endLine): return numbered slice (endLine <= 0 reads to EOF)
 - diffText(oldText, newText, label): return unified diff string
 - diffFile(path, newText): return unified diff comparing file on disk against newText
 
 Registered method names (case-insensitive):
-deleterange difffile difftext insertlines previewreplace readlines
-replaceexact replacerange replaceregex replaceunique
+countlines deleterange difffile difftext findlines findregexlines insertlines
+previewreplace readlines replacebatch replaceexact replacefirst replaceinrange
+replacelast replacenth replacerange replaceregex replaceunique
 
 Example:
   import stdlib edit as ed
