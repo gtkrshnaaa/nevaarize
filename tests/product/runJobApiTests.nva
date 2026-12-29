@@ -1,0 +1,406 @@
+// End-to-end verification for the durable /v1/jobs product API harness.
+
+import stdlib http as http
+import stdlib io as io
+import stdlib json as json
+import stdlib orchestrator as orch
+import stdlib string as s
+import stdlib system as sys
+import stdlib time as tm
+
+TOKEN: string = "test-token-176-strong-api"
+
+function writeFixtureJob(storeDir: string, jobId: string, state: string, script: string): void {
+    jobsDir: string = sys.join(storeDir, "jobs")
+    jobDir: string = sys.join(jobsDir, jobId)
+    sys.mkdirAll(jobDir)
+    io.WriteFile(sys.join(jobDir, "script.nva"), script)
+    startedAt: string = "0"
+    if (state == "running") {
+        startedAt = "1700000000001"
+    }
+    meta: string = "version=1\nid=" + jobId + "\nstate=" + state + "\nidempotencyKey=\ncreatedAt=1700000000000\nstartedAt=" + startedAt + "\nfinishedAt=0\nexitCode=-1\ntimeoutMs=5000\nmaxOutputBytes=1048576\ncancelGraceMs=1000\ntimedOut=0\ncancelled=0\ncancelRequested=0\nstdout=\nstderr=\nerror=\n"
+    io.WriteFile(sys.join(jobsDir, jobId + ".job"), meta)
+}
+
+function startService(binary: string, service: string, storeDir: string): int {
+    sys.setEnv("NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL", "1")
+    job: int = orch.create(binary, [service])
+    orch.setEnv(job, "NEVAARIZE_HTTP_BIND_ADDR", "127.0.0.1")
+    orch.setEnv(job, "NEVAARIZE_JOB_API_TOKEN", TOKEN)
+    orch.setEnv(job, "NEVAARIZE_JOB_API_DIR", storeDir)
+    orch.setEnv(job, "NEVAARIZE_JOB_API_PORT", "0")
+    orch.setEnv(job, "NEVAARIZE_JOB_API_MAX_CONCURRENT", "1")
+    orch.setEnv(job, "NEVAARIZE_JOB_API_MAX_QUEUE", "1")
+    orch.setEnv(job, "NEVAARIZE_JOB_API_DEFAULT_TIMEOUT_MS", "8000")
+    orch.setEnv(job, "NEVAARIZE_JOB_API_MAX_SCRIPT_BYTES", "128")
+    orch.start(job)
+    return job
+}
+
+function waitPort(job: int, timeoutMs: int): int {
+    deadline: int = int(tm.millis()) + timeoutMs
+    buf: string = ""
+    while (int(tm.millis()) < deadline) {
+        chunk: string = orch.readStdout(job, 4096)
+        if (len(chunk) > 0) {
+            buf = buf + chunk
+            idx: int = s.indexOf(buf, "\n")
+            if (idx > 0) {
+                line: string = s.trim(s.substring(buf, 0, idx))
+                if (len(line) > 0) {
+                    return int(line)
+                }
+            }
+        }
+        tm.sleep(20)
+    }
+    return -1
+}
+
+function httpCall(port: int, method: string, path: string, headers: any, body: string) {
+    url: string = "http://127.0.0.1:" + str(port) + path
+    return http.Request(method, url, headers, body, 5000)
+}
+
+function parseObj(body: string): any {
+    if (len(s.trim(body)) == 0) {
+        return {}
+    }
+    p = json.ParseJSONString(body)
+    if (int(type(p)) == 6) {
+        return p
+    }
+    return {}
+}
+
+function waitJob(port: int, jobId: string, want1: string, want2: string, timeoutMs: int): any {
+    deadline: int = int(tm.millis()) + timeoutMs
+    last: any = {}
+    hdrs = {"Authorization": "Bearer " + TOKEN}
+    while (int(tm.millis()) < deadline) {
+        res = httpCall(port, "GET", "/v1/jobs/" + jobId, hdrs, "")
+        if (int(res["status"]) == 200) {
+            last = parseObj(str(res["body"]))
+            st: string = str(last["state"])
+            if (st == want1 || (len(want2) > 0 && st == want2)) {
+                return last
+            }
+        }
+        tm.sleep(50)
+    }
+    return last
+}
+
+function stopService(job: int) {
+    orch.signal(job, 15)
+    st = orch.wait(job, 10000)
+    out: string = orch.readStdout(job, -1)
+    err: string = orch.readStderr(job, -1)
+    orch.close(job)
+    return {"rc": int(st["exitCode"]), "out": out, "err": err}
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    args = sys.args()
+    if (len(args) >= 2 && args[0] == "--bin") {
+        binary = str(args[1])
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    service: string = sys.join(root, "services/jobApi/service.nva")
+    if (sys.fileExists(binary) != 1 || sys.fileExists(service) != 1) {
+        print("[FAIL] missing binary or service")
+        sys.exit(1)
+    }
+
+    tmp: string = sys.join(sys.tempDir(), "nva_job_api_" + str(sys.pid()))
+    sys.removeAll(tmp)
+    storeDir: string = sys.join(tmp, "store")
+    writeFixtureJob(storeDir, "job-interrupted", "running", "print(\"never\")\n")
+    writeFixtureJob(storeDir, "job-resumed", "queued", "print(\"resumed-job\")\n")
+
+    passed: int = 0
+    total: int = 0
+
+    authHdr = {"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"}
+    apiKeyHdr = {"X-API-Key": TOKEN}
+
+    job: int = startService(binary, service, storeDir)
+    port: int = waitPort(job, 10000)
+    total = total + 1
+    if (port > 0) {
+        passed = passed + 1
+        print("[PASS] service starts and prints bound port")
+    } else {
+        print("[FAIL] service did not bind port")
+        stopService(job)
+        sys.removeAll(tmp)
+        sys.exit(1)
+    }
+
+    rHealth = httpCall(port, "GET", "/healthz", {}, "")
+    total = total + 1
+    if (int(rHealth["status"]) == 200 && str(parseObj(str(rHealth["body"]))["status"]) == "ok") {
+        passed = passed + 1
+        print("[PASS] public /healthz returns ok")
+    } else {
+        print("[FAIL] /healthz")
+    }
+
+    rReady = httpCall(port, "GET", "/readyz", {}, "")
+    total = total + 1
+    if (int(rReady["status"]) == 200 && str(parseObj(str(rReady["body"]))["status"]) == "ready") {
+        passed = passed + 1
+        print("[PASS] public /readyz returns ready")
+    } else {
+        print("[FAIL] /readyz")
+    }
+
+    rNoAuth = httpCall(port, "GET", "/v1/jobs", {}, "")
+    env1 = parseObj(str(rNoAuth["body"]))
+    total = total + 1
+    if (int(rNoAuth["status"]) == 401 && str(env1["error"]["code"]) == "unauthorized" && len(str(env1["requestId"])) > 0) {
+        passed = passed + 1
+        print("[PASS] missing auth returns stable 401 error envelope with requestId")
+    } else {
+        print("[FAIL] missing auth")
+    }
+
+    rBadAuth = httpCall(port, "GET", "/v1/jobs", {"Authorization": "Bearer invalid-bearer-token"}, "")
+    bBad: string = str(rBadAuth["body"])
+    total = total + 1
+    if (int(rBadAuth["status"]) == 401 && s.contains(bBad, "invalid-bearer-token") == 0 && s.contains(bBad, TOKEN) == 0) {
+        passed = passed + 1
+        print("[PASS] invalid bearer token rejected without credential echo")
+    } else {
+        print("[FAIL] invalid bearer echo")
+    }
+
+    rApiKey = httpCall(port, "GET", "/v1/jobs", {"X-API-Key": TOKEN, "X-Request-Id": "req-list-1"}, "")
+    total = total + 1
+    if (int(rApiKey["status"]) == 200) {
+        passed = passed + 1
+        print("[PASS] X-API-Key auth accepts list request")
+    } else {
+        print("[FAIL] X-API-Key auth")
+    }
+
+    rBadJson = httpCall(port, "POST", "/v1/jobs", authHdr, "{bad json")
+    total = total + 1
+    if (int(rBadJson["status"]) == 400 && str(parseObj(str(rBadJson["body"]))["error"]["code"]) == "invalid_json") {
+        passed = passed + 1
+        print("[PASS] invalid JSON request body rejected with 400")
+    } else {
+        print("[FAIL] invalid json")
+    }
+
+    rNoScript = httpCall(port, "POST", "/v1/jobs", authHdr, json.Stringify({"timeoutMs": 1000}))
+    total = total + 1
+    if (int(rNoScript["status"]) == 400 && str(parseObj(str(rNoScript["body"]))["error"]["code"]) == "invalid_request") {
+        passed = passed + 1
+        print("[PASS] missing script rejected with 400")
+    } else {
+        print("[FAIL] missing script")
+    }
+
+    rOver = httpCall(port, "POST", "/v1/jobs", authHdr, json.Stringify({"script": "x = \"" + s.repeat("a", 160) + "\"\n"}))
+    total = total + 1
+    if (int(rOver["status"]) == 400 && str(parseObj(str(rOver["body"]))["error"]["code"]) == "invalid_script") {
+        passed = passed + 1
+        print("[PASS] oversized script is rejected by max script bytes limit")
+    } else {
+        print("[FAIL] oversized script")
+    }
+
+    recInt = waitJob(port, "job-interrupted", "failed", "", 3000)
+    total = total + 1
+    if (str(recInt["state"]) == "failed" && str(recInt["error"]) == "service_restarted") {
+        passed = passed + 1
+        print("[PASS] interrupted running job is marked failed after restart")
+    } else {
+        print("[FAIL] interrupted job")
+    }
+
+    recRes = waitJob(port, "job-resumed", "succeeded", "", 5000)
+    total = total + 1
+    if (str(recRes["stdout"]) == "resumed-job\n") {
+        passed = passed + 1
+        print("[PASS] queued job from durable store is resumed after restart")
+    } else {
+        print("[FAIL] resumed job")
+    }
+
+    slowSrc: string = "import stdlib time as t\nt.sleep(1500)\nprint(\"slow-finished\")\n"
+    rSlow = httpCall(port, "POST", "/v1/jobs", authHdr, json.Stringify({"script": slowSrc, "timeoutMs": 5000}))
+    slowId: string = str(parseObj(str(rSlow["body"]))["id"])
+    total = total + 1
+    if (int(rSlow["status"]) == 202 && s.startsWith(slowId, "job-") == 1) {
+        passed = passed + 1
+        print("[PASS] POST /v1/jobs returns 202 for slow job")
+    } else {
+        print("[FAIL] submit slow job")
+    }
+
+    waitJob(port, slowId, "running", "", 3000)
+    rQ = httpCall(port, "POST", "/v1/jobs", authHdr, json.Stringify({"script": "print(\"queued-job\")\n"}))
+    queuedId: string = str(parseObj(str(rQ["body"]))["id"])
+    total = total + 1
+    if (int(rQ["status"]) == 202 && s.startsWith(queuedId, "job-") == 1) {
+        passed = passed + 1
+        print("[PASS] second job is accepted into bounded queue")
+    } else {
+        print("[FAIL] queued job submit")
+    }
+
+    r429 = httpCall(port, "POST", "/v1/jobs", authHdr, json.Stringify({"script": "print(\"overloaded\")\n"}))
+    total = total + 1
+    if (int(r429["status"]) == 429 && str(parseObj(str(r429["body"]))["error"]["code"]) == "overloaded") {
+        passed = passed + 1
+        print("[PASS] full queue rejects with 429 overloaded")
+    } else {
+        print("[FAIL] 429 overloaded")
+    }
+
+    rCancelQ = httpCall(port, "DELETE", "/v1/jobs/" + queuedId, {"Authorization": "Bearer " + TOKEN}, "")
+    total = total + 1
+    if (int(rCancelQ["status"]) == 200 && str(parseObj(str(rCancelQ["body"]))["state"]) == "cancelled") {
+        passed = passed + 1
+        print("[PASS] cancel queued job transitions immediately to cancelled")
+    } else {
+        print("[FAIL] cancel queued")
+    }
+
+    rCancelS = httpCall(port, "DELETE", "/v1/jobs/" + slowId, {"Authorization": "Bearer " + TOKEN}, "")
+    total = total + 1
+    if (int(rCancelS["status"]) == 202 && parseObj(str(rCancelS["body"]))["cancelRequested"]) {
+        passed = passed + 1
+        print("[PASS] cancel running job returns 202 with cancelRequested")
+    } else {
+        print("[FAIL] cancel running")
+    }
+
+    slowDone = waitJob(port, slowId, "cancelled", "", 5000)
+    total = total + 1
+    if (str(slowDone["state"]) == "cancelled") {
+        passed = passed + 1
+        print("[PASS] running job reaches cancelled state")
+    } else {
+        print("[FAIL] slow cancelled")
+    }
+
+    idemHdr = {"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json", "Idempotency-Key": "idem-hello-1"}
+    rHello = httpCall(port, "POST", "/v1/jobs", idemHdr, json.Stringify({"script": "print(\"hello-from-job\")\n", "timeoutMs": 5000}))
+    helloId: string = str(parseObj(str(rHello["body"]))["id"])
+    helloDone = waitJob(port, helloId, "succeeded", "", 5000)
+    total = total + 1
+    if (int(rHello["status"]) == 202 && str(helloDone["stdout"]) == "hello-from-job\n" && int(helloDone["exitCode"]) == 0) {
+        passed = passed + 1
+        print("[PASS] worker executes script with cap mask 0 and captures stdout")
+    } else {
+        print("[FAIL] hello job")
+    }
+
+    rReplay = httpCall(port, "POST", "/v1/jobs", idemHdr, json.Stringify({"script": "print(\"different\")\n"}))
+    total = total + 1
+    if (int(rReplay["status"]) == 200 && str(parseObj(str(rReplay["body"]))["id"]) == helloId) {
+        passed = passed + 1
+        print("[PASS] idempotency key replays existing job with 200")
+    } else {
+        print("[FAIL] idempotency replay")
+    }
+
+    rMiss = httpCall(port, "GET", "/v1/jobs/job-missing", {"Authorization": "Bearer " + TOKEN}, "")
+    total = total + 1
+    if (int(rMiss["status"]) == 404 && str(parseObj(str(rMiss["body"]))["error"]["code"]) == "not_found") {
+        passed = passed + 1
+        print("[PASS] unknown job returns 404 not_found")
+    } else {
+        print("[FAIL] unknown job 404")
+    }
+
+    rTrav = httpCall(port, "GET", "/v1/jobs/..%2f..%2fetc%2fpasswd", {"Authorization": "Bearer " + TOKEN}, "")
+    total = total + 1
+    if (int(rTrav["status"]) == 404 && str(parseObj(str(rTrav["body"]))["error"]["code"]) == "not_found") {
+        passed = passed + 1
+        print("[PASS] encoded path traversal job ID returns 404 not_found")
+    } else {
+        print("[FAIL] path traversal 404")
+    }
+
+    rMetrics = httpCall(port, "GET", "/metrics", apiKeyHdr, "")
+    total = total + 1
+    if (int(rMetrics["status"]) == 200 && s.contains(str(rMetrics["body"]), "job_api_up 1") == 1 && s.contains(str(rMetrics["body"]), "job_api_jobs_submitted_total") == 1) {
+        passed = passed + 1
+        print("[PASS] authenticated /metrics exposes Prometheus counters")
+    } else {
+        print("[FAIL] /metrics")
+    }
+
+    rMetricsNo = httpCall(port, "GET", "/metrics", {}, "")
+    total = total + 1
+    if (int(rMetricsNo["status"]) == 401) {
+        passed = passed + 1
+        print("[PASS] metrics rejects unauthenticated requests")
+    } else {
+        print("[FAIL] unauth /metrics")
+    }
+
+    stop1 = stopService(job)
+    total = total + 1
+    if (int(stop1["rc"]) == 0 && s.contains(str(stop1["err"]), "job-api-stopped") == 1) {
+        passed = passed + 1
+        print("[PASS] SIGTERM triggers graceful service shutdown")
+    } else {
+        print("[FAIL] graceful shutdown rc=", stop1["rc"])
+    }
+    total = total + 1
+    if (s.contains(str(stop1["out"]), TOKEN) == 0 && s.contains(str(stop1["err"]), TOKEN) == 0) {
+        passed = passed + 1
+        print("[PASS] service stdout and logs do not expose configured API token")
+    } else {
+        print("[FAIL] token leaked in logs")
+    }
+
+    job2: int = startService(binary, service, storeDir)
+    port2: int = waitPort(job2, 10000)
+    total = total + 1
+    if (port2 > 0) {
+        passed = passed + 1
+        print("[PASS] service restarts against durable store")
+        rSurv = httpCall(port2, "GET", "/v1/jobs/" + helloId, {"Authorization": "Bearer " + TOKEN}, "")
+        surv = parseObj(str(rSurv["body"]))
+        total = total + 1
+        if (int(rSurv["status"]) == 200 && str(surv["state"]) == "succeeded" && str(surv["stdout"]) == "hello-from-job\n") {
+            passed = passed + 1
+            print("[PASS] completed job survives service restart with output intact")
+        } else {
+            print("[FAIL] job survived restart")
+        }
+        stop2 = stopService(job2)
+        total = total + 1
+        if (int(stop2["rc"]) == 0) {
+            passed = passed + 1
+            print("[PASS] restarted service shuts down cleanly")
+        } else {
+            print("[FAIL] restarted stop")
+        }
+    } else {
+        print("[FAIL] restart failed")
+        stopService(job2)
+    }
+
+    sys.removeAll(tmp)
+    print("Summary:", str(passed) + "/" + str(total), "product checks passed")
+    if (passed == total) {
+        print("[PASS] product suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()
