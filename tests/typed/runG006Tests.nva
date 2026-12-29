@@ -1,0 +1,109 @@
+// G006 expanded static type system test suite (positive, negative, runtime).
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+
+function main(): int {
+    root: string = sys.cwd()
+    bin: string = sys.join(root, "bin/nevaarize")
+    if (sys.fileExists(bin) != 1) {
+        print("[FAIL] binary missing:", bin)
+        sys.exit(1)
+    }
+
+    tmpDir: string = sys.join(sys.tempDir(), "nva-g006-" + str(sys.pid()))
+    sys.mkdirAll(tmpDir)
+
+    posNames = ["void_and_nil_narrowing", "result_ok_and_err", "sized_primitives", "tuple_return_and_destructure", "tagged_enum_variants"]
+    posCode = [
+        "function greet(name: string): void {\n    print(name)\n}\nfunction lookup(id: int): string? {\n    if (id == 1) {\n        return \"ok\"\n    }\n    return nil\n}\nres: string? = lookup(1)\nif (res != nil) {\n    s: string = res\n    greet(s)\n}\n",
+        "function divide(a: int, b: int): result<int, string> {\n    if (b == 0) {\n        return err(\"zero\")\n    }\n    return ok(a / b)\n}\nr1: result<int, string> = divide(20, 4)\nr2: result<int, string> = divide(20, 0)\nprint(r1.isOk(), r1.value(), r2.isOk(), r2.error())\n",
+        "a: i32 = 120\nb: u32 = 400\nc: u64 = 9000\nd: f32 = 2.5\ne: byte = 250\nprint(a, b, c, d, e)\n",
+        "function pair(a: int, b: int): (int, int) {\n    return [a + b, a - b]\n}\nsumVal, diffVal = pair(10, 3)\nprint(sumVal, diffVal)\n",
+        "enum JobState {\n    queued,\n    running(workerId: int),\n    done(exitCode: int)\n}\ns0: JobState = JobState.queued\ns1: JobState = JobState.running(7)\ns2: JobState = JobState.done(0)\nprint(s0[1], s1[1], s1[2], s2[1], s2[2])\n"
+    ]
+    posOut = ["ok", "1 5 0 zero", "120 400 9000 2.5 250", "13 7", "queued running 7 done 0"]
+
+    negNames = [
+        "void_return_value", "void_nullable_rejected", "nil_to_non_nullable",
+        "nullable_without_narrow", "byte_range_overflow", "u32_negative_literal",
+        "u64_negative_literal", "i32_overflow_literal", "tuple_arity_mismatch",
+        "tuple_return_arity_mismatch", "enum_unknown_variant",
+        "enum_variant_arity_mismatch", "enum_variant_type_mismatch"
+    ]
+    negCode = [
+        "function f(): void {\n    return 1\n}\n",
+        "function f(): void? {\n}\n",
+        "x: int = nil\n",
+        "x: string? = nil\ny: string = x\n",
+        "b: byte = 300\n",
+        "u: u32 = -5\n",
+        "u: u64 = -1\n",
+        "v: i32 = 3000000000\n",
+        "function pair(): (int, int) {\n    return [1, 2]\n}\na, b, c = pair()\n",
+        "function pair(): (int, int) {\n    return [1, 2, 3]\n}\n",
+        "enum State {\n    idle\n}\ns: State = State.missing\n",
+        "enum State {\n    running(workerId: int)\n}\ns: State = State.running(1, 2)\n",
+        "enum State {\n    running(workerId: int)\n}\ns: State = State.running(\"bad\")\n"
+    ]
+    negErr = [
+        "Void function cannot return a value",
+        "Type 'void' cannot be nullable",
+        "Type mismatch in binding 'x'",
+        "Type mismatch in binding 'y'",
+        "out of range for 'byte'",
+        "out of range for 'u32'",
+        "out of range for 'u64'",
+        "out of range for 'i32'",
+        "Tuple destructuring arity mismatch",
+        "Tuple literal arity mismatch",
+        "Enum 'State' has no variant 'missing'",
+        "expects 1 argument(s), got 2",
+        "expects 'int', got 'string'"
+    ]
+
+    passed: int = 0
+    total: int = 0
+    i: int = 0
+    while (i < len(posNames)) {
+        fp: string = sys.join(tmpDir, posNames[i] + ".nva")
+        io.WriteFile(fp, posCode[i])
+        total = total + 1
+        g = sys.runProcess(bin, ["-grammar", fp], "", 30000)
+        r = sys.runProcess(bin, [fp], "", 30000)
+        if (int(g["exitCode"]) == 0 && int(r["exitCode"]) == 0 && s.trim(str(r["stdout"])) == posOut[i]) {
+            print("[PASS] pos/" + posNames[i])
+            passed = passed + 1
+        } else {
+            print("[FAIL] pos/" + posNames[i])
+        }
+        i = i + 1
+    }
+
+    i = 0
+    while (i < len(negNames)) {
+        fp: string = sys.join(tmpDir, negNames[i] + ".nva")
+        io.WriteFile(fp, negCode[i])
+        total = total + 1
+        g = sys.runProcess(bin, ["-grammar", fp], "", 30000)
+        comb: string = str(g["stdout"]) + str(g["stderr"])
+        if (int(g["exitCode"]) != 0 && s.contains(comb, negErr[i]) == 1) {
+            print("[PASS] neg/" + negNames[i])
+            passed = passed + 1
+        } else {
+            print("[FAIL] neg/" + negNames[i])
+        }
+        i = i + 1
+    }
+
+    sys.removeAll(tmpDir)
+    print("[SUMMARY] G006 suite:", str(passed) + "/" + str(total))
+    if (passed == total) {
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

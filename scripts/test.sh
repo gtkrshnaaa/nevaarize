@@ -169,7 +169,7 @@ case "$MODE" in
 
     all)
         echo "[*] Running dependency guard, clean build, smoke check, and core golden/negative tests..."
-        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture && ./bin/nevaarize tests/docs/runDocsTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/docs/runLanguageHygiene.nva && ./bin/nevaarize tests/goals/auditGoals.nva && python3 benchmarks/catalog/audit_catalog.py && python3 tests/benchmarks/run_benchmark_matrix_tests.py && python3 tests/installer/run_install_tests.py --installer scripts/install.sh && ./bin/nevaarize tests/validator/runValidatorTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/diagnostics/runDiagnosticsTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/tooling/runFormatterTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/tooling/runRegexTests.nva --bin ./bin/nevaarize && python3 tests/tooling/run_debug_tooling_tests.py --bin ./bin/nevaarize && python3 tests/orchestrator/run_orchestrator_tests.py --bin ./bin/nevaarize && python3 tests/sandbox/run_sandbox_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_stdlib_expansion_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_json_property_tests.py --bin ./bin/nevaarize && python3 tests/resources/run_resource_budget_tests.py --bin ./bin/nevaarize && python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize && python3 tests/packaging/run_package_tests.py && python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize && python3 tests/backend/run_http_extensions_tests.py --bin ./bin/nevaarize && python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize && python3 tests/lsp/run_lsp_extended_tests.py --bin ./bin/nevaarize && python3 tests/product/run_job_api_tests.py --bin ./bin/nevaarize && ./bin/nevaarize tests/backlog/runBacklogAudit.nva --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture && ./bin/nevaarize tests/docs/runDocsTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/docs/runLanguageHygiene.nva && ./bin/nevaarize tests/goals/auditGoals.nva && python3 benchmarks/catalog/audit_catalog.py && python3 tests/benchmarks/run_benchmark_matrix_tests.py && python3 tests/installer/run_install_tests.py --installer scripts/install.sh && ./bin/nevaarize tests/validator/runValidatorTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/diagnostics/runDiagnosticsTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/tooling/runFormatterTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/tooling/runRegexTests.nva --bin ./bin/nevaarize && python3 tests/tooling/run_debug_tooling_tests.py --bin ./bin/nevaarize && python3 tests/orchestrator/run_orchestrator_tests.py --bin ./bin/nevaarize && ./bin/nevaarize tests/sandbox/runSandboxTests.nva --bin ./bin/nevaarize && python3 tests/stdlib/run_stdlib_expansion_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_json_property_tests.py --bin ./bin/nevaarize && python3 tests/resources/run_resource_budget_tests.py --bin ./bin/nevaarize && python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize && python3 tests/packaging/run_package_tests.py && python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize && python3 tests/backend/run_http_extensions_tests.py --bin ./bin/nevaarize && python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize && python3 tests/lsp/run_lsp_extended_tests.py --bin ./bin/nevaarize && python3 tests/product/run_job_api_tests.py --bin ./bin/nevaarize && ./bin/nevaarize tests/backlog/runBacklogAudit.nva --bin ./bin/nevaarize"
         echo "[OK] Default verification finished successfully."
         ;;
 
@@ -383,7 +383,7 @@ case "$MODE" in
         ;;
 
     typed)
-        run_sandbox bash -c "python3 tests/typed/run_typed_tests.py && python3 tests/typed/run_g006_tests.py && python3 tests/typed/run_typed_torture.py && python3 tests/typed/run_typed_benchmark.py"
+        run_sandbox bash -c "python3 tests/typed/run_typed_tests.py && ./bin/nevaarize tests/typed/runG006Tests.nva && ./bin/nevaarize tests/typed/runTypedTorture.nva && python3 tests/typed/run_typed_benchmark.py"
         echo "[OK] G005/G006 optional static typed mode verification passed."
         ;;
 
@@ -408,7 +408,7 @@ case "$MODE" in
         ;;
 
     sandbox)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/sandbox/run_sandbox_tests.py --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && ./bin/nevaarize tests/sandbox/runSandboxTests.nva --bin ./bin/nevaarize"
         echo "[OK] Capability and process sandbox verification passed."
         ;;
 
@@ -583,8 +583,8 @@ case "$MODE" in
             ./bin/nevaarize tests/docs/runLanguageHygiene.nva
             ./bin/nevaarize tests/goals/auditGoals.nva
             python3 tests/typed/run_typed_tests.py
-            python3 tests/typed/run_g006_tests.py
-            python3 tests/typed/run_typed_torture.py
+            ./bin/nevaarize tests/typed/runG006Tests.nva
+            ./bin/nevaarize tests/typed/runTypedTorture.nva
             python3 tests/typed/run_typed_benchmark.py
             python3 benchmarks/catalog/audit_catalog.py
             python3 tests/benchmarks/run_benchmark_matrix_tests.py
@@ -597,7 +597,7 @@ case "$MODE" in
             ./bin/nevaarize tests/tooling/runRegexTests.nva --bin ./bin/nevaarize
             python3 tests/tooling/run_debug_tooling_tests.py --bin ./bin/nevaarize
             python3 tests/orchestrator/run_orchestrator_tests.py --bin ./bin/nevaarize
-            python3 tests/sandbox/run_sandbox_tests.py --bin ./bin/nevaarize
+            ./bin/nevaarize tests/sandbox/runSandboxTests.nva --bin ./bin/nevaarize
             python3 tests/stdlib/run_stdlib_expansion_tests.py --bin ./bin/nevaarize
             python3 tests/stdlib/run_json_property_tests.py --bin ./bin/nevaarize
             python3 tests/resources/run_resource_budget_tests.py --bin ./bin/nevaarize

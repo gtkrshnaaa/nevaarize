@@ -1,0 +1,60 @@
+// G005 typed mode torture and adversarial boundary tests.
+
+import stdlib io as io
+import stdlib system as sys
+
+function main(): int {
+    root: string = sys.cwd()
+    bin: string = sys.join(root, "bin/nevaarize")
+    if (sys.fileExists(bin) != 1) {
+        print("[FAIL] binary missing:", bin)
+        sys.exit(1)
+    }
+
+    tmpDir: string = sys.join(sys.tempDir(), "nva-typed-torture-" + str(sys.pid()))
+    sys.mkdirAll(tmpDir)
+
+    names = [
+        "typed_recursion",
+        "deep_generic_nesting",
+        "typed_struct_mutation",
+        "typed_boundary_try_catch",
+        "typed_async_loop",
+        "typed_map_operations"
+    ]
+    codes = [
+        "function fib(n: int): int {\n    if (n <= 1) {\n        return n\n    }\n    return fib(n - 1) + fib(n - 2)\n}\nres: int = fib(18)\nprint(res)\n",
+        "cube: array<array<array<int>>> = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]\ntotal: int = 0\nfor (plane in cube) {\n    for (row in plane) {\n        for (val in row) {\n            total = total + val\n        }\n    }\n}\nprint(total)\n",
+        "struct Counter {\n    value: int,\n    step: int\n}\nc: Counter = Counter(0, 3)\ni: int = 0\nwhile (i < 50) {\n    c.value = c.value + c.step\n    i = i + 1\n}\nprint(c.value)\n",
+        "function dynamicVal(flag: bool): any {\n    if (flag) {\n        return 42\n    }\n    return \"bad\"\n}\ncaught: int = 0\na: int = dynamicVal(true)\ntry {\n    b: int = dynamicVal(false)\n    print(b)\n} catch (err) {\n    caught = 1\n}\nprint(a, caught)\n",
+        "async function computeSquare(x: int): int {\n    return x * x\n}\nsum: int = 0\ni: int = 1\nwhile (i <= 10) {\n    t: task<int> = computeSquare(i)\n    sq: int = await t\n    sum = sum + sq\n    i = i + 1\n}\nprint(sum)\n",
+        "scores: map<string, int> = {\"alpha\": 10, \"beta\": 20, \"gamma\": 30}\nscores[\"delta\"] = 40\nprint(scores[\"alpha\"] + scores[\"beta\"] + scores[\"gamma\"] + scores[\"delta\"])\n"
+    ]
+
+    passed: int = 0
+    total: int = len(names)
+    i: int = 0
+    while (i < total) {
+        fp: string = sys.join(tmpDir, names[i] + ".nva")
+        io.WriteFile(fp, codes[i])
+        g = sys.runProcess(bin, ["-grammar", fp], "", 30000)
+        v = sys.runProcess(bin, ["--verify-jit", fp], "", 30000)
+        if (int(g["exitCode"]) == 0 && int(v["exitCode"]) == 0) {
+            print("[PASS]", names[i])
+            passed = passed + 1
+        } else {
+            print("[FAIL]", names[i])
+        }
+        i = i + 1
+    }
+
+    sys.removeAll(tmpDir)
+    print("[SUMMARY] typed torture suite:", str(passed) + "/" + str(total))
+    if (passed == total) {
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

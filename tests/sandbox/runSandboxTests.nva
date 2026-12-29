@@ -1,0 +1,110 @@
+// Verify monotonic capability masks and hardened child-process contracts.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+
+function runParity(binary: string, name: string, script: string, marker: string, envKey: string, envVal: string, envKey2: string, envVal2: string): bool {
+    modes = ["jit", "no-opt", "eval"]
+    outputs = []
+    mi: int = 0
+    while (mi < len(modes)) {
+        runArgs = [
+            "NEVAARIZE_CAPABILITY_MASK=15",
+            "NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL=0"
+        ]
+        if (len(envKey) > 0) {
+            runArgs.push(envKey + "=" + envVal)
+        }
+        if (len(envKey2) > 0) {
+            runArgs.push(envKey2 + "=" + envVal2)
+        }
+        runArgs.push(binary)
+        if (modes[mi] == "no-opt") {
+            runArgs.push("--jit-no-opt")
+        } elif (modes[mi] == "eval") {
+            runArgs.push("--eval-oracle")
+        }
+        runArgs.push(script)
+        r = sys.runProcess("/usr/bin/env", runArgs, "", 30000)
+        out: string = str(r["stdout"])
+        err: string = str(r["stderr"])
+        if (int(r["exitCode"]) != 0 || s.contains(out, marker) == 0 || s.contains(out + err, "[FAIL]") == 1) {
+            print("[FAIL]", name, "mode=", modes[mi], "rc=", r["exitCode"])
+            return false
+        }
+        outputs.push(out)
+        mi = mi + 1
+    }
+    if (outputs[0] != outputs[1] || outputs[0] != outputs[2]) {
+        print("[FAIL]", name, "stdout diverged across execution modes")
+        return false
+    }
+    print("[PASS]", name)
+    return true
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    cliArgs = sys.args()
+    if (len(cliArgs) >= 2 && cliArgs[0] == "--bin") {
+        binary = cliArgs[1]
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    sb: string = sys.join(root, "tests/sandbox")
+    passed: int = 0
+    total: int = 9
+    if (runParity(binary, "monotonic capability mask cannot re-enable dropped bits", sys.join(root, "tests/harness/capabilityTest.nva"), "[PASS] capabilityTest", "NEVAARIZE_TEST_ENV", "ok", "", "")) {
+        passed = passed + 1
+    }
+    if (runParity(binary, "startup capability mask restricts initial process capabilities", sys.join(root, "tests/harness/capabilityStartupTest.nva"), "[PASS] capabilityStartupTest", "NEVAARIZE_CAPABILITY_MASK", "1", "NEVAARIZE_TEST_ENV", "ok")) {
+        passed = passed + 1
+    }
+    if (runParity(binary, "worker scrubs env, preserves PATH, sets no_new_privs, and inherits mask", sys.join(sb, "workerParent.nva"), "[PASS] workerSandboxParent", "NEVAARIZE_CAPABILITY_MASK", "9", "NVA_PARENT_SECRET", "topsecret")) {
+        passed = passed + 1
+    }
+    if (runParity(binary, "orchestrator scrubs env, applies per-job mask, and enforces rlimits", sys.join(sb, "orchestratorProbe.nva"), "[PASS] orchestratorSandboxProbe", "NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL", "1", "", "")) {
+        passed = passed + 1
+    }
+    if (runParity(binary, "orchestrator child cannot raise inherited capability mask", sys.join(root, "tests/orchestrator/fixtures/capabilities.nva"), "[PASS] orchestrator-capabilities-done", "NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL", "1", "", "")) {
+        passed = passed + 1
+    }
+    if (runParity(binary, "orchestrator per-job mask cannot exceed parent startup mask", sys.join(sb, "subsetMask.nva"), "[PASS] subsetMask", "NEVAARIZE_CAPABILITY_MASK", "3", "NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL", "1")) {
+        passed = passed + 1
+    }
+    if (runParity(binary, "orchestrator blocks external executables unless explicitly opted in", sys.join(sb, "orchestratorBoundary.nva"), "[PASS] orchestratorExternalBoundary", "", "", "", "")) {
+        passed = passed + 1
+    }
+    if (runParity(binary, "system.runProcess scrubs environment and sets no_new_privs", sys.join(sb, "runProcessProbe.nva"), "[PASS] runProcessSandboxProbe", "", "", "", "")) {
+        passed = passed + 1
+    }
+
+    hDoc: string = s.toLowerCase(io.ReadFile(sys.join(root, "docs/stdlib/harness.md")))
+    oDoc: string = io.ReadFile(sys.join(root, "docs/stdlib/orchestrator.md"))
+    bDoc: string = s.toLowerCase(io.ReadFile(sys.join(root, "docs/internals/backend-guide.md")))
+    readme: string = s.toLowerCase(io.ReadFile(sys.join(root, "README.md")))
+    if (s.contains(hDoc, "monotonic") == 1 && s.contains(oDoc, "setCapabilities(handle, mask)") == 1 && s.contains(bDoc, "monotonic") == 1 && s.contains(bDoc, "process sandbox") == 1 && s.contains(readme, "monotonic") == 1) {
+        passed = passed + 1
+        print("[PASS] documentation describes monotonic capability and process sandbox contract")
+    } else {
+        print("[FAIL] documentation describes monotonic capability and process sandbox contract")
+    }
+
+    print("Summary:", str(passed) + "/" + str(total), "sandbox checks passed")
+    if (passed == total) {
+        print("[PASS] sandbox suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()
