@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 315-supremacy-wms-project.md
-- ID: 315
+- Task: 316-supremacy-schema-builder-dsl.md
+- ID: 316
 - Status: done
 - Goal: none
