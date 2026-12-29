@@ -198,6 +198,20 @@ struct RuntimeStubs {
     size_t syncMutexLock = 0;       // rdi=handle -> rax=1/0
     size_t syncMutexUnlock = 0;     // rdi=handle -> rax=1/0
     size_t httpListenServe = 0;     // rdi=port -> blocking accept/dispatch/respond loop
+    size_t cryptoRandomBytes = 0;   // rdi=len -> rax=StrObj* (SYS_getrandom)
+    size_t syncAtomicCreate = 0;    // rdi=init -> rax=handle (1..64)
+    size_t syncAtomicAdd = 0;       // rdi=handle, rsi=delta -> rax=newVal
+    size_t syncAtomicGet = 0;       // rdi=handle -> rax=val
+    size_t syncAtomicSet = 0;       // rdi=handle, rsi=val -> rax=1/0
+    size_t syncAtomicCas = 0;       // rdi=handle, rsi=expected, rdx=desired -> rax=1/0
+    size_t sysCwd = 0;              // -> rax=StrObj* (SYS_getcwd)
+    size_t sysMkdir = 0;            // rdi=path(StrObj*) -> rax=1/0 (SYS_mkdir 0755)
+    size_t netTcpListen = 0;        // rdi=host(StrObj*), rsi=port -> rax=fd (or -1)
+    size_t netTcpAccept = 0;        // rdi=listenFd -> rax=clientFd (or -1)
+    size_t netTcpConnect = 0;       // rdi=host(StrObj*), rsi=port -> rax=fd (or -1)
+    size_t netSend = 0;             // rdi=fd, rsi=data(StrObj*) -> rax=bytesWritten
+    size_t netRecv = 0;             // rdi=fd, rsi=maxBytes -> rax=StrObj*
+    size_t netClose = 0;            // rdi=fd -> rax=1/0
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

@@ -271,7 +271,7 @@ public:
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
                     n.name == "baremetal" || n.name == "simd" || n.name == "system" ||
                     n.name == "csv" || n.name == "json" || n.name == "crypto" || n.name == "ai" ||
-                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "sync") {
+                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "sync" || n.name == "net") {
                     std::string alias = n.paramNames.empty() ? n.name : n.paramNames[0];
                     stdlibAliases[alias] = n.name;
                 }
@@ -348,7 +348,7 @@ private:
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
                     n.name == "baremetal" || n.name == "simd" || n.name == "system" ||
                     n.name == "csv" || n.name == "json" || n.name == "crypto" || n.name == "ai" ||
-                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "sync") {
+                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "sync" || n.name == "net") {
                     return true;
                 }
                 return fail(n, "stdlib module '" + n.name + "' is not yet lowered in true AOT");
@@ -515,7 +515,7 @@ public:
                 if (node.name == "time" || node.name == "math" || node.name == "string" || node.name == "io" ||
                     node.name == "baremetal" || node.name == "simd" || node.name == "system" ||
                     node.name == "csv" || node.name == "json" || node.name == "crypto" || node.name == "ai" ||
-                    node.name == "harness" || node.name == "http" || node.name == "claw" || node.name == "sync") {
+                    node.name == "harness" || node.name == "http" || node.name == "claw" || node.name == "sync" || node.name == "net") {
                     std::string alias = node.paramNames.empty() ? node.name : node.paramNames[0];
                     stdlibAliases_[alias] = node.name;
                 }
@@ -1071,6 +1071,10 @@ private:
                                 return ValKind::STRING;
                             }
                             if (mod == "sync") {
+                                return ValKind::INT;
+                            }
+                            if (mod == "net") {
+                                if (fn == "recv" || fn == "Recv") return ValKind::STRING;
                                 return ValKind::INT;
                             }
                             if (mod == "ai") {
@@ -2222,6 +2226,17 @@ private:
                 outKind = ValKind::INT;
                 return true;
             }
+            if (fn == "timestamp" && args.empty()) {
+                // SYS_clock_gettime(CLOCK_REALTIME=0, rsp) -> tv_sec at [rsp]
+                code.emit8(0x48); code.emit8(0x83); code.emit8(0xEC); code.emit8(16);
+                code.emit8(0x31); code.emit8(0xFF);                         // CLOCK_REALTIME = 0
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xE6);       // rsi = rsp
+                code.emit8(0xB8); code.emit32(228); code.emit8(0x0F); code.emit8(0x05); // SYS_clock_gettime
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x04); code.emit8(0x24); // rax = tv_sec
+                code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(16);
+                outKind = ValKind::INT;
+                return true;
+            }
             if (fn == "clock") {
                 code.emitRel32Call(stubs.timeNowNs);
                 code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2A); code.emit8(0xC0);
@@ -2295,6 +2310,22 @@ private:
                 if (!emitExpr(ast, args[0], a, err)) return false;
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
                 code.emitRel32Call(stubs.fileRead);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if ((fn == "ReadLine" || fn == "readLine") && args.empty()) {
+                code.emitRel32Call(stubs.harnessReadLine);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if ((fn == "Input" || fn == "input") && args.size() <= 1) {
+                if (args.size() == 1) {
+                    ValKind a = ValKind::STRING;
+                    if (!emitExpr(ast, args[0], a, err)) return false;
+                    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                    code.emitRel32Call(stubs.printStr);
+                }
+                code.emitRel32Call(stubs.harnessReadLine);
                 outKind = ValKind::STRING;
                 return true;
             }
@@ -2676,6 +2707,32 @@ private:
                 code.emit8(0x48); code.emit8(0xB8);
                 rodataFixups.push_back({code.offset(), hdrOff});
                 code.emit64(0);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "pid" && args.empty()) {
+                code.emit8(0xB8); code.emit32(39); code.emit8(0x0F); code.emit8(0x05); // SYS_getpid
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "cwd" && args.empty()) {
+                code.emitRel32Call(stubs.sysCwd);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "mkdir" && args.size() == 1) {
+                ValKind a = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.sysMkdir);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "getEnv" || fn == "getenv" || fn == "env") && args.size() == 1) {
+                ValKind a = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.sysGetEnv);
                 outKind = ValKind::STRING;
                 return true;
             }
@@ -3543,7 +3600,7 @@ private:
             return false;
         }
         if (mod == "string") {
-            if ((fn == "length" || fn == "Len" || fn == "len") && args.size() == 1) {
+            if ((fn == "length" || fn == "Len" || fn == "len" || fn == "byteLength") && args.size() == 1) {
                 ValKind ak = ValKind::INT;
                 if (!emitExpr(ast, args[0], ak, err)) return false;
                 code.emit8(0x48); code.emit8(0x8B); code.emit8(0x40); code.emit8(8);
@@ -3798,7 +3855,79 @@ private:
                 outKind = ValKind::BOOL;
                 return true;
             }
+            if ((fn == "RandomBytes" || fn == "randomBytes") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.cryptoRandomBytes);
+                outKind = ValKind::STRING;
+                return true;
+            }
             err = "unsupported crypto." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "net") {
+            if ((fn == "tcpListen" || fn == "listen") && args.size() == 2) {
+                ValKind a = ValKind::STRING, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.netTcpListen);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "tcpAccept" || fn == "accept") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.netTcpAccept);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "tcpConnect" || fn == "connect") && args.size() == 2) {
+                ValKind a = ValKind::STRING, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.netTcpConnect);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "send" || fn == "Send") && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.netSend);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "recv" || fn == "Recv") && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.netRecv);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if ((fn == "close" || fn == "Close") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.netClose);
+                outKind = ValKind::INT;
+                return true;
+            }
+            err = "unsupported net." + fn + " in true AOT build";
             return false;
         }
         if (mod == "sync") {
@@ -3827,6 +3956,58 @@ private:
                 ValKind a = ValKind::INT;
                 if (!emitExpr(ast, args[0], a, err)) return false;
                 code.emit8(0xB8); code.emit32(1);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "atomicCreate" || fn == "AtomicCreate") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.syncAtomicCreate);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "atomicAdd" || fn == "AtomicAdd") && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.syncAtomicAdd);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "atomicGet" || fn == "AtomicGet") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.syncAtomicGet);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "atomicSet" || fn == "AtomicSet") && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.syncAtomicSet);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "atomicCas" || fn == "AtomicCas") && args.size() == 3) {
+                ValKind a = ValKind::INT, b = ValKind::INT, c = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[2], c, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2); // rdx = desired
+                code.emit8(0x5E);                                     // rsi = expected
+                code.emit8(0x5F);                                     // rdi = handle
+                code.emitRel32Call(stubs.syncAtomicCas);
                 outKind = ValKind::INT;
                 return true;
             }
