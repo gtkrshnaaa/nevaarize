@@ -1,0 +1,357 @@
+// Mechanical audit for longjmp-safe JIT bridge error paths.
+
+import stdlib regex as rx
+import stdlib string as s
+import stdlib system as sys
+import "./auditHelpers.nva" as helpers
+
+function stripCommentsAndStrings(text: string): string {
+    n: int = len(text)
+    out = []
+    state: int = 0 // 0=normal, 1=line, 2=block, 3=string, 4=char
+    i: int = 0
+    while (i < n) {
+        ch: int = s.charCodeAt(text, i)
+        nxt: int = -1
+        if (i + 1 < n) {
+            nxt = s.charCodeAt(text, i + 1)
+        }
+        if (state == 0) {
+            if (ch == 47 && nxt == 47) {
+                state = 1
+                out.push("  ")
+                i = i + 2
+                continue
+            }
+            if (ch == 47 && nxt == 42) {
+                state = 2
+                out.push("  ")
+                i = i + 2
+                continue
+            }
+            if (ch == 34) {
+                state = 3
+                out.push(" ")
+                i = i + 1
+                continue
+            }
+            if (ch == 39) {
+                state = 4
+                out.push(" ")
+                i = i + 1
+                continue
+            }
+            out.push(s.charAt(text, i))
+            i = i + 1
+            continue
+        }
+        if (state == 1) {
+            if (ch == 10) {
+                out.push("\n")
+                state = 0
+            } else {
+                out.push(" ")
+            }
+            i = i + 1
+            continue
+        }
+        if (state == 2) {
+            if (ch == 42 && nxt == 47) {
+                out.push("  ")
+                state = 0
+                i = i + 2
+                continue
+            }
+            if (ch == 10) {
+                out.push("\n")
+            } else {
+                out.push(" ")
+            }
+            i = i + 1
+            continue
+        }
+        if (state == 3) {
+            if (ch == 92) {
+                out.push(" ")
+                if (i + 1 < n) {
+                    if (nxt == 10) {
+                        out.push("\n")
+                    } else {
+                        out.push(" ")
+                    }
+                }
+                i = i + 2
+                continue
+            }
+            if (ch == 34) {
+                state = 0
+            }
+            out.push(" ")
+            i = i + 1
+            continue
+        }
+        if (state == 4) {
+            if (ch == 92) {
+                out.push(" ")
+                if (i + 1 < n) {
+                    if (nxt == 10) {
+                        out.push("\n")
+                    } else {
+                        out.push(" ")
+                    }
+                }
+                i = i + 2
+                continue
+            }
+            if (ch == 39) {
+                state = 0
+            }
+            out.push(" ")
+            i = i + 1
+            continue
+        }
+    }
+    return s.join(out, "")
+}
+
+function isIdentCharCode(code: int): bool {
+    if (code >= 65 && code <= 90) {
+        return true
+    }
+    if (code >= 97 && code <= 122) {
+        return true
+    }
+    if (code >= 48 && code <= 57) {
+        return true
+    }
+    if (code == 95) {
+        return true
+    }
+    return false
+}
+
+function hasWord(text: string, word: string): bool {
+    wLen: int = len(word)
+    tLen: int = len(text)
+    if (wLen == 0 || wLen > tLen) {
+        return false
+    }
+    pos: int = 0
+    while (pos + wLen <= tLen) {
+        rel: int = s.indexOf(s.substring(text, pos, tLen - pos), word)
+        if (rel < 0) {
+            return false
+        }
+        absPos: int = pos + rel
+        leftOk: bool = true
+        if (absPos > 0) {
+            leftOk = isIdentCharCode(s.charCodeAt(text, absPos - 1)) == false
+        }
+        rightOk: bool = true
+        if (absPos + wLen < tLen) {
+            rightOk = isIdentCharCode(s.charCodeAt(text, absPos + wLen)) == false
+        }
+        if (leftOk && rightOk) {
+            return true
+        }
+        pos = absPos + 1
+    }
+    return false
+}
+
+function isTypeScopePrefix(prefix: string): bool {
+    if (hasWord(prefix, "namespace")) {
+        return true
+    }
+    if (hasWord(prefix, "class")) {
+        return true
+    }
+    if (hasWord(prefix, "struct")) {
+        return true
+    }
+    if (hasWord(prefix, "union")) {
+        return true
+    }
+    if (hasWord(prefix, "enum")) {
+        return true
+    }
+    if (hasWord(prefix, "extern")) {
+        return true
+    }
+    return false
+}
+
+function countRaisesOnLine(line: string): int {
+    total: int = 0
+    if (s.contains(line, "jit_raise_runtime_error") == 1 && rx.IsMatch("jit_raise_runtime_error\\s*\\(", line) == 1) {
+        total = total + len(rx.FindAll("jit_raise_runtime_error\\s*\\(", line))
+    }
+    if (s.contains(line, "jit_fail_runtime") == 1 && rx.IsMatch("jit_fail_runtime\\s*\\(", line) == 1) {
+        total = total + len(rx.FindAll("jit_fail_runtime\\s*\\(", line))
+    }
+    if (s.contains(line, "jit_throw_from_runtime") == 1 && rx.IsMatch("jit_throw_from_runtime\\s*\\(", line) == 1) {
+        total = total + len(rx.FindAll("jit_throw_from_runtime\\s*\\(", line))
+    }
+    if (s.contains(line, "jitRequireString") == 1 && rx.IsMatch("jitRequireString\\s*\\(", line) == 1) {
+        total = total + len(rx.FindAll("jitRequireString\\s*\\(", line))
+    }
+    if (s.contains(line, "jitRequireArray") == 1 && rx.IsMatch("jitRequireArray\\s*\\(", line) == 1) {
+        total = total + len(rx.FindAll("jitRequireArray\\s*\\(", line))
+    }
+    if (s.contains(line, "jitRequireMap") == 1 && rx.IsMatch("jitRequireMap\\s*\\(", line) == 1) {
+        total = total + len(rx.FindAll("jitRequireMap\\s*\\(", line))
+    }
+    return total
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    bridgeFiles = [
+        "core/src/jit/jit_runtime.cpp",
+        "core/src/jit/jit_stdlib_bridge.cpp",
+        "core/src/jit/jit_json_parser.cpp",
+        "core/src/jit/jit_system_bridge.cpp",
+        "core/src/jit/jit_crypto_bridge.cpp",
+        "core/src/jit/jit_orchestrator_bridge.cpp"
+    ]
+    heapTypes = [
+        "std::string",
+        "std::vector",
+        "std::unordered_map",
+        "std::unordered_set",
+        "std::unique_ptr",
+        "std::ifstream",
+        "std::ofstream",
+        "std::ostringstream",
+        "std::istringstream",
+        "std::stringstream"
+    ]
+    errors = []
+    raiseSites: int = 0
+    fIdx: int = 0
+    while (fIdx < len(bridgeFiles)) {
+        relPath: string = bridgeFiles[fIdx]
+        original: string = helpers.readExpanded(root, relPath)
+        cleaned: string = stripCommentsAndStrings(original)
+
+        scopeHeap = []
+        scopeLock = []
+        scopeCatch = []
+        scopeLocal = []
+        lines = s.split(cleaned, "\n")
+        lIdx: int = 0
+        while (lIdx < len(lines)) {
+            line: string = lines[lIdx]
+            trimmed: string = s.trim(line)
+            if (len(trimmed) == 0) {
+                lIdx = lIdx + 1
+                continue
+            }
+            if (s.contains(line, "e.what") == 1 && rx.IsMatch("jit_(raise_runtime_error|fail_runtime)\\s*\\(\\s*e\\.what\\s*\\(\\s*\\)\\s*\\)", line) == 1) {
+                errors.push(relPath + ":" + str(lIdx + 1) + ": raise uses e.what() while exception object is active")
+            }
+            rc: int = countRaisesOnLine(line)
+            if (rc > 0) {
+                raiseSites = raiseSites + rc
+                hasHeap: int = 0
+                hasLock: int = 0
+                hasCatch: int = 0
+                si: int = 0
+                while (si < len(scopeLocal)) {
+                    hasHeap = hasHeap + int(scopeHeap[si])
+                    hasLock = hasLock + int(scopeLock[si])
+                    hasCatch = hasCatch + int(scopeCatch[si])
+                    si = si + 1
+                }
+                if (hasHeap > 0) {
+                    errors.push(relPath + ":" + str(lIdx + 1) + ": direct raise with heap locals in scope")
+                }
+                if (hasLock > 0) {
+                    errors.push(relPath + ":" + str(lIdx + 1) + ": direct raise with lock guard in scope")
+                }
+                if (hasCatch > 0) {
+                    errors.push(relPath + ":" + str(lIdx + 1) + ": direct raise inside catch block")
+                }
+            }
+
+            lastOpen: int = -1
+            cIdx: int = 0
+            lineLen: int = len(line)
+            while (cIdx < lineLen) {
+                ch: int = s.charCodeAt(line, cIdx)
+                if (ch == 123) {
+                    prefix: string = s.substring(line, 0, cIdx)
+                    activeCatch: int = 0
+                    csi: int = 0
+                    while (csi < len(scopeCatch)) {
+                        if (scopeCatch[csi] > 0) {
+                            activeCatch = 1
+                            break
+                        }
+                        csi = csi + 1
+                    }
+                    if (hasWord(prefix, "catch")) {
+                        activeCatch = 1
+                    }
+                    isLocal: int = 1
+                    if (isTypeScopePrefix(prefix)) {
+                        isLocal = 0
+                    }
+                    scopeHeap.push(0)
+                    scopeLock.push(0)
+                    scopeCatch.push(activeCatch)
+                    scopeLocal.push(isLocal)
+                    lastOpen = cIdx
+                } elif (ch == 125) {
+                    if (len(scopeLocal) > 0) {
+                        scopeHeap.pop()
+                        scopeLock.pop()
+                        scopeCatch.pop()
+                        scopeLocal.pop()
+                    }
+                }
+                cIdx = cIdx + 1
+            }
+
+            depth: int = len(scopeLocal)
+            if (depth > 0 && scopeLocal[depth - 1] == 1) {
+                declText: string = line
+                if (lastOpen >= 0) {
+                    declText = s.substring(line, lastOpen + 1, lineLen - lastOpen - 1)
+                }
+                hi: int = 0
+                while (hi < len(heapTypes)) {
+                    if (s.contains(declText, heapTypes[hi]) == 1) {
+                        prevH: int = int(scopeHeap[depth - 1])
+                        scopeHeap[depth - 1] = prevH + 1
+                    }
+                    hi = hi + 1
+                }
+                if (s.contains(declText, "std::lock_guard") == 1 || s.contains(declText, "std::unique_lock") == 1) {
+                    prevL: int = int(scopeLock[depth - 1])
+                    scopeLock[depth - 1] = prevL + 1
+                }
+            }
+            lIdx = lIdx + 1
+        }
+        fIdx = fIdx + 1
+    }
+
+    runtimeText: string = helpers.readExpanded(root, "core/src/jit/jit_runtime.cpp")
+    if (s.contains(runtimeText, "jit_try_alloc_string_copy") == 0) {
+        errors.push("jit_runtime.cpp missing jit_try_alloc_string_copy longjmp-safe allocation helper")
+    }
+
+    if (len(errors) > 0) {
+        k: int = 0
+        while (k < len(errors)) {
+            print("[FAIL] longjmp error-path audit:", errors[k])
+            k = k + 1
+        }
+        sys.exit(1)
+    }
+    print("[PASS] longjmp error-path audit:", raiseSites, "direct raise/fail/throw sites checked; no heap-owning locals, lock guards, or active catch frames at direct raise points")
+    return 0
+}
+
+main()
