@@ -1,0 +1,195 @@
+// Verify dependency-free asymmetric crypto and X.509 negative fixtures.
+
+import stdlib crypto as crypto
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+import stdlib time as tm
+
+function pemToDerHex(path: string): string {
+    lines = s.split(io.ReadFile(path), "\n")
+    b64: string = ""
+    li: int = 0
+    while (li < len(lines)) {
+        line: string = s.trim(str(lines[li]))
+        if (len(line) > 0 && s.startsWith(line, "-----") == 0) {
+            b64 = b64 + line
+        }
+        li = li + 1
+    }
+    return crypto.HexEncode(crypto.Base64Decode(b64))
+}
+
+function fileToHex(path: string): string {
+    r = sys.runProcess("/bin/sh", ["-c", "od -An -tx1 -v " + path + " | tr -d ' \\n'"], "", 10000)
+    return s.trim(str(r["stdout"]))
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    args = sys.args()
+    if (len(args) >= 2 && args[0] == "--bin") {
+        binary = str(args[1])
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    tmp: string = sys.join(sys.tempDir(), "nva_crypto_" + str(sys.pid()))
+    sys.removeAll(tmp)
+    sys.mkdirAll(tmp)
+    passed: int = 0
+    total: int = 7
+
+    oracleSrc: string = sys.join(root, "tests/platform/tls_oracle.go")
+    oracleBin: string = sys.join(tmp, "tls_oracle")
+    goEnv = [
+        "GOCACHE=" + sys.join(tmp, "gocache"),
+        "GOPATH=" + sys.join(tmp, "gopath"),
+        "HOME=" + tmp,
+        "go", "build", "-o", oracleBin, oracleSrc
+    ]
+    b = sys.runProcess("/usr/bin/env", goEnv, "", 120000)
+    if (int(b["exitCode"]) == 0 && sys.fileExists(oracleBin) == 1) {
+        passed = passed + 1
+        print("[PASS] Go X.509 fixture oracle builds")
+    } else {
+        print("[FAIL] Go X.509 fixture oracle builds:", str(b["stderr"]))
+        sys.removeAll(tmp)
+        sys.exit(1)
+    }
+
+    g = sys.runProcess(oracleBin, ["gen", tmp], "", 30000)
+    reqDer = ["ca.der", "leaf.der", "expired.der", "wronghost.der", "critical.der", "badsig.der", "malformed.der"]
+    allDer: bool = true
+    di: int = 0
+    while (di < len(reqDer)) {
+        if (sys.fileExists(sys.join(tmp, str(reqDer[di]))) != 1) {
+            allDer = false
+        }
+        di = di + 1
+    }
+    if (int(g["exitCode"]) == 0 && allDer) {
+        passed = passed + 1
+        print("[PASS] Go oracle emits valid, expired, hostname, critical-extension, bad-signature, and malformed DER fixtures")
+    } else {
+        print("[FAIL] Go oracle DER generation")
+        sys.removeAll(tmp)
+        sys.exit(1)
+    }
+
+    probePath: string = sys.join(root, "tests/tooling/crypto_asymmetric_probe.nva")
+    pr = sys.runProcess(binary, [probePath], "", 30000)
+    pOut: string = str(pr["stdout"])
+    markers = [
+        "x_pub_a_ok=1", "x_pub_b_ok=1",
+        "x_shared=4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742",
+        "x_shared_ok=1", "ed_pub_ok=1", "ed_sig_ok=1",
+        "ed_verify_ok=1", "ed_verify_tamper=0",
+        "p_pub_len=65", "p_sig_verify=1", "p_sig_tamper=0"
+    ]
+    probeOk: bool = false
+    if (int(pr["exitCode"]) == 0) {
+        probeOk = true
+        mi: int = 0
+        while (mi < len(markers)) {
+            if (s.contains(pOut, str(markers[mi])) == 0) {
+                probeOk = false
+            }
+            mi = mi + 1
+        }
+    }
+    if (probeOk) {
+        passed = passed + 1
+        print("[PASS] X25519, Ed25519, and P-256 RFC/property probes pass and reject tampering")
+    } else {
+        print("[FAIL] asymmetric probes:", pOut, str(pr["stderr"]))
+    }
+
+    caHex: string = pemToDerHex(sys.join(tmp, "ca.pem"))
+    leafHex: string = pemToDerHex(sys.join(tmp, "server.pem"))
+    expHex: string = fileToHex(sys.join(tmp, "expired.der"))
+    wrongHex: string = fileToHex(sys.join(tmp, "wronghost.der"))
+    critHex: string = fileToHex(sys.join(tmp, "critical.der"))
+    badSigHex: string = fileToHex(sys.join(tmp, "badsig.der"))
+    malHex: string = fileToHex(sys.join(tmp, "malformed.der"))
+    nowSec: int = int(tm.timestamp())
+
+    fixSrc: string = "import stdlib crypto as c\n"
+    fixSrc = fixSrc + "ca = c.HexDecode(\"" + caHex + "\")\n"
+    fixSrc = fixSrc + "leaf = c.HexDecode(\"" + leafHex + "\")\n"
+    fixSrc = fixSrc + "expired = c.HexDecode(\"" + expHex + "\")\n"
+    fixSrc = fixSrc + "wrong = c.HexDecode(\"" + wrongHex + "\")\n"
+    fixSrc = fixSrc + "critical = c.HexDecode(\"" + critHex + "\")\n"
+    fixSrc = fixSrc + "badsig = c.HexDecode(\"" + badSigHex + "\")\n"
+    fixSrc = fixSrc + "malformed = c.HexDecode(\"" + malHex + "\")\n"
+    fixSrc = fixSrc + "print(\"valid=\" + c.X509Verify(leaf, ca, \"localhost\", " + str(nowSec) + "))\n"
+    fixSrc = fixSrc + "print(\"wronghost=\" + c.X509Verify(wrong, ca, \"localhost\", " + str(nowSec) + "))\n"
+    fixSrc = fixSrc + "print(\"expired=\" + c.X509Verify(expired, ca, \"localhost\", " + str(nowSec) + "))\n"
+    fixSrc = fixSrc + "print(\"critical=\" + c.X509Verify(critical, ca, \"localhost\", " + str(nowSec) + "))\n"
+    fixSrc = fixSrc + "print(\"badsig=\" + c.X509Verify(badsig, ca, \"localhost\", " + str(nowSec) + "))\n"
+    fixSrc = fixSrc + "print(\"malformed=\" + c.X509Verify(malformed, ca, \"localhost\", " + str(nowSec) + "))\n"
+    fixSrc = fixSrc + "print(\"wrongroot=\" + c.X509Verify(leaf, expired, \"localhost\", " + str(nowSec) + "))\n"
+    fixSrc = fixSrc + "ok = 1\nfor (i in Range(0, 16)) {\n"
+    fixSrc = fixSrc + "    s1 = c.RandomBytes(32)\n    s2 = c.RandomBytes(32)\n"
+    fixSrc = fixSrc + "    p1 = c.X25519Public(s1)\n    p2 = c.X25519Public(s2)\n"
+    fixSrc = fixSrc + "    if (c.X25519Shared(s1, p2) != c.X25519Shared(s2, p1)) { ok = 0 }\n"
+    fixSrc = fixSrc + "    seed = c.RandomBytes(32)\n    pub = c.Ed25519Public(seed)\n"
+    fixSrc = fixSrc + "    msg = \"message-\" + i\n    sig = c.Ed25519Sign(seed, msg)\n"
+    fixSrc = fixSrc + "    if (c.Ed25519Verify(pub, msg, sig) != 1 or c.Ed25519Verify(pub, msg + \"x\", sig) != 0) { ok = 0 }\n"
+    fixSrc = fixSrc + "    pv = c.RandomBytes(32)\n    pubp = c.P256Public(pv)\n"
+    fixSrc = fixSrc + "    sigp = c.P256Sign(pv, msg)\n"
+    fixSrc = fixSrc + "    if (c.P256Verify(pubp, msg, sigp) != 1 or c.P256Verify(pubp, msg + \"x\", sigp) != 0) { ok = 0 }\n"
+    fixSrc = fixSrc + "}\nprint(\"random_props=\" + ok)\nprint(\"done\")\n"
+
+    fixPath: string = sys.join(tmp, "crypto_fixture.nva")
+    io.WriteFile(fixPath, fixSrc)
+    fr = sys.runProcess(binary, [fixPath], "", 30000)
+    fo: string = str(fr["stdout"])
+    if (int(fr["exitCode"]) == 0 && s.contains(fo, "valid=1") == 1 && s.contains(fo, "wronghost=0") == 1 && s.contains(fo, "expired=0") == 1 && s.contains(fo, "critical=0") == 1 && s.contains(fo, "badsig=0") == 1 && s.contains(fo, "malformed=0") == 1 && s.contains(fo, "wrongroot=0") == 1 && s.contains(fo, "done") == 1) {
+        passed = passed + 1
+        print("[PASS] X.509 validation accepts valid chain and rejects invalid fixtures")
+    } else {
+        print("[FAIL] X.509 validation:", fo, str(fr["stderr"]))
+    }
+    if (int(fr["exitCode"]) == 0 && s.contains(fo, "random_props=1") == 1) {
+        passed = passed + 1
+        print("[PASS] randomized X25519 agreement, Ed25519 signatures, and P-256 signatures pass property checks")
+    } else {
+        print("[FAIL] randomized crypto props")
+    }
+
+    fuzzPath: string = sys.join(tmp, "crypto_bad.nva")
+    io.WriteFile(fuzzPath, "import stdlib crypto as c\np = 0\nfor (i in Range(0, 64)) {\n    b = c.RandomBytes(i % 40)\n    if (c.X509Verify(b, b, \"x\", 1700000000) == 0) { p = p + 1 }\n    if (c.P256Verify(b, \"m\", b) == 0) { p = p + 1 }\n    if (c.Ed25519Verify(b, \"m\", b) == 0) { p = p + 1 }\n}\nprint(\"rejects=\" + p)\n")
+    zr = sys.runProcess(binary, [fuzzPath], "", 30000)
+    if (int(zr["exitCode"]) == 0 && s.contains(str(zr["stdout"]), "rejects=192") == 1) {
+        passed = passed + 1
+        print("[PASS] malformed DER/key lengths are rejected deterministically without crashes")
+    } else {
+        print("[FAIL] malformed DER/key lengths:", str(zr["stdout"]), str(zr["stderr"]))
+    }
+
+    docs: string = s.toLowerCase(io.ReadFile(sys.join(root, "docs/stdlib/crypto.md")) + io.ReadFile(sys.join(root, "docs/SECURITY.md")))
+    if (s.contains(docs, "x25519") == 1 && s.contains(docs, "p-256") == 1 && s.contains(docs, "ed25519") == 1 && s.contains(docs, "x.509") == 1 && s.contains(docs, "constant-time") == 1 && s.contains(docs, "tls 1.3") == 1) {
+        passed = passed + 1
+        print("[PASS] crypto, X.509, and TLS primitives are documented")
+    } else {
+        print("[FAIL] crypto docs")
+    }
+
+    sys.removeAll(tmp)
+    print("Summary:", str(passed) + "/" + str(total), "crypto checks passed")
+    if (passed == total) {
+        print("[PASS] crypto suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

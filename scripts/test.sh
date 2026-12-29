@@ -357,7 +357,7 @@ case "$MODE" in
         ;;
 
     platform)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/platform/run_crypto_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_tls_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_transport_tests.py --bin ./bin/nevaarize && ./bin/nevaarize tests/platform/runStoreTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/platform/runObservabilityTests.nva --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && ./bin/nevaarize tests/platform/runCryptoTests.nva --bin ./bin/nevaarize && python3 tests/platform/run_tls_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_transport_tests.py --bin ./bin/nevaarize && ./bin/nevaarize tests/platform/runStoreTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/platform/runObservabilityTests.nva --bin ./bin/nevaarize"
         SANDBOX_PRIVILEGED_NAMESPACES=1 run_sandbox bash -c "python3 tests/platform/run_sandbox_linux_tests.py --bin ./bin/nevaarize"
         echo "[OK] Platform transport, storage, and sandbox tests passed."
         ;;
@@ -603,7 +603,7 @@ case "$MODE" in
             python3 tests/resources/run_resource_budget_tests.py --bin ./bin/nevaarize
             python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize
             python3 tests/packaging/run_package_tests.py
-            python3 tests/platform/run_crypto_tests.py --bin ./bin/nevaarize
+            ./bin/nevaarize tests/platform/runCryptoTests.nva --bin ./bin/nevaarize
             python3 tests/platform/run_tls_tests.py --bin ./bin/nevaarize
             python3 tests/platform/run_transport_tests.py --bin ./bin/nevaarize
             ./bin/nevaarize tests/platform/runStoreTests.nva --bin ./bin/nevaarize
