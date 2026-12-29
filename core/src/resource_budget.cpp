@@ -165,8 +165,7 @@ void ResourceBudget::refreshLocked(bool initial) {
     const size_t gcSmart = std::max<size_t>(32 * kMiB, percentOf(usable, 90));
     const size_t bodySmart = clampSize(usable / 128, 1 * kMiB, 16 * kMiB);
     const size_t activeBodySmart = clampSize(usable / 4, 1 * kMiB, 512 * kMiB);
-    const size_t connectionsSmart = clampSize(
-        std::min(usable / (64 * kKiB), smartCpu * 256), 64, 16384);
+    const size_t connectionsSmart = clampSize(usable / (8 * kKiB), 64, 65536);
     const size_t stackWorkers = std::max<size_t>(2, usable / (8 * kMiB));
     const size_t workersSmart = clampSize(smartCpu, 2, std::min<size_t>(32, stackWorkers));
     const size_t queueSmart = clampSize(usable / (256 * kKiB), 64, 4096);

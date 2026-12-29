@@ -397,10 +397,18 @@ bool HTTPServer::scheduleIdle(std::shared_ptr<ClientConnection> connection) {
     const int fd = connection->fd;
     const int epfd = epollFd_.load(std::memory_order_acquire);
     if (epfd < 0) return false;
+    if (connection->rawRequest.empty() && connection->rawRequest.capacity() > 0) {
+        std::string().swap(connection->rawRequest);
+    }
     {
         std::lock_guard<std::mutex> lock(idleMutex_);
         if (!running_.load() || queueStopping_.load(std::memory_order_acquire)) return false;
-        idleConnections_[fd] = std::move(connection);
+        const size_t slot = static_cast<size_t>(fd);
+        if (slot >= idleSlots_.size()) {
+            idleSlots_.resize(slot + 1);
+        }
+        if (!idleSlots_[slot]) ++idleSlotCount_;
+        idleSlots_[slot] = std::move(connection);
     }
 #ifdef __linux__
     epoll_event event{};
@@ -408,7 +416,11 @@ bool HTTPServer::scheduleIdle(std::shared_ptr<ClientConnection> connection) {
     event.data.fd = fd;
     if (::epoll_ctl(epfd, EPOLL_CTL_ADD, fd, &event) != 0) {
         std::lock_guard<std::mutex> lock(idleMutex_);
-        idleConnections_.erase(fd);
+        const size_t slot = static_cast<size_t>(fd);
+        if (slot < idleSlots_.size() && idleSlots_[slot]) {
+            idleSlots_[slot].reset();
+            if (idleSlotCount_ > 0) --idleSlotCount_;
+        }
         return false;
     }
     return true;

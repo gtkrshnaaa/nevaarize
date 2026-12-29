@@ -176,7 +176,6 @@ void HTTPServer::acceptLoop() {
                 }
                 auto connection = std::make_shared<ClientConnection>();
                 connection->fd = clientSocket;
-                connection->rawRequest.reserve(256);
                 if (!scheduleIdle(connection)) {
                     activeClients_.fetch_sub(1);
                     rejectedRequests_.fetch_add(1);
@@ -188,10 +187,12 @@ void HTTPServer::acceptLoop() {
             std::shared_ptr<ClientConnection> connection;
             {
                 std::lock_guard<std::mutex> lock(idleMutex_);
-                auto it = idleConnections_.find(fd);
-                if (it != idleConnections_.end()) {
-                    connection = std::move(it->second);
-                    idleConnections_.erase(it);
+                if (fd >= 0) {
+                    const size_t slot = static_cast<size_t>(fd);
+                    if (slot < idleSlots_.size() && idleSlots_[slot]) {
+                        connection = std::move(idleSlots_[slot]);
+                        if (idleSlotCount_ > 0) --idleSlotCount_;
+                    }
                 }
             }
             if (!connection) continue;
@@ -253,17 +254,20 @@ void HTTPServer::stop() {
         ::close(sock);
     }
 #endif
-    std::unordered_map<int, std::shared_ptr<ClientConnection>> idleToClose;
+    std::vector<std::shared_ptr<ClientConnection>> idleToClose;
     {
         std::lock_guard<std::mutex> lock(idleMutex_);
-        idleToClose.swap(idleConnections_);
+        idleToClose.swap(idleSlots_);
+        idleSlotCount_ = 0;
     }
-    for (auto& entry : idleToClose) {
-        if (!entry.second) continue;
+    bool closedAnyIdle = false;
+    for (auto& conn : idleToClose) {
+        if (!conn) continue;
+        closedAnyIdle = true;
         activeClients_.fetch_sub(1);
-        closeConnection(*entry.second);
+        closeConnection(*conn);
     }
-    if (!idleToClose.empty()) clientsCv_.notify_all();
+    if (closedAnyIdle) clientsCv_.notify_all();
     {
         std::unique_lock<std::mutex> lock(clientsMutex_);
         clientsCv_.wait(lock, [this]() { return activeClients_.load() == 0; });

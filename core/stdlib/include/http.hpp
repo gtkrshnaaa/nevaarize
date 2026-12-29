@@ -474,7 +474,8 @@ private:
     int wakePipeRead_ = -1;
     int wakePipeWrite_ = -1;
     std::mutex idleMutex_;
-    std::unordered_map<int, std::shared_ptr<ClientConnection>> idleConnections_;
+    std::vector<std::shared_ptr<ClientConnection>> idleSlots_;
+    size_t idleSlotCount_ = 0;
     std::atomic<int> epollFd_{-1};
     std::atomic<bool> running_;
     struct RouteEntry {
