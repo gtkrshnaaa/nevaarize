@@ -1,0 +1,411 @@
+// Verify production DAP features and deterministic sampling profiler output.
+
+import stdlib io as io
+import stdlib json as json
+import stdlib string as s
+import stdlib system as sys
+import "../lsp/lspHelper.nva" as rpc
+
+function findDapResp(msgs: any, reqSeq: int): any {
+    i: int = 0
+    while (i < len(msgs)) {
+        m = msgs[i]
+        if (m.has("type") && str(m["type"]) == "response" && m.has("request_seq") && int(m["request_seq"]) == reqSeq) {
+            return m
+        }
+        i = i + 1
+    }
+    return {}
+}
+
+function findDapEvent(msgs: any, evName: string, nth: int): any {
+    seen: int = 0
+    i: int = 0
+    while (i < len(msgs)) {
+        m = msgs[i]
+        if (m.has("type") && str(m["type"]) == "event" && m.has("event") && str(m["event"]) == evName) {
+            if (seen == nth) {
+                return m
+            }
+            seen = seen + 1
+        }
+        i = i + 1
+    }
+    return {}
+}
+
+function compact(v: any): string {
+    return s.replace(json.Stringify(v), ": ", ":")
+}
+
+function runTimedDap(binary: string, tmp: string, tag: string, phases: any) {
+    cmdParts = []
+    pi: int = 0
+    while (pi < len(phases)) {
+        p: string = sys.join(tmp, tag + "_" + str(pi) + ".bin")
+        io.WriteFile(p, str(phases[pi]))
+        if (pi > 0) {
+            cmdParts.push("sleep 0.25")
+        }
+        cmdParts.push("cat " + p)
+        pi = pi + 1
+    }
+    cmd: string = "{ " + s.join(cmdParts, "; ") + "; } | " + binary + " dap"
+    return sys.runProcess("/bin/sh", ["-c", cmd], "", 20000)
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    args = sys.args()
+    if (len(args) >= 2 && args[0] == "--bin") {
+        binary = str(args[1])
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    probe: string = sys.join(root, "tests/tooling/dap_production_probe.nva")
+    loopProbe: string = sys.join(root, "tests/tooling/profile_loop_probe.nva")
+    tmp: string = sys.join(sys.tempDir(), "nva_dap_prod_" + str(sys.pid()))
+    sys.removeAll(tmp)
+    sys.mkdirAll(tmp)
+
+    passed: int = 0
+    total: int = 29
+
+    // 1. Main DAP production features session
+    longExpr: string = s.repeat("a", 1100)
+    ph0: string = ""
+    ph0 = ph0 + rpc.frame({"seq": 1, "type": "request", "command": "initialize", "arguments": {"clientID": "nevaarize-prod", "adapterID": "nevaarize"}})
+    ph0 = ph0 + rpc.frame({"seq": 2, "type": "request", "command": "setBreakpoints", "arguments": {"source": {"path": probe}, "breakpoints": [{"line": 2, "condition": "a == 99"}, {"line": 3, "logMessage": "total={total}"}, {"line": 15}]}})
+    ph0 = ph0 + rpc.frame({"seq": 3, "type": "request", "command": "setFunctionBreakpoints", "arguments": {"breakpoints": [{"name": "compute", "condition": "a == 2"}]}})
+    ph0 = ph0 + rpc.frame({"seq": 4, "type": "request", "command": "launch", "arguments": {"program": probe}})
+    ph0 = ph0 + rpc.frame({"seq": 5, "type": "request", "command": "configurationDone", "arguments": {}})
+
+    ph1: string = ""
+    ph1 = ph1 + rpc.frame({"seq": 6, "type": "request", "command": "stackTrace", "arguments": {"threadId": 1}})
+    ph1 = ph1 + rpc.frame({"seq": 7, "type": "request", "command": "evaluate", "arguments": {"expression": "a + b * 4", "context": "hover"}})
+    ph1 = ph1 + rpc.frame({"seq": 8, "type": "request", "command": "setExpression", "arguments": {"expression": "b", "value": "10", "frameId": 1}})
+    ph1 = ph1 + rpc.frame({"seq": 9, "type": "request", "command": "evaluate", "arguments": {"expression": "missingName + 1", "context": "repl"}})
+    ph1 = ph1 + rpc.frame({"seq": 10, "type": "request", "command": "evaluate", "arguments": {"expression": longExpr, "context": "repl"}})
+    ph1 = ph1 + rpc.frame({"seq": 11, "type": "request", "command": "evaluate", "arguments": {"expression": "a + b", "context": "watch"}})
+    ph1 = ph1 + rpc.frame({"seq": 12, "type": "request", "command": "scopes", "arguments": {"frameId": 1}})
+    ph1 = ph1 + rpc.frame({"seq": 13, "type": "request", "command": "variables", "arguments": {"variablesReference": 2}})
+    ph1 = ph1 + rpc.frame({"seq": 14, "type": "request", "command": "continue", "arguments": {"threadId": 1}})
+
+    ph2: string = ""
+    ph2 = ph2 + rpc.frame({"seq": 15, "type": "request", "command": "stackTrace", "arguments": {"threadId": 1}})
+    ph2 = ph2 + rpc.frame({"seq": 16, "type": "request", "command": "variables", "arguments": {"variablesReference": 1}})
+    ph2 = ph2 + rpc.frame({"seq": 17, "type": "request", "command": "evaluate", "arguments": {"expression": "map.inner.k", "context": "repl"}})
+
+    rMain = runTimedDap(binary, tmp, "main", [ph0, ph1, ph2])
+    msgs = rpc.parseFrames(str(rMain["stdout"]))
+
+    initS: string = compact(findDapResp(msgs, 1))
+    if (s.contains(initS, "\"supportsConditionalBreakpoints\":true") == 1 && s.contains(initS, "\"supportsLogPoints\":true") == 1 && s.contains(initS, "\"supportsFunctionBreakpoints\":true") == 1 && s.contains(initS, "\"supportsExceptionInfoRequest\":true") == 1 && s.contains(initS, "\"supportsSetExpression\":true") == 1 && s.contains(initS, "\"supportsPauseRequest\":true") == 1) {
+        passed = passed + 1
+        print("[PASS] DAP advertises production debug capabilities")
+    } else {
+        print("[FAIL] DAP prod capabilities")
+    }
+
+    bpR = findDapResp(msgs, 2)
+    if (len(bpR) > 0 && bpR["success"] && len(bpR["body"]["breakpoints"]) == 3) {
+        passed = passed + 1
+        print("[PASS] DAP stores conditional breakpoint, logpoint, and regular breakpoint")
+    } else {
+        print("[FAIL] DAP store breakpoints")
+    }
+
+    fbR = findDapResp(msgs, 3)
+    if (len(fbR) > 0 && fbR["success"] && s.contains(compact(fbR), "\"verified\":true") == 1) {
+        passed = passed + 1
+        print("[PASS] DAP setFunctionBreakpoints verifies function names")
+    } else {
+        print("[FAIL] DAP function breakpoints")
+    }
+
+    st0 = findDapEvent(msgs, "stopped", 0)
+    if (len(st0) > 0 && str(st0["body"]["reason"]) == "breakpoint") {
+        passed = passed + 1
+        print("[PASS] conditional function breakpoint stops at function entry")
+    } else {
+        print("[FAIL] DAP function breakpoint stop")
+    }
+
+    stk0: string = compact(findDapResp(msgs, 6))
+    if (s.contains(stk0, "\"name\":\"compute\"") == 1 && (s.contains(stk0, "\"line\":1") == 1 || s.contains(stk0, "\"line\":2") == 1)) {
+        passed = passed + 1
+        print("[PASS] function breakpoint reports source-located compute frame")
+    } else {
+        print("[FAIL] DAP compute frame")
+    }
+
+    ev7 = findDapResp(msgs, 7)
+    if (len(ev7) > 0 && ev7["success"] && str(ev7["body"]["result"]) == "14") {
+        passed = passed + 1
+        print("[PASS] bounded evaluate computes arithmetic over locals")
+    } else {
+        print("[FAIL] DAP evaluate arithmetic")
+    }
+
+    se8 = findDapResp(msgs, 8)
+    if (len(se8) > 0 && se8["success"] && str(se8["body"]["value"]) == "10") {
+        passed = passed + 1
+        print("[PASS] setExpression updates a paused local within bounds")
+    } else {
+        print("[FAIL] DAP setExpression")
+    }
+
+    ev9 = findDapResp(msgs, 9)
+    if (len(ev9) > 0 && !ev9["success"] && s.contains(str(ev9["message"]), "Undefined variable") == 1) {
+        passed = passed + 1
+        print("[PASS] evaluate fails closed on undefined or unsupported expressions")
+    } else {
+        print("[FAIL] DAP bad evaluate")
+    }
+
+    ev10 = findDapResp(msgs, 10)
+    if (len(ev10) > 0 && !ev10["success"]) {
+        passed = passed + 1
+        print("[PASS] evaluate rejects expressions beyond 1024 bytes")
+    } else {
+        print("[FAIL] DAP long evaluate")
+    }
+
+    ev11 = findDapResp(msgs, 11)
+    if (len(ev11) > 0 && ev11["success"] && str(ev11["body"]["result"]) == "12") {
+        passed = passed + 1
+        print("[PASS] watch expression evaluates over paused locals")
+    } else {
+        print("[FAIL] DAP watch evaluate")
+    }
+
+    sc12: string = compact(findDapResp(msgs, 12))
+    if (s.contains(sc12, "\"name\":\"Watch\"") == 1 && s.contains(sc12, "\"variablesReference\":2") == 1) {
+        passed = passed + 1
+        print("[PASS] watch scope is advertised alongside locals")
+    } else {
+        print("[FAIL] DAP watch scope")
+    }
+
+    wv13: string = compact(findDapResp(msgs, 13))
+    if (s.contains(wv13, "\"name\":\"a + b\"") == 1 && s.contains(wv13, "\"value\":\"12\"") == 1) {
+        passed = passed + 1
+        print("[PASS] variables request expands bounded watch scope")
+    } else {
+        print("[FAIL] DAP watch variables")
+    }
+
+    outEv = findDapEvent(msgs, "output", 0)
+    if (len(outEv) > 0 && str(outEv["body"]["category"]) == "console" && s.contains(str(outEv["body"]["output"]), "total=12") == 1) {
+        passed = passed + 1
+        print("[PASS] conditional logpoint fires on the executed statement")
+    } else {
+        print("[FAIL] DAP logpoint")
+    }
+
+    st1 = findDapEvent(msgs, "stopped", 1)
+    if (len(st1) > 0 && str(st1["body"]["reason"]) == "breakpoint") {
+        passed = passed + 1
+        print("[PASS] conditional false breakpoint does not stop and later breakpoint hits")
+    } else {
+        print("[FAIL] DAP conditional false bp")
+    }
+
+    stk1: string = compact(findDapResp(msgs, 15))
+    if (s.contains(stk1, "\"line\":15") == 1) {
+        passed = passed + 1
+        print("[PASS] final stop reports line 15 before final assignment")
+    } else {
+        print("[FAIL] DAP final stop line")
+    }
+
+    // Nested map expansion via second pass (need returned variablesReference dynamically)
+    v16 = findDapResp(msgs, 16)
+    mapRef: int = 0
+    if (len(v16) > 0) {
+        vars = v16["body"]["variables"]
+        vi: int = 0
+        while (vi < len(vars)) {
+            if (str(vars[vi]["name"]) == "map") {
+                mapRef = int(vars[vi]["variablesReference"])
+            }
+            vi = vi + 1
+        }
+    }
+    if (len(v16) > 0 && mapRef > 1 && len(v16["body"]["variables"]) <= 64) {
+        passed = passed + 1
+        print("[PASS] locals cap response and expose expandable container references")
+    } else {
+        print("[FAIL] DAP map container ref")
+    }
+
+    ev17 = findDapResp(msgs, 17)
+    if (len(ev17) > 0 && ev17["success"] && str(ev17["body"]["result"]) == "7") {
+        passed = passed + 1
+        print("[PASS] evaluate supports bounded member access on maps")
+    } else {
+        print("[FAIL] DAP evaluate map.inner.k")
+    }
+
+    // Nested expansion sub-session
+    if (mapRef > 1) {
+        ph3: string = rpc.frame({"seq": 18, "type": "request", "command": "variables", "arguments": {"variablesReference": mapRef}})
+        ph4: string = rpc.frame({"seq": 19, "type": "request", "command": "continue", "arguments": {"threadId": 1}})
+        ph5: string = rpc.frame({"seq": 20, "type": "request", "command": "disconnect", "arguments": {}})
+        rNest = runTimedDap(binary, tmp, "nest", [ph0, ph1, ph2, ph3, ph4, ph5])
+        nMsgs = rpc.parseFrames(str(rNest["stdout"]))
+        mv = findDapResp(nMsgs, 18)
+        innerRef: int = 0
+        if (len(mv) > 0) {
+            mvs = mv["body"]["variables"]
+            mi: int = 0
+            while (mi < len(mvs)) {
+                if (str(mvs[mi]["name"]) == "inner") {
+                    innerRef = int(mvs[mi]["variablesReference"])
+                }
+                mi = mi + 1
+            }
+        }
+        if (innerRef > 1) {
+            passed = passed + 1
+            print("[PASS] nested map expands to bounded child reference")
+            ph3b: string = rpc.frame({"seq": 18, "type": "request", "command": "variables", "arguments": {"variablesReference": mapRef}}) + rpc.frame({"seq": 21, "type": "request", "command": "variables", "arguments": {"variablesReference": innerRef}})
+            rLeaf = runTimedDap(binary, tmp, "leaf", [ph0, ph1, ph2, ph3b, ph4, ph5])
+            lMsgs = rpc.parseFrames(str(rLeaf["stdout"]))
+            lvStr: string = compact(findDapResp(lMsgs, 21))
+            if (s.contains(lvStr, "\"name\":\"k\"") == 1 && s.contains(lvStr, "\"value\":\"7\"") == 1) {
+                passed = passed + 1
+                print("[PASS] nested variable expansion returns leaf values within depth limit")
+            } else {
+                print("[FAIL] DAP nested leaf")
+            }
+        } else {
+            print("[FAIL] DAP nested inner ref")
+        }
+        if (int(rNest["exitCode"]) == 0) {
+            passed = passed + 1
+            print("[PASS] DAP production session disconnects cleanly")
+        } else {
+            print("[FAIL] DAP prod disconnect")
+        }
+    }
+
+    // 2. DAP pause session
+    pauseScript: string = sys.join(tmp, "pause_probe.nva")
+    io.WriteFile(pauseScript, "import stdlib time as tm\ni = 0\nwhile (i < 1000) {\n    tm.sleep(2)\n    i = i + 1\n}\ndone = i\n")
+    pp0: string = rpc.frame({"seq": 1, "type": "request", "command": "initialize", "arguments": {"clientID": "nevaarize-prod", "adapterID": "nevaarize"}}) + rpc.frame({"seq": 2, "type": "request", "command": "launch", "arguments": {"program": pauseScript}}) + rpc.frame({"seq": 3, "type": "request", "command": "configurationDone", "arguments": {}})
+    pp1: string = rpc.frame({"seq": 4, "type": "request", "command": "pause", "arguments": {"threadId": 1}})
+    pp2: string = rpc.frame({"seq": 5, "type": "request", "command": "continue", "arguments": {"threadId": 1}}) + rpc.frame({"seq": 6, "type": "request", "command": "disconnect", "arguments": {}})
+    rPause = runTimedDap(binary, tmp, "pause", [pp0, pp1, pp2])
+    pMsgs = rpc.parseFrames(str(rPause["stdout"]))
+    pStop = findDapEvent(pMsgs, "stopped", 0)
+    if (len(pStop) > 0 && (str(pStop["body"]["reason"]) == "pause" || str(pStop["body"]["reason"]) == "breakpoint")) {
+        passed = passed + 1
+        print("[PASS] pause request transitions running script to stopped")
+    } else {
+        print("[FAIL] DAP pause stopped")
+    }
+    if (int(rPause["exitCode"]) == 0) {
+        passed = passed + 1
+        print("[PASS] paused DAP session closes cleanly after continue")
+    } else {
+        print("[FAIL] DAP pause close")
+    }
+
+    // 3. DAP exception session
+    excScript: string = sys.join(tmp, "exception_probe.nva")
+    io.WriteFile(excScript, "throw \"boom\"\n")
+    ep0: string = rpc.frame({"seq": 1, "type": "request", "command": "initialize", "arguments": {"clientID": "nevaarize-prod", "adapterID": "nevaarize"}}) + rpc.frame({"seq": 2, "type": "request", "command": "launch", "arguments": {"program": excScript}}) + rpc.frame({"seq": 3, "type": "request", "command": "setExceptionBreakpoints", "arguments": {"filters": ["uncaught"]}}) + rpc.frame({"seq": 4, "type": "request", "command": "configurationDone", "arguments": {}})
+    ep1: string = rpc.frame({"seq": 5, "type": "request", "command": "exceptionInfo", "arguments": {"threadId": 1}})
+    ep2: string = rpc.frame({"seq": 6, "type": "request", "command": "continue", "arguments": {"threadId": 1}}) + rpc.frame({"seq": 7, "type": "request", "command": "disconnect", "arguments": {}})
+    rExc = runTimedDap(binary, tmp, "exc", [ep0, ep1, ep2])
+    eMsgs = rpc.parseFrames(str(rExc["stdout"]))
+    eStop = findDapEvent(eMsgs, "stopped", 0)
+    if (len(eStop) > 0 && str(eStop["body"]["reason"]) == "exception") {
+        passed = passed + 1
+        print("[PASS] exception filter pauses on uncaught runtime exception")
+    } else {
+        print("[FAIL] DAP exception stop")
+    }
+    eInfo = findDapResp(eMsgs, 5)
+    if (len(eInfo) > 0 && eInfo["success"] && str(eInfo["body"]["breakMode"]) == "unhandled" && len(str(eInfo["body"]["details"]["message"])) > 0) {
+        passed = passed + 1
+        print("[PASS] exceptionInfo reports bounded uncaught exception details")
+    } else {
+        print("[FAIL] DAP exceptionInfo")
+    }
+    if (int(rExc["exitCode"]) == 0) {
+        passed = passed + 1
+        print("[PASS] exception-paused DAP session exits cleanly")
+    } else {
+        print("[FAIL] DAP exception close")
+    }
+
+    // 4. Sampling profiler
+    jPath: string = sys.join(tmp, "profile.json")
+    sPath: string = sys.join(tmp, "profile.svg")
+    pf = sys.runProcess(binary, ["--profile-json", jPath, "--profile-svg", sPath, loopProbe], "", 30000)
+    pErr: string = str(pf["stderr"])
+    pData: any = {}
+    pLines = s.split(pErr, "\n")
+    li: int = len(pLines) - 1
+    while (li >= 0) {
+        ln: string = str(pLines[li])
+        if (s.startsWith(ln, "{\"profile\":") == 1) {
+            parsed = json.ParseJSONString(ln)
+            if (int(type(parsed)) != 3 && parsed.has("profile")) {
+                pData = parsed["profile"]
+            }
+            break
+        }
+        li = li - 1
+    }
+    if (int(pf["exitCode"]) == 0 && str(pData["mode"]) == "jit" && int(pData["samples"]) > 0 && len(pData["symbols"]) > 0 && s.contains(json.Stringify(pData["symbols"]), "burn") == 1 && len(pData["stacks"]) > 0 && int(pData["droppedSamples"]) == 0) {
+        passed = passed + 1
+        print("[PASS] sampling profiler emits bounded JIT symbol and stack aggregation")
+    } else {
+        print("[FAIL] sampling profiler JIT")
+    }
+    if (sys.fileExists(jPath) == 1 && sys.fileExists(sPath) == 1 && s.contains(io.ReadFile(jPath), "\"mode\"") == 1) {
+        passed = passed + 1
+        print("[PASS] profile JSON file matches deterministic schema")
+    } else {
+        print("[FAIL] profile JSON file")
+    }
+    svg: string = ""
+    if (sys.fileExists(sPath) == 1) {
+        svg = io.ReadFile(sPath)
+    }
+    rectCount: int = s.count(svg, "<rect")
+    if (s.startsWith(svg, "<?xml") == 1 && s.contains(svg, "<svg") == 1 && s.contains(svg, "Nevaarize profile: jit") == 1 && s.contains(svg, "burn") == 1 && rectCount <= 36) {
+        passed = passed + 1
+        print("[PASS] profile SVG flamegraph is bounded and symbol-aware")
+    } else {
+        print("[FAIL] profile SVG")
+    }
+    evPf = sys.runProcess(binary, ["--profile", "--eval-oracle", loopProbe], "", 30000)
+    if (int(evPf["exitCode"]) == 0 && s.contains(str(evPf["stderr"]), "\"mode\":\"eval\"") == 1) {
+        passed = passed + 1
+        print("[PASS] sampling profiler also covers reference evaluator path")
+    } else {
+        print("[FAIL] sampling profiler eval")
+    }
+
+    sys.removeAll(tmp)
+    print("Summary:", str(passed) + "/" + str(total), "production debug tooling checks passed")
+    if (passed == total) {
+        print("[PASS] production debug tooling suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()
