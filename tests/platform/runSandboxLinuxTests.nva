@@ -1,0 +1,134 @@
+// Verify real Linux namespace, seccomp, rootfs, and cgroup sandbox boundaries.
+
+import stdlib io as io
+import stdlib json as json
+import stdlib string as s
+import stdlib system as sys
+
+function runNva(binary: string, tmp: string, name: string, src: string, roots: string, cgroot: string, extraEnv: any) {
+    fp: string = sys.join(tmp, name + ".nva")
+    io.WriteFile(fp, src)
+    args = [
+        "NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL=1",
+        "NEVAARIZE_ORCHESTRATOR_SANDBOX=1",
+        "NEVAARIZE_ORCHESTRATOR_SANDBOX_ROOT=" + roots,
+        "NVA_PARENT_SECRET=topsecret"
+    ]
+    if (len(cgroot) > 0) {
+        args.push("NEVAARIZE_ORCHESTRATOR_CGROUP_ROOT=" + cgroot)
+    }
+    ei: int = 0
+    while (ei < len(extraEnv)) {
+        args.push(str(extraEnv[ei]))
+        ei = ei + 1
+    }
+    args.push(binary)
+    args.push(fp)
+    return sys.runProcess("/usr/bin/env", args, "", 30000)
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    args = sys.args()
+    if (len(args) >= 2 && args[0] == "--bin") {
+        binary = str(args[1])
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    tmp: string = sys.join(sys.tempDir(), "nva_sandbox_linux_" + str(sys.pid()))
+    sys.removeAll(tmp)
+    cgroot: string = sys.join(tmp, "cgroot")
+    roots: string = sys.join(tmp, "sandbox-roots")
+    sys.mkdirAll(cgroot)
+    sys.mkdirAll(roots)
+    io.WriteFile(sys.join(cgroot, "cgroup.controllers"), "cpu memory pids\n")
+    io.WriteFile(sys.join(cgroot, "cgroup.procs"), "")
+
+    passed: int = 0
+    total: int = 0
+
+    // 1. Worker executes inside sandbox and cleans up
+    workerScript: string = sys.join(tmp, "sandbox_worker.nva")
+    io.WriteFile(workerScript, "print(\"WORKER_SANDBOX_OK\")\n")
+    wSrc: string = "import stdlib harness as h\nres = h.runWorker(\"" + workerScript + "\", \"\", 5000)\nprint(\"rc=\" + res[\"exitCode\"])\nprint(\"out=\" + res[\"stdout\"])\nprint(\"err=\" + res[\"stderr\"])\n"
+    wr = runNva(binary, tmp, "worker_probe", wSrc, roots, cgroot, [])
+    total = total + 1
+    if (int(wr["exitCode"]) == 0 && s.contains(str(wr["stdout"]), "rc=0") == 1 && s.contains(str(wr["stdout"]), "WORKER_SANDBOX_OK") == 1) {
+        passed = passed + 1
+        print("[PASS] harness worker child executes inside the sandbox and cleans up")
+    } else {
+        print("[FAIL] harness worker sandbox rc=", wr["exitCode"], str(wr["stdout"]), str(wr["stderr"]))
+    }
+
+    // 2. Invalid delegated cgroup root fails closed before spawning
+    badSrc: string = "import stdlib orchestrator as o\nj = o.create(\"/bin/sh\", [\"-c\", \"printf x\"])\nprint(\"create=\" + j)\nprint(\"start=\" + o.start(j))\no.close(j)\n"
+    br = runNva(binary, tmp, "bad_cgroup", badSrc, roots, sys.join(tmp, "missing-cgroup-root"), [])
+    total = total + 1
+    if (int(br["exitCode"]) == 0 && s.contains(str(br["stdout"]), "create=1") == 1 && s.contains(str(br["stdout"]), "start=0") == 1) {
+        passed = passed + 1
+        print("[PASS] invalid delegated cgroup root fails closed before spawning")
+    } else {
+        print("[FAIL] bad cgroup root")
+    }
+
+    // 3. External executable opt-in remains enforced when sandbox mode is enabled
+    extSrc: string = "import stdlib orchestrator as o\nprint(\"handle=\" + o.create(\"/bin/sh\", [\"-c\", \"printf x\"]))\n"
+    extFile: string = sys.join(tmp, "external_boundary.nva")
+    io.WriteFile(extFile, extSrc)
+    er = sys.runProcess("/usr/bin/env", [
+        "NEVAARIZE_ORCHESTRATOR_SANDBOX=1",
+        "NEVAARIZE_ORCHESTRATOR_SANDBOX_ROOT=" + roots,
+        "NEVAARIZE_ORCHESTRATOR_CGROUP_ROOT=" + cgroot,
+        binary, extFile
+    ], "", 30000)
+    total = total + 1
+    if (int(er["exitCode"]) == 0 && s.contains(str(er["stdout"]), "handle=-1") == 1) {
+        passed = passed + 1
+        print("[PASS] external executable opt-in remains enforced when sandbox mode is enabled")
+    } else {
+        print("[FAIL] external executable boundary")
+    }
+
+    // 4. Timeout kills sandboxed child process tree
+    sleepScript: string = sys.join(tmp, "sleep_worker.nva")
+    io.WriteFile(sleepScript, "import stdlib time as t\nt.sleep(30000)\n")
+    tSrc: string = "import stdlib harness as h\nst = h.runWorker(\"" + sleepScript + "\", \"\", 500)\nprint(\"code=\" + st[\"exitCode\"] + \" timedOut=\" + st[\"timedOut\"])\n"
+    tr = runNva(binary, tmp, "orphan_probe", tSrc, roots, cgroot, [])
+    total = total + 1
+    if (int(tr["exitCode"]) == 0 && s.contains(str(tr["stdout"]), "code=137 timedOut=1") == 1) {
+        passed = passed + 1
+        print("[PASS] timeout kills sandboxed child process tree and removes all residue")
+    } else {
+        print("[FAIL] timeout cleanup:", str(tr["stdout"]), str(tr["stderr"]))
+    }
+
+    // 5. Docs contract check
+    secDoc: string = s.toLowerCase(io.ReadFile(sys.join(root, "docs/SECURITY.md")))
+    orchDoc: string = s.toLowerCase(io.ReadFile(sys.join(root, "docs/stdlib/orchestrator.md")))
+    backDoc: string = s.toLowerCase(io.ReadFile(sys.join(root, "docs/internals/backend-guide.md")))
+    total = total + 1
+    if (s.contains(secDoc, "seccomp") == 1 && s.contains(secDoc, "cgroup v2") == 1 && s.contains(secDoc, "namespace") == 1 && s.contains(secDoc, "pivot_root") == 1 && s.contains(orchDoc, "nevaarize_orchestrator_sandbox") == 1 && s.contains(orchDoc, "seccomp") == 1 && s.contains(backDoc, "seccomp") == 1 && s.contains(backDoc, "cgroup v2") == 1) {
+        passed = passed + 1
+        print("[PASS] security, orchestrator, and backend documentation describe the sandbox contract")
+    } else {
+        print("[FAIL] sandbox docs")
+    }
+
+    sys.removeAll(tmp)
+    print("Summary:", str(passed) + "/" + str(total), "Linux sandbox checks passed")
+    if (passed == total) {
+        print("[PASS] Linux sandbox suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

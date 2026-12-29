@@ -233,7 +233,7 @@ case "$MODE" in
     tsan-suite)
         echo "[*] Compiling and running ThreadSanitizer concurrency gate..."
         run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} tsan"
-        SANDBOX_SECCOMP_UNCONFINED=1 run_sandbox bash -c "python3 tests/concurrency/run_tsan.py --bin ./bin/nevaarize-tsan"
+        SANDBOX_SECCOMP_UNCONFINED=1 run_sandbox bash -c "./bin/nevaarize tests/concurrency/runTsan.nva --bin ./bin/nevaarize-tsan"
         echo "[OK] ThreadSanitizer concurrency gate passed."
         ;;
 
@@ -358,7 +358,7 @@ case "$MODE" in
 
     platform)
         run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && ./bin/nevaarize tests/platform/runCryptoTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/platform/runTlsTests.nva --bin ./bin/nevaarize && python3 tests/platform/run_transport_tests.py --bin ./bin/nevaarize && ./bin/nevaarize tests/platform/runStoreTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/platform/runObservabilityTests.nva --bin ./bin/nevaarize"
-        SANDBOX_PRIVILEGED_NAMESPACES=1 run_sandbox bash -c "python3 tests/platform/run_sandbox_linux_tests.py --bin ./bin/nevaarize"
+        SANDBOX_PRIVILEGED_NAMESPACES=1 run_sandbox bash -c "./bin/nevaarize tests/platform/runSandboxLinuxTests.nva --bin ./bin/nevaarize"
         echo "[OK] Platform transport, storage, and sandbox tests passed."
         ;;
 
@@ -645,9 +645,9 @@ case "$MODE" in
             bash examples/runExamples.sh
         "
         echo "[*] Running Linux namespace, seccomp, rootfs, and cgroup sandbox gate..."
-        SANDBOX_PRIVILEGED_NAMESPACES=1 run_sandbox bash -c "python3 tests/platform/run_sandbox_linux_tests.py --bin ./bin/nevaarize"
+        SANDBOX_PRIVILEGED_NAMESPACES=1 run_sandbox bash -c "./bin/nevaarize tests/platform/runSandboxLinuxTests.nva --bin ./bin/nevaarize"
         echo "[*] Running ThreadSanitizer concurrency gate..."
-        SANDBOX_SECCOMP_UNCONFINED=1 run_sandbox bash -c "python3 tests/concurrency/run_tsan.py --bin ./bin/nevaarize-tsan"
+        SANDBOX_SECCOMP_UNCONFINED=1 run_sandbox bash -c "./bin/nevaarize tests/concurrency/runTsan.nva --bin ./bin/nevaarize-tsan"
         echo "[OK] Full verification pipeline passed."
         ;;
 

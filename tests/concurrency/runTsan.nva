@@ -1,0 +1,112 @@
+// ThreadSanitizer concurrency gate for async, lock, HTTP, and resolver paths.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+
+function hasTsanFault(combined: string): string {
+    markers = [
+        "ThreadSanitizer", "WARNING: ThreadSanitizer", "data race",
+        "AddressSanitizer", "LeakSanitizer", "Fatal Runtime Error",
+        "[Nevaarize Core Panic]", "Segmentation fault"
+    ]
+    mi: int = 0
+    while (mi < len(markers)) {
+        m: string = str(markers[mi])
+        if (s.contains(combined, m) == 1) {
+            return m
+        }
+        mi = mi + 1
+    }
+    return ""
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize-tsan")
+    args = sys.args()
+    if (len(args) >= 2 && args[0] == "--bin") {
+        binary = str(args[1])
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[x] TSan binary not found:", binary)
+        sys.exit(1)
+    }
+
+    archRes = sys.runProcess("uname", ["-m"], "", 5000)
+    arch: string = s.trim(str(archRes["stdout"]))
+    probe = sys.runProcess("setarch", [arch, "-R", "true"], "", 10000)
+    if (int(probe["exitCode"]) != 0) {
+        print("[x] setarch personality unavailable; cannot run TSan reliably")
+        sys.exit(1)
+    }
+
+    fixDir: string = sys.join(root, "tests/concurrency/fixtures")
+    scripts = [
+        [sys.join(fixDir, "async-sync.nva"), "[PASS] tsan-async-sync"],
+        [sys.join(fixDir, "http-localhost.nva"), "[PASS] tsan-http-localhost"],
+        [sys.join(fixDir, "async-errors.nva"), "[PASS] tsan-async-errors"],
+        [sys.join(root, "tests/golden/07_async_concurrency.nva"), ""],
+        [sys.join(root, "tests/torture/recursion_and_async_torture.nva"), ""]
+    ]
+
+    passed: int = 0
+    total: int = len(scripts) + 1
+    si: int = 0
+    while (si < len(scripts)) {
+        item = scripts[si]
+        sp: string = str(item[0])
+        marker: string = str(item[1])
+        r = sys.runProcess("/usr/bin/env", [
+            "TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1",
+            "setarch", arch, "-R", binary, sp
+        ], "", 120000)
+        out: string = str(r["stdout"])
+        comb: string = out + "\n" + str(r["stderr"])
+        flt: string = hasTsanFault(comb)
+        ok: bool = false
+        if (int(r["exitCode"]) == 0 && len(flt) == 0 && s.contains(comb, "[FAIL]") == 0 && (len(marker) == 0 || s.contains(out, marker) == 1)) {
+            ok = true
+        }
+        if (ok) {
+            passed = passed + 1
+            print("[PASS] tsan", sys.basename(sp))
+        } else {
+            print("[FAIL] tsan", sys.basename(sp), flt, "rc=", r["exitCode"])
+        }
+        si = si + 1
+    }
+
+    tmp: string = sys.join(sys.tempDir(), "nva_tsan_" + str(sys.pid()))
+    sys.removeAll(tmp)
+    sys.mkdirAll(tmp)
+    wrapper: string = sys.join(tmp, "nevaarize-tsan-wrapper")
+    io.WriteFile(wrapper, "#!/usr/bin/env bash\nexec setarch " + arch + " -R " + binary + " \"$@\"\n")
+    sys.runProcess("chmod", ["755", wrapper], "", 5000)
+    resRun = sys.runProcess("/usr/bin/env", [
+        "TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1",
+        "python3", sys.join(root, "tests/adversarial/run_resolver.py"), "--bin", wrapper
+    ], "", 240000)
+    resOut: string = str(resRun["stdout"])
+    resComb: string = resOut + "\n" + str(resRun["stderr"])
+    resFlt: string = hasTsanFault(resComb)
+    if (int(resRun["exitCode"]) == 0 && len(resFlt) == 0 && s.contains(resOut, "[PASS] resolver tests:") == 1 && s.contains(resOut, "[FAIL]") == 0) {
+        passed = passed + 1
+        print("[PASS] tsan resolver and http paths")
+    } else {
+        print("[FAIL] tsan resolver and http paths", resFlt, "rc=", resRun["exitCode"])
+    }
+    sys.removeAll(tmp)
+
+    if (passed == total) {
+        print("[PASS] TSan concurrency gate:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()
