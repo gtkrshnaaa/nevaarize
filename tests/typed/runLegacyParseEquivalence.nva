@@ -1,0 +1,160 @@
+// Snapshot and verify legacy Nevaarize corpus parse/grammar equivalence for G005.
+
+import stdlib crypto as crypto
+import stdlib io as io
+import stdlib json as json
+import stdlib string as s
+import stdlib system as sys
+
+function collectFiles(root: string) {
+    dirs = [
+        "examples",
+        "services",
+        "languagebench",
+        "tests/golden",
+        "tests/negative"
+    ]
+    files = []
+    di: int = 0
+    while (di < len(dirs)) {
+        base: string = sys.join(root, dirs[di])
+        if (sys.isDir(base) == 1) {
+            entries = sys.walk(base)
+            ei: int = 0
+            while (ei < len(entries)) {
+                fullPath: string = str(entries[ei])
+                rel: string = s.replaceFirst(fullPath, root + "/", "")
+                if (s.startsWith(rel, "/") == 1) {
+                    rel = sys.join(dirs[di], rel)
+                }
+                if (s.endsWith(rel, ".nva") == 1 && s.contains(rel, "/typed/") == 0 && s.startsWith(rel, "typed/") == 0) {
+                    files.push(rel)
+                }
+                ei = ei + 1
+            }
+        }
+        di = di + 1
+    }
+    return files
+}
+
+function runGrammarBatch(binary: string, root: string, files: any) {
+    results = {}
+    fi: int = 0
+    while (fi < len(files)) {
+        rel: string = str(files[fi])
+        r = sys.runProcess(binary, ["-grammar", rel], "", 30000)
+        outHash: string = crypto.sha256Hex(str(r["stdout"]))
+        errHash: string = crypto.sha256Hex(str(r["stderr"]))
+        results[rel] = {
+            "rc": int(r["exitCode"]),
+            "stdout_sha256": outHash,
+            "stderr_sha256": errHash
+        }
+        fi = fi + 1
+    }
+    return results
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    snapshot: string = sys.join(root, "tests/typed/legacy_parse_baseline.json")
+    writeMode: bool = false
+    verifyMode: bool = false
+
+    args = sys.args()
+    ai: int = 0
+    while (ai < len(args)) {
+        arg: string = str(args[ai])
+        if (arg == "--binary" && ai + 1 < len(args)) {
+            binary = str(args[ai + 1])
+            ai = ai + 2
+        } elif (arg == "--snapshot" && ai + 1 < len(args)) {
+            snapshot = str(args[ai + 1])
+            ai = ai + 2
+        } elif (arg == "--write") {
+            writeMode = true
+            ai = ai + 1
+        } elif (arg == "--verify") {
+            verifyMode = true
+            ai = ai + 1
+        } else {
+            ai = ai + 1
+        }
+    }
+
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (s.startsWith(snapshot, "/") == 0) {
+        snapshot = sys.normalize(sys.join(root, snapshot))
+    }
+    if (writeMode == verifyMode) {
+        print("[FAIL] specify exactly one of --write or --verify")
+        sys.exit(1)
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    files = collectFiles(root)
+    if (len(files) == 0) {
+        print("[FAIL] no legacy .nva files found")
+        sys.exit(1)
+    }
+
+    current = runGrammarBatch(binary, root, files)
+    if (writeMode) {
+        payload = {
+            "schema": 1,
+            "binary": sys.basename(binary),
+            "file_count": len(current),
+            "files": current
+        }
+        sys.mkdirAll(sys.dirname(snapshot))
+        io.WriteFile(snapshot, json.StringifyPretty(payload, 2) + "\n")
+        print("[PASS] wrote legacy parse baseline:", len(current), "files ->", snapshot)
+        return 0
+    }
+
+    if (sys.fileExists(snapshot) != 1) {
+        print("[FAIL] baseline snapshot missing:", snapshot)
+        sys.exit(1)
+    }
+
+    baseline = json.ParseJSONString(io.ReadFile(snapshot))
+    expected = baseline["files"]
+    keys = expected.keys()
+    mismatches = []
+    ki: int = 0
+    while (ki < len(keys)) {
+        rel: string = str(keys[ki])
+        exp = expected[rel]
+        if (!current.has(rel)) {
+            mismatches.push("MISSING " + rel)
+        } else {
+            got = current[rel]
+            if (int(got["rc"]) != int(exp["rc"]) || str(got["stdout_sha256"]) != str(exp["stdout_sha256"]) || str(got["stderr_sha256"]) != str(exp["stderr_sha256"])) {
+                mismatches.push("DIFF " + rel)
+            }
+        }
+        ki = ki + 1
+    }
+
+    if (len(mismatches) > 0) {
+        print("[FAIL] legacy parse equivalence failed:", len(mismatches), "mismatch(es)")
+        mi: int = 0
+        while (mi < len(mismatches) && mi < 20) {
+            print("  " + str(mismatches[mi]))
+            mi = mi + 1
+        }
+        sys.exit(1)
+    }
+
+    print("[PASS] legacy parse equivalence verified:", str(len(keys)) + "/" + str(len(keys)), "files identical")
+    return 0
+}
+
+main()

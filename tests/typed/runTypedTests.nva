@@ -1,0 +1,275 @@
+// Comprehensive G005 optional static typed mode regression suite.
+
+import stdlib io as io
+import stdlib json as json
+import stdlib string as s
+import stdlib system as sys
+
+function testLegacyEquivalence(binary: string, root: string) {
+    script: string = sys.join(root, "tests/typed/runLegacyParseEquivalence.nva")
+    r = sys.runProcess(binary, [script, "--verify"], "", 60000)
+    out: string = str(r["stdout"])
+    if (int(r["exitCode"]) != 0) {
+        print(out)
+        print(str(r["stderr"]))
+        return [0, 1]
+    }
+    print(" ", s.trim(out))
+    return [1, 1]
+}
+
+function testTypedExamples(binary: string, root: string) {
+    dir: string = sys.join(root, "examples/typed")
+    files = sys.glob(sys.join(dir, "*.nva"))
+    passed: int = 0
+    total: int = 0
+    fi: int = 0
+    while (fi < len(files)) {
+        fp: string = str(files[fi])
+        name: string = sys.basename(fp)
+
+        total = total + 1
+        g = sys.runProcess(binary, ["-grammar", fp], "", 30000)
+        if (int(g["exitCode"]) == 0) {
+            passed = passed + 1
+        } else {
+            print("[FAIL] grammar", name, str(g["stdout"]), str(g["stderr"]))
+        }
+
+        total = total + 1
+        f = sys.runProcess(binary, ["fmt", "--check", fp], "", 30000)
+        if (int(f["exitCode"]) == 0) {
+            passed = passed + 1
+        } else {
+            print("[FAIL] fmt --check", name, str(f["stdout"]), str(f["stderr"]))
+        }
+
+        total = total + 1
+        v = sys.runProcess(binary, ["--verify-jit", fp], "", 30000)
+        if (int(v["exitCode"]) == 0) {
+            passed = passed + 1
+        } else {
+            print("[FAIL] --verify-jit", name, str(v["stdout"]), str(v["stderr"]))
+        }
+        fi = fi + 1
+    }
+    return [passed, total]
+}
+
+function testPositiveSnippets(binary: string) {
+    snippets = [
+        ["scalar_bindings", "a: int = 1\nb: float = 2.5\nc: bool = false\nd: string = \"ok\"\ne: any = 99\nprint(a, b, c, d, e)\n"],
+        ["nested_generics", "m: map<string, array<array<int>>> = {\"k\": [[1, 2], [3, 4]]}\nprint(m[\"k\"][0][1])\n"],
+        ["triple_nested_array", "a: array<array<array<int>>> = [[[7]]]\nprint(a[0][0][0])\n"],
+        ["empty_collections", "a: array<int> = []\nm: map<string, int> = {}\nprint(len(a), len(m))\n"],
+        ["inferred_return", "function doubleIt(x: int) {\n    return x * 2\n}\nprint(doubleIt(6))\n"],
+        ["typed_struct", "struct Vec {\n    x: int,\n    y: int\n}\nv: Vec = Vec(2, 3)\nprint(v.x + v.y)\n"],
+        ["async_typed", "async function work(n: int): int {\n    return n + 5\n}\nt: task<int> = work(10)\nprint(await t)\n"],
+        ["any_boundary", "function legacy(x) {\n    return x + 1\n}\nfunction typed(n: int): int {\n    return n * 2\n}\nr: any = legacy(4)\nv: int = typed(r)\nprint(v)\n"],
+        ["int_to_float_widen", "f: float = 10\nprint(f)\n"]
+    ]
+    td: string = sys.join(sys.tempDir(), "nva_typed_pos_" + str(sys.pid()))
+    sys.mkdirAll(td)
+    passed: int = 0
+    total: int = 0
+    si: int = 0
+    while (si < len(snippets)) {
+        item = snippets[si]
+        name: string = str(item[0])
+        code: string = str(item[1])
+        fp: string = sys.join(td, name + ".nva")
+        io.WriteFile(fp, code)
+        total = total + 1
+        g = sys.runProcess(binary, ["-grammar", fp], "", 30000)
+        r = sys.runProcess(binary, ["--verify-jit", fp], "", 30000)
+        if (int(g["exitCode"]) == 0 && int(r["exitCode"]) == 0) {
+            passed = passed + 1
+        } else {
+            print("[FAIL] positive", name, "grammar rc=", g["exitCode"], "verify rc=", r["exitCode"])
+        }
+        si = si + 1
+    }
+
+    fnFile: string = sys.join(td, "function_type_param.nva")
+    io.WriteFile(fnFile, "function inc(x: int): int {\n    return x + 1\n}\nfunction apply(fn: (int) -> int, v: int): int {\n    return fn(v)\n}\nprint(apply(inc, 41))\n")
+    total = total + 1
+    g2 = sys.runProcess(binary, ["-grammar", fnFile], "", 30000)
+    f2 = sys.runProcess(binary, ["fmt", "--check", fnFile], "", 30000)
+    e2 = sys.runProcess(binary, ["--eval-oracle", fnFile], "", 30000)
+    if (int(g2["exitCode"]) == 0 && int(f2["exitCode"]) == 0 && int(e2["exitCode"]) == 0 && s.trim(str(e2["stdout"])) == "42") {
+        passed = passed + 1
+    } else {
+        print("[FAIL] positive function_type_param")
+    }
+    sys.removeAll(td)
+    return [passed, total]
+}
+
+function testNegativeSnippets(binary: string) {
+    snippets = [
+        ["missing_param_type", "function f(a: int, b): int {\n    return a\n}\n", "requires a type annotation"],
+        ["missing_field_type", "struct Bad {\n    x: int,\n    y\n}\n", "requires a type annotation"],
+        ["unknown_type", "x: NoSuchType = 1\n", "Unknown type 'NoSuchType'"],
+        ["binding_mismatch", "x: int = \"hello\"\n", "Type mismatch in binding 'x'"],
+        ["reassignment_mismatch", "x: int = 1\nx = \"nope\"\n", "Cannot assign value of type 'string' to variable 'x' of type 'int'"],
+        ["local_reassignment_mismatch", "function f(a: int): int {\n    loc = a\n    loc = \"bad\"\n    return a\n}\n", "Cannot assign value of type 'string' to variable 'loc' of type 'int'"],
+        ["return_mismatch", "function f(a: int): int {\n    return \"wrong\"\n}\n", "Return type mismatch: expected 'int', got 'string'"],
+        ["inferred_return_conflict", "function f(flag: bool) {\n    if (flag) {\n        return 1\n    }\n    return \"two\"\n}\n", "Inconsistent inferred return types"],
+        ["arg_mismatch", "function f(a: int): int {\n    return a\n}\nprint(f(\"bad\"))\n", "Argument 1 to 'f' expects 'int', got 'string'"],
+        ["arity_mismatch", "function f(a: int, b: int): int {\n    return a + b\n}\nprint(f(1))\n", "Function 'f' expects 2 argument(s), got 1"],
+        ["await_non_task", "function f(x: int): int {\n    return await x\n}\n", "Cannot await non-task value of type 'int'"],
+        ["extra_right_angle", "a: array<int>> = []\n", "Unexpected extra '>'"],
+        ["user_generic_rejected", "struct Box {\n    v: int\n}\nb: Box<int> = Box(1)\n", "User-defined generic types are not supported"],
+        ["array_elem_mismatch", "a: array<int> = [1, \"two\"]\n", "Array element type mismatch: expected 'int', got 'string'"],
+        ["map_key_mismatch", "m: map<string, int> = {1: 2}\n", "Map key type mismatch: expected 'string', got 'int'"],
+        ["map_value_mismatch", "m: map<string, int> = {\"a\": \"b\"}\n", "Map value type mismatch: expected 'int', got 'string'"],
+        ["array_index_non_int", "a: array<int> = [1, 2]\nprint(a[\"zero\"])\n", "Array index must be 'int', got 'string'"],
+        ["unknown_struct_field", "struct Pt {\n    x: int\n}\np: Pt = Pt(1)\nprint(p.z)\n", "Struct 'Pt' has no field 'z'"],
+        ["empty_array_to_int", "x: int = []\n", "Empty array literal cannot be assigned to 'int'"],
+        ["empty_map_to_int", "x: int = {}\n", "Empty map literal cannot be assigned to 'int'"]
+    ]
+    td: string = sys.join(sys.tempDir(), "nva_typed_neg_" + str(sys.pid()))
+    sys.mkdirAll(td)
+    passed: int = 0
+    total: int = 0
+    si: int = 0
+    while (si < len(snippets)) {
+        item = snippets[si]
+        name: string = str(item[0])
+        code: string = str(item[1])
+        expected: string = str(item[2])
+        fp: string = sys.join(td, name + ".nva")
+        io.WriteFile(fp, code)
+        total = total + 1
+        g = sys.runProcess(binary, ["-grammar", fp], "", 30000)
+        combined: string = str(g["stdout"]) + str(g["stderr"])
+        if (int(g["exitCode"]) != 0 && s.contains(combined, expected) == 1) {
+            passed = passed + 1
+        } else {
+            print("[FAIL] negative", name, "rc=", g["exitCode"], "expected=", expected)
+        }
+        si = si + 1
+    }
+    sys.removeAll(td)
+    return [passed, total]
+}
+
+function testRuntimeBoundaries(binary: string) {
+    td: string = sys.join(sys.tempDir(), "nva_typed_bnd_" + str(sys.pid()))
+    sys.mkdirAll(td)
+    passed: int = 0
+    total: int = 0
+
+    okFile: string = sys.join(td, "boundary_ok.nva")
+    io.WriteFile(okFile, "function rawInt(): any {\n    return 123\n}\nx: int = rawInt()\nprint(x + 1)\n")
+    total = total + 1
+    v = sys.runProcess(binary, ["--verify-jit", okFile], "", 30000)
+    if (int(v["exitCode"]) == 0) {
+        passed = passed + 1
+    } else {
+        print("[FAIL] boundary_ok", str(v["stdout"]), str(v["stderr"]))
+    }
+
+    badFile: string = sys.join(td, "boundary_fail.nva")
+    io.WriteFile(badFile, "function rawStr(): any {\n    return \"oops\"\n}\nx: int = rawStr()\nprint(x)\n")
+    total = total + 1
+    rJit = sys.runProcess(binary, [badFile], "", 30000)
+    rNoopt = sys.runProcess(binary, ["--jit-no-opt", badFile], "", 30000)
+    rEval = sys.runProcess(binary, ["--eval-oracle", badFile], "", 30000)
+    c1: string = str(rJit["stdout"]) + str(rJit["stderr"])
+    c2: string = str(rNoopt["stdout"]) + str(rNoopt["stderr"])
+    c3: string = str(rEval["stdout"]) + str(rEval["stderr"])
+    if (int(rJit["exitCode"]) != 0 && int(rNoopt["exitCode"]) != 0 && int(rEval["exitCode"]) != 0 && s.contains(c1, "Runtime type boundary violation") == 1 && s.contains(c2, "Runtime type boundary violation") == 1 && s.contains(c3, "Runtime type boundary violation") == 1) {
+        passed = passed + 1
+    } else {
+        print("[FAIL] boundary_fail")
+    }
+    sys.removeAll(td)
+    return [passed, total]
+}
+
+function frameMsg(obj) {
+    body: string = json.Stringify(obj)
+    return "Content-Length: " + str(len(body)) + "\r\n\r\n" + body
+}
+
+function testLspTypedDiagnostics(binary: string) {
+    msgs: string = frameMsg({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"capabilities": {}}})
+    msgs = msgs + frameMsg({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+    msgs = msgs + frameMsg({
+        "jsonrpc": "2.0",
+        "method": "textDocument/didOpen",
+        "params": {
+            "textDocument": {
+                "uri": "file:///tmp/typedDiag.nva",
+                "languageId": "nevaarize",
+                "version": 1,
+                "text": "count: int = \"wrong\"\n"
+            }
+        }
+    })
+    msgs = msgs + frameMsg({"jsonrpc": "2.0", "id": 2, "method": "shutdown", "params": nil})
+    msgs = msgs + frameMsg({"jsonrpc": "2.0", "method": "exit", "params": nil})
+    r = sys.runProcess(binary, ["lsp"], msgs, 15000)
+    if (int(r["exitCode"]) == 0 && s.contains(str(r["stdout"]), "type.assignmentMismatch") == 1) {
+        return [1, 1]
+    }
+    print("[FAIL] lsp typed diagnostics rc=", r["exitCode"])
+    return [0, 1]
+}
+
+function report(label: string, res: any) {
+    p: int = int(res[0])
+    t: int = int(res[1])
+    status: string = "FAIL"
+    if (p == t) {
+        status = "PASS"
+    }
+    print("[" + status + "]", label + ":", str(p) + "/" + str(t))
+    return res
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary missing:", binary)
+        sys.exit(1)
+    }
+    print("[*] Running G005 optional static typed mode suite...")
+    totalPassed: int = 0
+    totalCount: int = 0
+
+    r1 = report("legacy equivalence", testLegacyEquivalence(binary, root))
+    totalPassed = totalPassed + int(r1[0])
+    totalCount = totalCount + int(r1[1])
+
+    r2 = report("typed examples", testTypedExamples(binary, root))
+    totalPassed = totalPassed + int(r2[0])
+    totalCount = totalCount + int(r2[1])
+
+    r3 = report("positive snippets", testPositiveSnippets(binary))
+    totalPassed = totalPassed + int(r3[0])
+    totalCount = totalCount + int(r3[1])
+
+    r4 = report("negative snippets", testNegativeSnippets(binary))
+    totalPassed = totalPassed + int(r4[0])
+    totalCount = totalCount + int(r4[1])
+
+    r5 = report("runtime boundaries", testRuntimeBoundaries(binary))
+    totalPassed = totalPassed + int(r5[0])
+    totalCount = totalCount + int(r5[1])
+
+    r6 = report("lsp diagnostics", testLspTypedDiagnostics(binary))
+    totalPassed = totalPassed + int(r6[0])
+    totalCount = totalCount + int(r6[1])
+
+    print("[SUMMARY] typed suite:", str(totalPassed) + "/" + str(totalCount))
+    if (totalPassed == totalCount) {
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

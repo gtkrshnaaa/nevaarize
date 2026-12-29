@@ -1,0 +1,138 @@
+// Deterministic orchestrator stdlib verification runner.
+
+import stdlib string as s
+import stdlib system as sys
+
+function runWithEnv(binary: string, envPairs: any, flags: any, fixture: string, timeoutMs: int) {
+    args = ["NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL=1"]
+    ei: int = 0
+    while (ei < len(envPairs)) {
+        args.push(str(envPairs[ei]))
+        ei = ei + 1
+    }
+    args.push(binary)
+    fi: int = 0
+    while (fi < len(flags)) {
+        args.push(str(flags[fi]))
+        fi = fi + 1
+    }
+    args.push(fixture)
+    return sys.runProcess("/usr/bin/env", args, "", timeoutMs)
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    cliArgs = sys.args()
+    if (len(cliArgs) >= 2 && cliArgs[0] == "--bin") {
+        binary = str(cliArgs[1])
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[x] Binary not found:", binary)
+        sys.exit(1)
+    }
+
+    fixDir: string = sys.join(root, "tests/orchestrator/fixtures")
+    policyEnv = [
+        "NEVAARIZE_ORCHESTRATOR_MAX_JOBS=1",
+        "NEVAARIZE_ORCHESTRATOR_MAX_OUTPUT_BYTES=64",
+        "NEVAARIZE_ORCHESTRATOR_DEFAULT_TIMEOUT_MS=400",
+        "NEVAARIZE_ORCHESTRATOR_SHUTDOWN_GRACE_MS=60"
+    ]
+    fixtures = [
+        ["core", "core.nva", "[PASS] orchestrator-core-done", []],
+        ["signals", "signals.nva", "[PASS] orchestrator-signals-done", []],
+        ["policy", "policy.nva", "[PASS] orchestrator-policy-done", policyEnv],
+        ["capabilities", "capabilities.nva", "[PASS] orchestrator-capabilities-done", []]
+    ]
+    modes = [
+        ["release", []],
+        ["no-opt", ["--jit-no-opt"]],
+        ["eval", ["--eval-oracle"]]
+    ]
+
+    total: int = 0
+    passed: int = 0
+    failures = []
+
+    fi: int = 0
+    while (fi < len(fixtures)) {
+        item = fixtures[fi]
+        name: string = str(item[0])
+        fixture: string = sys.join(fixDir, str(item[1]))
+        doneMarker: string = str(item[2])
+        envPairs = item[3]
+
+        total = total + 1
+        g = runWithEnv(binary, [], ["-grammar"], fixture, 30000)
+        gOut: string = str(g["stdout"])
+        if (int(g["exitCode"]) == 0 && s.contains(gOut, "0 errors") == 1 && s.contains(gOut, "error [") == 0) {
+            passed = passed + 1
+            print("[PASS]", name, "grammar")
+        } else {
+            failures.push(name + " grammar rc=" + str(g["exitCode"]))
+            print("[FAIL]", name, "grammar")
+        }
+
+        baseline: string = ""
+        hasBaseline: bool = false
+        mi: int = 0
+        while (mi < len(modes)) {
+            mode = modes[mi]
+            modeName: string = str(mode[0])
+            modeFlags = mode[1]
+            total = total + 1
+            r = runWithEnv(binary, envPairs, modeFlags, fixture, 30000)
+            out: string = str(r["stdout"])
+            err: string = str(r["stderr"])
+            ok: bool = false
+            if (int(r["exitCode"]) == 0 && s.contains(out, "[FAIL]") == 0 && s.contains(err, "[FAIL]") == 0 && s.contains(out, doneMarker) == 1) {
+                ok = true
+            }
+            if (ok && !hasBaseline) {
+                baseline = out
+                hasBaseline = true
+            } elif (ok && hasBaseline && out != baseline) {
+                ok = false
+                failures.push(name + " " + modeName + " stdout mismatch")
+            }
+            if (ok) {
+                passed = passed + 1
+                print("[PASS]", name, modeName)
+            } else {
+                failures.push(name + " " + modeName + " rc=" + str(r["exitCode"]))
+                print("[FAIL]", name, modeName)
+            }
+            mi = mi + 1
+        }
+        fi = fi + 1
+    }
+
+    total = total + 1
+    coreFixture: string = sys.join(fixDir, "core.nva")
+    v = runWithEnv(binary, [], ["--verify-jit"], coreFixture, 30000)
+    if (int(v["exitCode"]) == 0 && s.contains(str(v["stdout"]), "[FAIL]") == 0 && s.contains(str(v["stderr"]), "[FAIL]") == 0) {
+        passed = passed + 1
+        print("[PASS] core verify-jit")
+    } else {
+        failures.push("core verify-jit rc=" + str(v["exitCode"]))
+        print("[FAIL] core verify-jit")
+    }
+
+    print("Summary:", str(passed) + "/" + str(total), "orchestrator checks passed")
+    if (len(failures) > 0) {
+        xi: int = 0
+        while (xi < len(failures)) {
+            print("  -", failures[xi])
+            xi = xi + 1
+        }
+        sys.exit(1)
+    }
+    print("[PASS] orchestrator suite:", str(passed) + "/" + str(total), "checks passed")
+    return 0
+}
+
+main()

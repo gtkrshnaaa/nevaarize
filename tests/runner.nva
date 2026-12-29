@@ -1,0 +1,239 @@
+// Nevaarize Automated Test Runner for golden, negative, and torture suites.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+
+function parseDirectives(nvaPath: string) {
+    expectExit: int = 0
+    expectNonzero: bool = false
+    expectContains = []
+    expectNotContains = []
+    expectErrContains = []
+    expectExact: string = ""
+    hasExact: bool = false
+    timeoutMs: int = 30000
+
+    base: string = nvaPath
+    if (s.endsWith(nvaPath, ".nva") == 1) {
+        base = s.substring(nvaPath, 0, len(nvaPath) - 4)
+    }
+    expectedPath: string = base + ".expected"
+    if (sys.fileExists(expectedPath) == 1) {
+        expectExact = io.ReadFile(expectedPath)
+        hasExact = true
+    }
+
+    lines = s.split(s.replace(io.ReadFile(nvaPath), "\r\n", "\n"), "\n")
+    exactLines = []
+    readingExact: bool = false
+    li: int = 0
+    while (li < len(lines)) {
+        stripped: string = s.trim(str(lines[li]))
+        if (readingExact) {
+            if (s.startsWith(stripped, "// |") == 1) {
+                lineVal: string = s.substring(stripped, 4, len(stripped))
+                if (s.startsWith(lineVal, " ") == 1) {
+                    lineVal = s.substring(lineVal, 1, len(lineVal))
+                }
+                exactLines.push(lineVal)
+                li = li + 1
+                continue
+            } else {
+                readingExact = false
+            }
+        }
+
+        if (s.startsWith(stripped, "// EXPECT_EXIT:") == 1) {
+            val: string = s.trim(s.substring(stripped, 15, len(stripped)))
+            if (s.toLowerCase(val) == "nonzero") {
+                expectNonzero = true
+                expectExit = -1
+            } else {
+                expectExit = int(val)
+            }
+        } elif (s.startsWith(stripped, "// EXPECT_CONTAINS:") == 1) {
+            expectContains.push(s.trim(s.substring(stripped, 19, len(stripped))))
+        } elif (s.startsWith(stripped, "// EXPECT_NOT_CONTAINS:") == 1) {
+            expectNotContains.push(s.trim(s.substring(stripped, 23, len(stripped))))
+        } elif (s.startsWith(stripped, "// EXPECT_ERR_CONTAINS:") == 1) {
+            expectErrContains.push(s.trim(s.substring(stripped, 23, len(stripped))))
+        } elif (s.startsWith(stripped, "// TIMEOUT:") == 1) {
+            timeoutMs = int(s.trim(s.substring(stripped, 11, len(stripped)))) * 1000
+        } elif (stripped == "// EXPECT_EXACT_OUT:") {
+            readingExact = true
+        }
+        li = li + 1
+    }
+
+    if (len(exactLines) > 0 && !hasExact) {
+        expectExact = s.join(exactLines, "\n") + "\n"
+        hasExact = true
+    }
+
+    return {
+        "expectExit": expectExit,
+        "expectNonzero": expectNonzero,
+        "expectContains": expectContains,
+        "expectNotContains": expectNotContains,
+        "expectErrContains": expectErrContains,
+        "expectExact": expectExact,
+        "hasExact": hasExact,
+        "timeoutMs": timeoutMs
+    }
+}
+
+function runTestFile(binary: string, nvaPath: string, suite: string) {
+    spec = parseDirectives(nvaPath)
+    r = sys.runProcess(binary, [nvaPath], "", int(spec["timeoutMs"]))
+    rc: int = int(r["exitCode"])
+    out: string = s.replace(str(r["stdout"]), "\r\n", "\n")
+    err: string = s.replace(str(r["stderr"]), "\r\n", "\n")
+    combined: string = out + "\n" + err
+
+    expectNonzero: bool = false
+    if (spec["expectNonzero"]) {
+        expectNonzero = true
+    }
+    expectExit: int = int(spec["expectExit"])
+    if (suite == "negative" && !expectNonzero && expectExit == 0) {
+        expectNonzero = true
+    }
+
+    if (expectNonzero) {
+        if (rc == 0) {
+            return [false, "expected non-zero exit code, got 0"]
+        }
+        if (rc < 0 || rc >= 128) {
+            return [false, "crashed with signal/exit " + str(rc)]
+        }
+    } else {
+        if (rc != expectExit) {
+            return [false, "expected exit " + str(expectExit) + ", got " + str(rc)]
+        }
+    }
+
+    if (spec["hasExact"]) {
+        expected: string = s.replace(str(spec["expectExact"]), "\r\n", "\n")
+        if (out != expected) {
+            return [false, "stdout mismatch"]
+        }
+    }
+
+    needles = spec["expectContains"]
+    ni: int = 0
+    while (ni < len(needles)) {
+        if (s.contains(out, str(needles[ni])) == 0) {
+            return [false, "stdout missing " + str(needles[ni])]
+        }
+        ni = ni + 1
+    }
+
+    forbidden = spec["expectNotContains"]
+    fi: int = 0
+    while (fi < len(forbidden)) {
+        if (s.contains(combined, str(forbidden[fi])) == 1) {
+            return [false, "output contained forbidden text " + str(forbidden[fi])]
+        }
+        fi = fi + 1
+    }
+
+    errNeedles = spec["expectErrContains"]
+    ei: int = 0
+    while (ei < len(errNeedles)) {
+        if (s.contains(combined, str(errNeedles[ei])) == 0) {
+            return [false, "error output missing " + str(errNeedles[ei])]
+        }
+        ei = ei + 1
+    }
+
+    return [true, "OK"]
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    suites = []
+    args = sys.args()
+    ai: int = 0
+    while (ai < len(args)) {
+        arg: string = str(args[ai])
+        if (arg == "--bin" && ai + 1 < len(args)) {
+            binary = str(args[ai + 1])
+            ai = ai + 2
+        } elif (arg == "--suite" && ai + 1 < len(args)) {
+            suites.push(str(args[ai + 1]))
+            ai = ai + 2
+        } else {
+            ai = ai + 1
+        }
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[x] Binary not found:", binary)
+        sys.exit(1)
+    }
+    if (len(suites) == 0) {
+        suites = ["golden", "negative", "torture"]
+    }
+
+    total: int = 0
+    passed: int = 0
+    failures = []
+    si: int = 0
+    while (si < len(suites)) {
+        suite: string = str(suites[si])
+        suiteDir: string = sys.join(root, "tests/" + suite)
+        if (sys.isDir(suiteDir) != 1) {
+            print("[!] Suite directory missing:", suiteDir)
+            si = si + 1
+            continue
+        }
+        entries = sys.walk(suiteDir)
+        files = []
+        ei: int = 0
+        while (ei < len(entries)) {
+            rawEntry: string = str(entries[ei])
+            fp: string = rawEntry
+            if (s.startsWith(rawEntry, "/") == 0) {
+                fp = sys.join(suiteDir, rawEntry)
+            }
+            if (s.endsWith(fp, ".nva") == 1 && s.contains(fp, "/modules/") == 0) {
+                files.push(fp)
+            }
+            ei = ei + 1
+        }
+        print("=== Running suite:", suite, "(" + str(len(files)) + " tests) with", binary, "===")
+        fi: int = 0
+        while (fi < len(files)) {
+            fp: string = str(files[fi])
+            relLabel: string = s.replaceFirst(fp, root + "/", "")
+            total = total + 1
+            res = runTestFile(binary, fp, suite)
+            if (res[0]) {
+                passed = passed + 1
+                print("[PASS]", relLabel)
+            } else {
+                failures.push(relLabel + ": " + str(res[1]))
+                print("[FAIL]", relLabel, "-", str(res[1]))
+            }
+            fi = fi + 1
+        }
+        si = si + 1
+    }
+
+    print("Summary:", str(passed) + "/" + str(total), "passed,", len(failures), "failed.")
+    if (len(failures) > 0) {
+        xi: int = 0
+        while (xi < len(failures)) {
+            print("  -", failures[xi])
+            xi = xi + 1
+        }
+        sys.exit(1)
+    }
+    return 0
+}
+
+main()
