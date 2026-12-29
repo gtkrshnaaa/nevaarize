@@ -417,7 +417,7 @@ def cluster_fault_injection(
     max_index: int,
 ) -> list[tuple[str, bool, str]]:
     result = run(
-        [sys.executable, str(ROOT / "tests/stability/run_fault_injection.py"),
+        [str(binary), str(ROOT / "tests/stability/runFaultInjection.nva"),
          "--bin", str(binary), "--stress-bin", str(stress_bin),
          "--asan-bin", str(asan_bin), "--ubsan-bin", str(ubsan_bin),
          "--max-index", str(max_index)],
