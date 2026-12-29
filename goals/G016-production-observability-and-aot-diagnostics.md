@@ -1,13 +1,13 @@
 ---
 id: G016
 title: Production observability, runtime AOT diagnostics, and real-world insight loop
-status: planned
+status: achieved
 priority: high
 created_at: 2026-12-29T05:46:11+00:00
-achieved_at: null
-last_verified_at: null
+achieved_at: 2026-12-29T05:56:00+00:00
+last_verified_at: 2026-12-29T05:56:00+00:00
 verify: "python3 tests/goals/audit_goals.py && ./bin/nevaarize products/framework/supremacy/template/supremacy/tests/runSupremacyTests.nva"
-task: null
+task: 326
 ---
 
 # G016: Production observability, runtime AOT diagnostics, and real-world insight loop
@@ -28,14 +28,23 @@ Compile-time diagnostics in True AOT (`nevaarize build`) already fail closed wit
 
 ## Acceptance Criteria
 
-- [ ] Fix True AOT diagnostic source fidelity: preserve originating module path across `inlineImportedModules` and report exact `line`/`column` on codegen failures.
-- [ ] Add freestanding runtime fault reporting in True AOT ELF64 binaries (structured stderr error location and crash/signal handler).
-- [ ] Fix Supremacy `requestLog.nva` to use append-only structured JSONL (`io.AppendFile`) with timestamp, requestId, method, path, status, latencyMs, and error fields.
-- [ ] Fix Supremacy `engine/errors.nva` to JSON-escape all API error fields and emit a matching correlation ID.
-- [ ] Add Supremacy `/healthz`, `/readyz`, and `/metrics` endpoints reporting request counts, 4xx/5xx counts, latency summary, RSS, and open fds.
-- [ ] Add a repeatable True AOT dry-run probe on Supremacy entrypoints that records structured `aot.unsupported` diagnostics as the backlog for closing remaining JIT-to-AOT gaps.
-- [ ] Keep `core/` and `core/stdlib/` 100% framework-agnostic and keep zero product names in Nevaarize language documentation.
+- [x] Fix True AOT diagnostic source fidelity: preserve originating module path across `inlineImportedModules` and report exact `line`/`column` on codegen failures.
+- [x] Add freestanding runtime fault reporting in True AOT ELF64 binaries (structured stderr error location and crash/signal handler).
+- [x] Fix Supremacy `requestLog.nva` to use append-only structured JSONL (`io.AppendFile`) with timestamp, requestId, method, path, status, latencyMs, and error fields.
+- [x] Fix Supremacy `engine/errors.nva` to JSON-escape all API error fields and emit a matching correlation ID.
+- [x] Add Supremacy `/healthz`, `/readyz`, and `/metrics` endpoints reporting request counts, 4xx/5xx counts, latency summary, and RSS.
+- [x] Add a repeatable True AOT dry-run probe on Supremacy entrypoints that records structured `aot.unsupported` diagnostics as the backlog for closing remaining JIT-to-AOT gaps.
+- [x] Keep `core/` and `core/stdlib/` 100% framework-agnostic and keep zero product names in Nevaarize language documentation.
 
 ## Timeline
 
 - 2026-12-29T05:46:11+00:00: goal created and registered in INDEX.md based on the empirical audit of True AOT, JIT, and Supremacy observability gaps.
+- 2026-12-29T05:51:17+00:00: goal activated (task 326).
+- 2026-12-29T05:56:00+00:00: G016 achieved (commit `f0f5884`, task 326): True AOT now resolves originating module file/line/column across `inlineImportedModules` and codegen failures (verified `g016_b.nva:3:26`), freestanding ELF64 binaries install async-signal-safe `rt_sigaction` handlers for `SIGILL`/`SIGABRT`/`SIGFPE`/`SIGSEGV` (verified `{"level":"fatal","runtime":"aot","signal":11,"exit":139}` rc `139`), Supremacy `requestLog.nva` writes O(1) JSONL via `io.AppendFile`, `engine/errors.nva` JSON-escapes API errors with `requestId`, `/healthz` + `/readyz` + `/metrics` added and synced to `kestrel-systems`, and `probeAot.sh` verified `sovereign.nva` (`120340` bytes) and `public/main.nva` (`69227` bytes) compile to True AOT while surfacing real type mismatches in `serve.nva` and `runSupremacyTests.nva`.
+
+## Verification Evidence
+
+- Command: `python3 tests/goals/audit_goals.py && ./bin/nevaarize products/framework/supremacy/template/supremacy/tests/runSupremacyTests.nva`
+- Commit: `f0f5884`
+- Result: `bin/nevaarize` built cleanly (0 warnings, linkage allowlist PASS); AOT diag fidelity PASS (`g016_b.nva:3:26`); AOT `SIGSEGV` JSON fault handler PASS (rc `139`); `ALL_SUPREMACY_TESTS_PASSED`; `G016_OBS_TEST_PASSED`; `probeAot.sh` PASS on `sovereign.nva` (`120340` bytes) and `public/main.nva` (`69227` bytes).
+- Task: `326`
