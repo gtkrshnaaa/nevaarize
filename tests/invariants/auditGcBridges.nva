@@ -1,0 +1,227 @@
+// Mechanical audit of GC bridge guards and banned legacy/conservative APIs.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+import "./auditHelpers.nva" as helpers
+
+function isIdentChar(code: int): bool {
+    if (code >= 65 && code <= 90) {
+        return true
+    }
+    if (code >= 97 && code <= 122) {
+        return true
+    }
+    if (code >= 48 && code <= 57) {
+        return true
+    }
+    if (code == 95) {
+        return true
+    }
+    return false
+}
+
+function inList(target: string, items: any): bool {
+    i: int = 0
+    while (i < len(items)) {
+        if (items[i] == target) {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+function hasAnyToken(body: string, tokens: any): bool {
+    i: int = 0
+    while (i < len(tokens)) {
+        if (s.contains(body, tokens[i]) == 1) {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+function extractFnName(sig: string): string {
+    openParen: int = s.indexOf(sig, "(")
+    if (openParen <= 0) {
+        return ""
+    }
+    endIdx: int = openParen - 1
+    while (endIdx >= 0 && (s.charCodeAt(sig, endIdx) == 32 || s.charCodeAt(sig, endIdx) == 9 || s.charCodeAt(sig, endIdx) == 10)) {
+        endIdx = endIdx - 1
+    }
+    startIdx: int = endIdx
+    while (startIdx >= 0 && isIdentChar(s.charCodeAt(sig, startIdx))) {
+        startIdx = startIdx - 1
+    }
+    if (endIdx < startIdx + 1) {
+        return ""
+    }
+    return s.substring(sig, startIdx + 1, endIdx - startIdx)
+}
+
+function auditBridgeFile(root: string, relPath: string, allowUnguarded: any, allocTokens: any, errors: any): int {
+    text: string = helpers.readExpanded(root, relPath)
+    n: int = len(text)
+    guarded: int = 0
+    pos: int = 0
+    while (pos < n) {
+        rel: int = s.indexOf(s.substring(text, pos, n - pos), "extern \"C\"")
+        if (rel < 0) {
+            break
+        }
+        startSig: int = pos + rel
+        // Find opening '{' before any ';' on the signature line span
+        scan: int = startSig
+        bracePos: int = -1
+        while (scan < n) {
+            ch: int = s.charCodeAt(text, scan)
+            if (ch == 59) {
+                break
+            }
+            if (ch == 123) {
+                bracePos = scan
+                break
+            }
+            scan = scan + 1
+        }
+        if (bracePos < 0) {
+            pos = startSig + 10
+            continue
+        }
+        sig: string = s.substring(text, startSig, bracePos - startSig)
+        fnName: string = extractFnName(sig)
+        depth: int = 0
+        bodyScan: int = bracePos
+        while (bodyScan < n) {
+            bch: int = s.charCodeAt(text, bodyScan)
+            if (bch == 123) {
+                depth = depth + 1
+            } elif (bch == 125) {
+                depth = depth - 1
+                if (depth == 0) {
+                    break
+                }
+            }
+            bodyScan = bodyScan + 1
+        }
+        body: string = s.substring(text, bracePos, bodyScan - bracePos + 1)
+        if (len(fnName) > 0 && hasAnyToken(body, allocTokens) && inList(fnName, allowUnguarded) == false) {
+            if (s.contains(body, "JITExecutionGuard") == 0) {
+                errors.push(relPath + ": allocating bridge " + fnName + " lacks JITExecutionGuard")
+            } else {
+                guarded = guarded + 1
+            }
+        }
+        pos = bodyScan + 1
+    }
+    return guarded
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    coreDir: string = sys.join(root, "core")
+    errors = []
+    if (sys.isDir(coreDir) != 1) {
+        print("[FAIL] core directory missing:", coreDir)
+        sys.exit(1)
+    }
+
+    banned = [
+        "scanStackRoots",
+        "nvaGcSpilledRegs",
+        "setStackTop",
+        "getaddrinfo",
+        "gethostbyname",
+        "getnameinfo",
+        "netdb.h"
+    ]
+    allFiles = sys.walk(coreDir)
+    i: int = 0
+    while (i < len(allFiles)) {
+        fp: string = allFiles[i]
+        ext: string = sys.ext(fp)
+        if (ext == ".cpp" || ext == ".hpp" || ext == ".h" || ext == ".inc") {
+            content: string = io.ReadFile(fp)
+            j: int = 0
+            while (j < len(banned)) {
+                if (s.contains(content, banned[j]) == 1) {
+                    errors.push(fp + " contains banned legacy token: " + banned[j])
+                }
+                j = j + 1
+            }
+        }
+        i = i + 1
+    }
+
+    allowUnguarded = [
+        "nevaarize_hardware_trap_handler",
+        "jit_raise_runtime_error",
+        "jit_throw_from_runtime",
+        "jit_push_exception_frame",
+        "jit_pop_exception_frame",
+        "jit_get_current_exception",
+        "jit_pop_frames_for_rbp",
+        "jit_gc_frame_push",
+        "jit_gc_frame_pop_rbp",
+        "jit_gc_safepoint_impl",
+        "jit_alloc_string"
+    ]
+    allocTokens = [
+        "jit_gc_alloc",
+        "jit_alloc_array",
+        "jit_alloc_typed_array",
+        "jit_alloc_map",
+        "jit_alloc_struct",
+        "jit_alloc_string_len",
+        "jit_alloc_string_n",
+        "jit_alloc_string(",
+        "jit_array_push_typed",
+        "jit_array_set_typed",
+        "jit_array_rebuild",
+        "jit_map_set_typed",
+        "jit_map_resize",
+        "jit_value_to_result",
+        "cryptoBridgeAlloc"
+    ]
+    bridgeFiles = [
+        "core/src/jit/jit_runtime.cpp",
+        "core/src/jit/jit_stdlib_bridge.cpp",
+        "core/src/jit/jit_system_bridge.cpp",
+        "core/src/jit/jit_crypto_bridge.cpp",
+        "core/src/jit/jit_orchestrator_bridge.cpp"
+    ]
+    guardedTotal: int = 0
+    i = 0
+    while (i < len(bridgeFiles)) {
+        guardedTotal = guardedTotal + auditBridgeFile(root, bridgeFiles[i], allowUnguarded, allocTokens, errors)
+        i = i + 1
+    }
+
+    gcHeader: string = io.ReadFile(sys.join(root, "core/include/gc.hpp"))
+    if (s.contains(gcHeader, "nvaGcRuntimeGuardDepth") == 0 || s.contains(gcHeader, "collectionsDeferred") == 0) {
+        errors.push("gc.hpp does not defer collections through nvaGcRuntimeGuardDepth")
+    }
+    if (s.contains(gcHeader, "markPreciseFrames") == 0 || s.contains(gcHeader, "preciseFrames") == 0) {
+        errors.push("gc.hpp missing precise frame root tracking")
+    }
+    jitHeader: string = io.ReadFile(sys.join(root, "core/include/jit.hpp"))
+    if (s.contains(jitHeader, "nvaGcRuntimeGuardDepth++") == 0) {
+        errors.push("JITExecutionGuard does not enter deferred collection depth")
+    }
+
+    if (len(errors) > 0) {
+        k: int = 0
+        while (k < len(errors)) {
+            print("[FAIL] gc bridge audit:", errors[k])
+            k = k + 1
+        }
+        sys.exit(1)
+    }
+    print("[PASS] gc bridge audit:", guardedTotal, "allocating bridge entrypoints guarded; no legacy conservative/network resolver tokens remain")
+    return 0
+}
+
+main()
