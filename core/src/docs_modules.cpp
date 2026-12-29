@@ -754,7 +754,7 @@ text.split(","), text.replace("a", "b"), text.length(), and others.
 
 Methods:
 - Case/trim: toUpperCase, toLowerCase, trim
-- Search/slice: split, splitJoin, replace, substring, contains, indexOf,
+- Search/slice: split, splitJoin, replace, replaceFirst, substring, contains, indexOf, lastIndexOf, count,
   startsWith, endsWith, length, byteLength, join, repeat
 - Formatting/templates: format(pattern, argsArray), template(text, valuesMap)
 - Bytes/code points: charAt, charCodeAt, codePointCount, codePointAt,

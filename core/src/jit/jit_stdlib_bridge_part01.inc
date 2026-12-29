@@ -502,6 +502,70 @@ extern "C" int64_t jit_string_index_of(void* strPtr, void* subPtr) {
     return (pos == SIZE_MAX) ? -1 : static_cast<int64_t>(pos);
 }
 
+extern "C" int64_t jit_string_last_index_of(void* strPtr, void* subPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr || !subPtr) return -1;
+    JITString* str = jitRequireString(strPtr, "lastIndexOf requires string operands");
+    JITString* sub = jitRequireString(subPtr, "lastIndexOf requires string operands");
+    size_t sLen = static_cast<size_t>(str->length);
+    size_t subLen = static_cast<size_t>(sub->length);
+    if (subLen == 0) return static_cast<int64_t>(sLen);
+    if (subLen > sLen) return -1;
+    for (size_t i = sLen - subLen + 1; i > 0; --i) {
+        size_t pos = i - 1;
+        if (memcmp(str->data + pos, sub->data, subLen) == 0) {
+            return static_cast<int64_t>(pos);
+        }
+    }
+    return -1;
+}
+
+extern "C" int64_t jit_string_count(void* strPtr, void* subPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr || !subPtr) return 0;
+    JITString* str = jitRequireString(strPtr, "count requires string operands");
+    JITString* sub = jitRequireString(subPtr, "count requires string operands");
+    size_t sLen = static_cast<size_t>(str->length);
+    size_t subLen = static_cast<size_t>(sub->length);
+    if (subLen == 0) return static_cast<int64_t>(sLen + 1);
+    if (subLen > sLen) return 0;
+    int64_t total = 0;
+    size_t cursor = 0;
+    while (cursor + subLen <= sLen) {
+        size_t rel = findBytes(str->data + cursor, sLen - cursor, sub->data, subLen);
+        if (rel == SIZE_MAX) break;
+        ++total;
+        cursor += rel + subLen;
+    }
+    return total;
+}
+
+extern "C" void* jit_string_replace_first(void* strPtr, void* oldPtr, void* newPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr || !oldPtr || !newPtr) return nullptr;
+    JITString* str = jitRequireString(strPtr, "replaceFirst requires string operands");
+    JITString* oldStr = jitRequireString(oldPtr, "replaceFirst requires string operands");
+    JITString* newStr = jitRequireString(newPtr, "replaceFirst requires string operands");
+    size_t sLen = static_cast<size_t>(str->length);
+    size_t oldLen = static_cast<size_t>(oldStr->length);
+    size_t newLen = static_cast<size_t>(newStr->length);
+    if (oldLen == 0 || oldLen > sLen) {
+        return jit_try_alloc_string_copy(str->data, sLen);
+    }
+    size_t pos = findBytes(str->data, sLen, oldStr->data, oldLen);
+    if (pos == SIZE_MAX) {
+        return jit_try_alloc_string_copy(str->data, sLen);
+    }
+    std::string out;
+    out.reserve(sLen - oldLen + newLen);
+    out.append(str->data, pos);
+    out.append(newStr->data, newLen);
+    out.append(str->data + pos + oldLen, sLen - pos - oldLen);
+    void* res = jit_try_alloc_string_copy(out.data(), out.size());
+    if (!res) jit_raise_runtime_error("Out of memory while allocating string");
+    return res;
+}
+
 extern "C" NEVAARIZE_HOT_CODE int64_t jit_string_starts_with(void* strPtr, void* prefixPtr) {
     JITExecutionGuard guard;
     if (!strPtr || !prefixPtr) return 0;

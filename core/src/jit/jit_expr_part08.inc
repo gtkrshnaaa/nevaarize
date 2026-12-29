@@ -777,11 +777,14 @@
                     else if (lowerMember == "trim") { stringFn = reinterpret_cast<uint64_t>(jit_string_trim); requiredAfterObject = 0; }
                     else if (lowerMember == "split") { stringFn = reinterpret_cast<uint64_t>(jit_string_split); stringRet = 5; requiredAfterObject = 1; }
                     else if (lowerMember == "replace") { stringFn = reinterpret_cast<uint64_t>(jit_string_replace); requiredAfterObject = 2; }
+                    else if (lowerMember == "replacefirst") { stringFn = reinterpret_cast<uint64_t>(jit_string_replace_first); requiredAfterObject = 2; }
                     else if (lowerMember == "substring") { stringFn = reinterpret_cast<uint64_t>(jit_string_substring); requiredAfterObject = 2; }
                     else if (lowerMember == "charat") { stringFn = reinterpret_cast<uint64_t>(jit_string_char_at); requiredAfterObject = 1; }
                     else if (lowerMember == "charcodeat") { stringFn = reinterpret_cast<uint64_t>(jit_string_char_code_at); stringRet = 0; requiredAfterObject = 1; }
                     else if (lowerMember == "contains") { stringFn = reinterpret_cast<uint64_t>(jit_string_contains); stringRet = 0; requiredAfterObject = 1; }
                     else if (lowerMember == "indexof") { stringFn = reinterpret_cast<uint64_t>(jit_string_index_of); stringRet = 0; requiredAfterObject = 1; }
+                    else if (lowerMember == "lastindexof") { stringFn = reinterpret_cast<uint64_t>(jit_string_last_index_of); stringRet = 0; requiredAfterObject = 1; }
+                    else if (lowerMember == "count") { stringFn = reinterpret_cast<uint64_t>(jit_string_count); stringRet = 0; requiredAfterObject = 1; }
                     else if (lowerMember == "startswith") { stringFn = reinterpret_cast<uint64_t>(jit_string_starts_with); stringRet = 0; requiredAfterObject = 1; }
                     else if (lowerMember == "endswith") { stringFn = reinterpret_cast<uint64_t>(jit_string_ends_with); stringRet = 0; requiredAfterObject = 1; }
                     else if (lowerMember == "length" || lowerMember == "bytelength") { stringFn = reinterpret_cast<uint64_t>(jit_string_length); stringRet = 0; requiredAfterObject = 0; }

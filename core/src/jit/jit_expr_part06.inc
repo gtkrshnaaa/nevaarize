@@ -304,6 +304,7 @@
                             }
                             if (isFirstStringArg) requiredArgs = 1;
                             else if (memberName == "split" || memberName == "contains" || memberName == "indexOf" || 
+                                memberName == "lastIndexOf" || memberName == "count" ||
                                 memberName == "startsWith" || memberName == "endsWith" ||
                                 memberName == "charAt" || memberName == "CharAt" ||
                                 memberName == "charCodeAt" || memberName == "CharCodeAt" ||
@@ -312,7 +313,7 @@
                                 memberName == "format" || memberName == "Format" ||
                                 memberName == "template" || memberName == "Template" ||
                                 memberName == "viewByteAt" || memberName == "ViewByteAt") requiredArgs = 2;
-                            else if (memberName == "replace" || memberName == "substring" || memberName == "Substring" ||
+                            else if (memberName == "replace" || memberName == "replaceFirst" || memberName == "substring" || memberName == "Substring" ||
                                 memberName == "viewSlice" || memberName == "ViewSlice" ||
                                 memberName == "splitJoin" || memberName == "SplitJoin") requiredArgs = 3;
                             
@@ -462,11 +463,14 @@
                             else if (memberName == "trim") fnPtr = reinterpret_cast<uint64_t>(jit_string_trim);
                             else if (memberName == "split") { fnPtr = reinterpret_cast<uint64_t>(jit_string_split); retType = 5; }
                             else if (memberName == "replace") fnPtr = reinterpret_cast<uint64_t>(jit_string_replace);
+                            else if (memberName == "replaceFirst") fnPtr = reinterpret_cast<uint64_t>(jit_string_replace_first);
                             else if (memberName == "substring" || memberName == "Substring") fnPtr = reinterpret_cast<uint64_t>(jit_string_substring);
                             else if (memberName == "charAt" || memberName == "CharAt") fnPtr = reinterpret_cast<uint64_t>(jit_string_char_at);
                             else if (memberName == "charCodeAt" || memberName == "CharCodeAt") { fnPtr = reinterpret_cast<uint64_t>(jit_string_char_code_at); retType = 0; }
                             else if (memberName == "contains") { fnPtr = reinterpret_cast<uint64_t>(jit_string_contains); retType = 0; }
                             else if (memberName == "indexOf") { fnPtr = reinterpret_cast<uint64_t>(jit_string_index_of); retType = 0; }
+                            else if (memberName == "lastIndexOf") { fnPtr = reinterpret_cast<uint64_t>(jit_string_last_index_of); retType = 0; }
+                            else if (memberName == "count") { fnPtr = reinterpret_cast<uint64_t>(jit_string_count); retType = 0; }
                             else if (memberName == "startsWith") { fnPtr = reinterpret_cast<uint64_t>(jit_string_starts_with); retType = 0; }
                             else if (memberName == "endsWith") { fnPtr = reinterpret_cast<uint64_t>(jit_string_ends_with); retType = 0; }
                             else if (memberName == "length" || memberName == "Length") { fnPtr = reinterpret_cast<uint64_t>(jit_string_length); retType = 0; }
