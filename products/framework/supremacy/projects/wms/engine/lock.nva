@@ -1,0 +1,30 @@
+// Process-wide mutex helpers built on stdlib sync for serializing
+// read-modify-write sequences across concurrent HTTP worker threads.
+// Kept separate from engine/store.nva so True AOT CLI binaries stay lean.
+
+import stdlib sync as sync
+
+// Allocates a mutex handle; the first call in a process returns handle 1.
+function init(): int {
+    return sync.mutexCreate()
+}
+
+// Acquires the mutex identified by handle.
+function acquire(handle: int): void {
+    sync.mutexLock(handle)
+}
+
+// Releases the mutex identified by handle.
+function release(handle: int): void {
+    sync.mutexUnlock(handle)
+}
+
+// Acquires the primary process-wide store mutex (handle 1).
+function acquireStore(): void {
+    sync.mutexLock(1)
+}
+
+// Releases the primary process-wide store mutex (handle 1).
+function releaseStore(): void {
+    sync.mutexUnlock(1)
+}

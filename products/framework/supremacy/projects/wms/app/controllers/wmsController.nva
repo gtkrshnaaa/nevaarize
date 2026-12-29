@@ -5,6 +5,7 @@ import stdlib time as t
 import "../../engine/ai.nva" as ai
 import "../../engine/bone.nva" as bone
 import "../../engine/form.nva" as form
+import "../../engine/lock.nva" as lock
 import "../../engine/query.nva" as queryEngine
 import "../../engine/response.nva" as response
 import "../../engine/view.nva" as view
@@ -134,7 +135,9 @@ function createItem(req: any): any {
     }
 
     slug: string = "sku-" + ai.slugify(sku)
+    lock.acquireStore()
     if (wms.itemExists(slug)) {
+        lock.releaseStore()
         return response.abort(409, "Duplicate SKU", "SKU already exists: " + sku, req, "Use a unique SKU code.", "fullstack")
     }
 
@@ -149,6 +152,7 @@ function createItem(req: any): any {
         "minQty": int(fieldStr(fields, "minQty", "10"))
     }
     wms.createItem(rec)
+    lock.releaseStore()
     return renderItemsPage(req, true, "Created SKU: " + sku)
 }
 
@@ -156,8 +160,10 @@ function createItem(req: any): any {
 function updateItem(req: any): any {
     fields: any = form.parseFormBody(req["body"])
     slug: string = fieldStr(fields, "slug", "")
+    lock.acquireStore()
     existing: any = wms.findItem(slug)
     if (type(existing) != 6 || len(existing) == 0) {
+        lock.releaseStore()
         return response.abort(404, "SKU Not Found", "Missing SKU slug: " + slug, req, "Refresh /items and retry.", "fullstack")
     }
 
@@ -172,6 +178,7 @@ function updateItem(req: any): any {
         "minQty": int(fieldStr(fields, "minQty", str(existing["minQty"])))
     }
     wms.updateItem(slug, updated)
+    lock.releaseStore()
     return renderItemsPage(req, true, "Updated SKU: " + str(updated["sku"]))
 }
 
@@ -179,7 +186,9 @@ function updateItem(req: any): any {
 function deleteItem(req: any): any {
     fields: any = form.parseFormBody(req["body"])
     slug: string = fieldStr(fields, "slug", "")
+    lock.acquireStore()
     wms.deleteItem(slug)
+    lock.releaseStore()
     return renderItemsPage(req, true, "Deleted SKU: " + slug)
 }
 
@@ -204,7 +213,9 @@ function createWarehouse(req: any): any {
     }
 
     slug: string = "wh-" + ai.slugify(code)
+    lock.acquireStore()
     if (wms.warehouseExists(slug)) {
+        lock.releaseStore()
         return response.abort(409, "Duplicate Warehouse", "Warehouse already exists: " + code, req, "Use a unique warehouse code.", "fullstack")
     }
 
@@ -215,6 +226,7 @@ function createWarehouse(req: any): any {
         "location": fieldStr(fields, "location", "TBD"),
         "capacity": int(fieldStr(fields, "capacity", "5000"))
     })
+    lock.releaseStore()
     return renderWarehousesPage(true, "Added warehouse: " + code)
 }
 
@@ -222,7 +234,9 @@ function createWarehouse(req: any): any {
 function deleteWarehouse(req: any): any {
     fields: any = form.parseFormBody(req["body"])
     slug: string = fieldStr(fields, "slug", "")
+    lock.acquireStore()
     wms.deleteWarehouse(slug)
+    lock.releaseStore()
     return renderWarehousesPage(true, "Removed warehouse: " + slug)
 }
 
@@ -255,8 +269,10 @@ function recordMovement(req: any): any {
         return response.abort(400, "Validation Error", "SKU and positive quantity are required.", req, "Enter a valid SKU and quantity > 0.", "fullstack")
     }
 
+    lock.acquireStore()
     item: any = wms.findItemBySku(sku)
     if (type(item) != 6 || len(item) == 0) {
+        lock.releaseStore()
         return response.abort(404, "SKU Not Found", "Unknown SKU code: " + sku, req, "Create the SKU under /items first.", "fullstack")
     }
 
@@ -264,6 +280,7 @@ function recordMovement(req: any): any {
     if (dir == "OUT") {
         newQty = item["qty"] - qty
         if (newQty < 0) {
+            lock.releaseStore()
             return response.abort(400, "Insufficient Stock", "Cannot remove " + str(qty) + " units from " + sku + " (available: " + str(item["qty"]) + ").", req, "Reduce outbound quantity or receive stock first.", "fullstack")
         }
     }
@@ -280,9 +297,10 @@ function recordMovement(req: any): any {
     }
     wms.updateItem(str(item["slug"]), updated)
 
-    ts: int = t.millis() / 1000
+    tsMs: int = t.millis()
+    ts: int = tsMs / 1000
     wms.appendMovement({
-        "slug": "mov-" + str(ts),
+        "slug": "mov-" + str(tsMs) + "-" + str(newQty),
         "sku": sku,
         "direction": dir,
         "qty": qty,
@@ -290,6 +308,7 @@ function recordMovement(req: any): any {
         "note": note,
         "timestamp": ts
     })
+    lock.releaseStore()
     return renderMovementsPage(req, true, "Recorded " + dir + " " + str(qty) + " for " + sku + " (new qty: " + str(newQty) + ")")
 }
 

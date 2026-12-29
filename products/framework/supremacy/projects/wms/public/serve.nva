@@ -5,9 +5,20 @@ import stdlib io as io
 import stdlib string as s
 import stdlib system as sys
 import "../engine/assets.nva" as assets
+import "../engine/lock.nva" as lock
 import "../engine/middleware.nva" as mw
 import "../engine/response.nva" as response
+import "../engine/view.nva" as view
 import "../app/controllers/wmsController.nva" as wmsCtrl
+
+// Pre-warms compiled .bone.nva view caches so the first HTTP request avoids cold compile latency.
+function warmViews(): void {
+    view.loadCompiledTemplate("../storage/cache", "wmsLayout", "../views/layouts/wms.bone.nva")
+    view.loadCompiledTemplate("../storage/cache", "wmsPageoverview", "../views/wms/overview.bone.nva")
+    view.loadCompiledTemplate("../storage/cache", "wmsPageitems", "../views/wms/items.bone.nva")
+    view.loadCompiledTemplate("../storage/cache", "wmsPagewarehouses", "../views/wms/warehouses.bone.nva")
+    view.loadCompiledTemplate("../storage/cache", "wmsPagemovements", "../views/wms/movements.bone.nva")
+}
 
 // Access logging middleware.
 function mLog(req: any): any {
@@ -86,6 +97,9 @@ function cAsset(req: any): any {
 }
 
 function main(): void {
+    storeMutex: int = lock.init()
+    warmViews()
+
     port: int = 20000
     args: any = sys.args()
     if (len(args) > 0) {
