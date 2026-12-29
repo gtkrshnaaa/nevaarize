@@ -1,0 +1,186 @@
+// Verify deterministic Nevaarize release packaging and extracted artifacts.
+
+import stdlib crypto as crypto
+import stdlib io as io
+import stdlib json as json
+import stdlib string as s
+import stdlib system as sys
+
+testSeed: string = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+function sha256File(path: string): string {
+    r = sys.runProcess("sha256sum", [path], "", 30000)
+    parts = s.split(s.trim(str(r["stdout"])), " ")
+    if (len(parts) > 0) {
+        return str(parts[0])
+    }
+    return ""
+}
+
+function pkgRun(pkgSh: string, outDir: string, extra: any) {
+    args = ["NEVAARIZE_RELEASE_SEED_HEX=" + testSeed, "bash", pkgSh, "--output", outDir]
+    ei: int = 0
+    while (ei < len(extra)) {
+        args.push(str(extra[ei]))
+        ei = ei + 1
+    }
+    return sys.runProcess("/usr/bin/env", args, "", 120000)
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    pkgSh: string = sys.join(root, "scripts/package.sh")
+    pkgPy: string = sys.join(root, "scripts/package_release.py")
+    verifyPy: string = sys.join(root, "scripts/verify_release.py")
+
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    verRes = sys.runProcess(binary, ["--version"], "", 10000)
+    firstLine: string = s.trim(str(s.split(str(verRes["stdout"]), "\n")[0]))
+    verParts = s.split(firstLine, " ")
+    version: string = str(verParts[1])
+    pkgName: string = "nevaarize-" + version + "-linux-x86_64"
+
+    work: string = sys.join(sys.tempDir(), "nva_pkg_test_" + str(sys.pid()))
+    sys.removeAll(work)
+    sys.mkdirAll(work)
+
+    passed: int = 0
+    total: int = 0
+
+    sb = sys.runProcess("bash", ["-n", pkgSh], "", 10000)
+    total = total + 1
+    if (int(sb["exitCode"]) == 0 && sys.fileExists(pkgPy) == 1) {
+        passed = passed + 1
+        print("[PASS] package shell syntax check passes")
+    } else {
+        print("[FAIL] package syntax")
+    }
+
+    hlp = sys.runProcess("bash", [pkgSh, "--help"], "", 10000)
+    hOut: string = str(hlp["stdout"])
+    total = total + 1
+    if (int(hlp["exitCode"]) == 0 && s.contains(hOut, "--output") == 1 && s.contains(hOut, "--version") == 1 && s.contains(hOut, "--skip-build") == 1 && s.contains(hOut, "linux-x86_64") == 1 && s.contains(hOut, "manifest.json") == 1 && s.contains(hOut, "sha256") == 1) {
+        passed = passed + 1
+        print("[PASS] package --help documents options, target, and artifacts")
+    } else {
+        print("[FAIL] package --help")
+    }
+
+    notDir: string = sys.join(work, "not-a-directory")
+    io.WriteFile(notDir, "file")
+    e1 = pkgRun(pkgSh, work, ["--unknown"])
+    e2 = pkgRun(pkgSh, sys.join(work, "bv"), ["--skip-build", "--version", "bad version"])
+    e3 = pkgRun(pkgSh, notDir, ["--skip-build"])
+    total = total + 1
+    if (int(e1["exitCode"]) != 0 && s.contains(str(e1["stderr"]), "Unknown option") == 1 && int(e2["exitCode"]) != 0 && s.contains(str(e2["stderr"]), "Invalid version") == 1 && int(e3["exitCode"]) != 0 && s.contains(str(e3["stderr"]), "Cannot create output directory") == 1) {
+        passed = passed + 1
+        print("[PASS] package CLI and version validation fail closed")
+    } else {
+        print("[FAIL] package CLI validation")
+    }
+
+    dist1: string = sys.join(work, "dist1")
+    b1 = pkgRun(pkgSh, dist1, ["--skip-build"])
+    arch1: string = sys.join(dist1, pkgName + ".tar.gz")
+    chk1: string = sys.join(dist1, pkgName + ".tar.gz.sha256")
+    man1: string = sys.join(dist1, pkgName + ".manifest.json")
+    sig1: string = sys.join(dist1, pkgName + ".tar.gz.sig")
+    pub1: string = sys.join(dist1, pkgName + ".pub")
+    sbom1: string = sys.join(dist1, pkgName + ".sbom.json")
+    artOk: bool = false
+    if (int(b1["exitCode"]) == 0 && sys.fileExists(arch1) == 1 && sys.fileExists(chk1) == 1 && sys.fileExists(man1) == 1 && sys.fileExists(sig1) == 1 && sys.fileExists(pub1) == 1 && sys.fileExists(sbom1) == 1) {
+        artOk = true
+    }
+    total = total + 1
+    if (artOk) {
+        m1 = json.ParseJSONString(io.ReadFile(man1))
+        if (str(m1["name"]) == "nevaarize" && str(m1["version"]) == version && str(m1["target"]) == "linux-x86_64" && str(m1["baseline"]) == "x86-64-v2" && str(m1["binary"]["sha256"]) == sha256File(binary) && int(m1["binary"]["size"]) == sys.fileSize(binary)) {
+            passed = passed + 1
+            print("[PASS] package produces archive, checksum, and valid manifest metadata")
+        } else {
+            print("[FAIL] manifest metadata mismatch")
+        }
+    } else {
+        print("[FAIL] package artifacts missing rc=", b1["exitCode"], str(b1["stderr"]))
+    }
+
+    total = total + 1
+    if (artOk) {
+        d1: string = sha256File(arch1)
+        expChk: string = d1 + "  " + pkgName + ".tar.gz\n"
+        if (io.ReadFile(chk1) == expChk) {
+            passed = passed + 1
+            print("[PASS] archive checksum matches sha256 digest")
+        } else {
+            print("[FAIL] archive checksum mismatch")
+        }
+    } else {
+        print("[FAIL] archive checksum skipped")
+    }
+
+    total = total + 1
+    if (artOk) {
+        sv: string = s.trim(io.ReadFile(sig1))
+        pv: string = s.trim(io.ReadFile(pub1))
+        sbObj = json.ParseJSONString(io.ReadFile(sbom1))
+        if (len(sv) == 128 && len(pv) == 64 && str(sbObj["bomFormat"]) == "Nevaarize-SBOM" && str(sbObj["metadata"]["version"]) == version) {
+            passed = passed + 1
+            print("[PASS] release emits Ed25519 signature, public key, and deterministic SBOM")
+        } else {
+            print("[FAIL] signature/SBOM validation")
+        }
+    } else {
+        print("[FAIL] signature/SBOM skipped")
+    }
+
+    total = total + 1
+    if (artOk) {
+        vr = sys.runProcess("python3", [verifyPy, "--archive", arch1, "--binary", binary], "", 60000)
+        if (int(vr["exitCode"]) == 0 && s.contains(str(vr["stdout"]), "[OK] release verified") == 1) {
+            passed = passed + 1
+            print("[PASS] offline release verifier accepts signed deterministic bundle")
+        } else {
+            print("[FAIL] offline verifier:", str(vr["stderr"]))
+        }
+    } else {
+        print("[FAIL] offline verifier skipped")
+    }
+
+    dist2: string = sys.join(work, "dist2")
+    b2 = pkgRun(pkgSh, dist2, ["--skip-build"])
+    arch2: string = sys.join(dist2, pkgName + ".tar.gz")
+    total = total + 1
+    if (int(b2["exitCode"]) == 0 && artOk && sha256File(arch1) == sha256File(arch2)) {
+        passed = passed + 1
+        print("[PASS] rebuilding the same package produces byte-identical archive")
+    } else {
+        print("[FAIL] reproducibility check")
+    }
+
+    dist3: string = sys.join(work, "dist3")
+    b3 = pkgRun(pkgSh, dist3, ["--skip-build", "--version", "v9.9.9"])
+    m3Path: string = sys.join(dist3, "nevaarize-v9.9.9-linux-x86_64.manifest.json")
+    total = total + 1
+    if (int(b3["exitCode"]) == 0 && sys.fileExists(m3Path) == 1 && str(json.ParseJSONString(io.ReadFile(m3Path))["version"]) == "v9.9.9") {
+        passed = passed + 1
+        print("[PASS] --version override names artifacts and updates manifest version")
+    } else {
+        print("[FAIL] --version override")
+    }
+
+    sys.removeAll(work)
+    print("Summary:", str(passed) + "/" + str(total), "packaging checks passed")
+    if (passed == total) {
+        print("[PASS] packaging suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

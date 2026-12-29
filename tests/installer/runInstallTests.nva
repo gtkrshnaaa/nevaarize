@@ -1,0 +1,234 @@
+// Deterministic verification for the curl-compatible Nevaarize installer.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+
+rawInstallUrl: string = "https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh"
+
+function main(): int {
+    root: string = sys.cwd()
+    installer: string = sys.join(root, "scripts/install.sh")
+    args = sys.args()
+    if (len(args) >= 2 && args[0] == "--installer") {
+        installer = str(args[1])
+    }
+    if (s.startsWith(installer, "/") == 0) {
+        installer = sys.normalize(sys.join(root, installer))
+    }
+    if (sys.fileExists(installer) != 1) {
+        print("[FAIL] installer not found:", installer)
+        sys.exit(1)
+    }
+
+    passed: int = 0
+    total: int = 0
+
+    // Documentation checks
+    readme: string = io.ReadFile(sys.join(root, "README.md"))
+    guide: string = io.ReadFile(sys.join(root, "docs/INSTALLATION.md"))
+    gettingStarted: string = io.ReadFile(sys.join(root, "docs/mddocs/GETTINGSTARTED.md"))
+    installPage: string = io.ReadFile(sys.join(root, "docs/pages/installation.html"))
+    indexPage: string = io.ReadFile(sys.join(root, "docs/index.html"))
+    testSh: string = io.ReadFile(sys.join(root, "scripts/test.sh"))
+
+    total = total + 1
+    if (s.contains(readme, rawInstallUrl) == 1 && s.contains(readme, "curl -fsSL") == 1) {
+        passed = passed + 1
+        print("[PASS] README contains corrected curl -fsSL install command")
+    } else {
+        print("[FAIL] README install command")
+    }
+
+    total = total + 1
+    if (s.contains(readme, "docs/INSTALLATION.md") == 1 && sys.fileExists(sys.join(root, "docs/INSTALLATION.md")) == 1) {
+        passed = passed + 1
+        print("[PASS] README links dedicated installation guide")
+    } else {
+        print("[FAIL] README installation guide link")
+    }
+
+    total = total + 1
+    if (s.contains(readme, "curl -ffsSL") == 0 && s.contains(guide, "curl -ffsSL") == 0) {
+        passed = passed + 1
+        print("[PASS] documentation does not advertise invalid curl -ffsSL command")
+    } else {
+        print("[FAIL] invalid curl -ffsSL found")
+    }
+
+    sections = [
+        "## Quick Install", "## Requirements", "## Install Options", "## PATH Setup",
+        "## Verify the Installation", "## Manual Installation", "## Update and Uninstall",
+        "## Security Notes", "## Troubleshooting"
+    ]
+    secOk: bool = true
+    si: int = 0
+    while (si < len(sections)) {
+        if (s.contains(guide, str(sections[si])) == 0) {
+            secOk = false
+        }
+        si = si + 1
+    }
+    total = total + 1
+    if (secOk && s.contains(guide, rawInstallUrl) == 1 && s.contains(s.toLowerCase(guide), "progress bar") == 1) {
+        passed = passed + 1
+        print("[PASS] installation guide contains complete tutorial sections, progress bar, and install URL")
+    } else {
+        print("[FAIL] installation guide sections")
+    }
+
+    total = total + 1
+    if (s.contains(gettingStarted, rawInstallUrl) == 1 && s.contains(installPage, rawInstallUrl) == 1 && s.contains(indexPage, rawInstallUrl) == 1) {
+        passed = passed + 1
+        print("[PASS] getting started, installation page, and index include quick install")
+    } else {
+        print("[FAIL] related pages quick install")
+    }
+
+    emDash: string = s.fromCodePoint(8212)
+    hygFiles = [
+        installer,
+        sys.join(root, "README.md"),
+        sys.join(root, "docs/INSTALLATION.md"),
+        sys.join(root, "docs/mddocs/GETTINGSTARTED.md"),
+        sys.join(root, "docs/pages/installation.html"),
+        sys.join(root, "docs/index.html")
+    ]
+    hygOk: bool = true
+    hi: int = 0
+    while (hi < len(hygFiles)) {
+        if (s.contains(io.ReadFile(str(hygFiles[hi])), emDash) == 1) {
+            hygOk = false
+        }
+        hi = hi + 1
+    }
+    total = total + 1
+    if (hygOk) {
+        passed = passed + 1
+        print("[PASS] installer and installation documentation are hygiene-clean")
+    } else {
+        print("[FAIL] hygiene check")
+    }
+
+    total = total + 1
+    if ((s.contains(testSh, "tests/installer/runInstallTests.nva") == 1 || s.contains(testSh, "tests/installer/run_install_tests.py") == 1) && s.contains(testSh, "installer)") == 1) {
+        passed = passed + 1
+        print("[PASS] scripts/test.sh wires installer verification command")
+    } else {
+        print("[FAIL] test.sh wiring")
+    }
+
+    // CLI and error checks
+    tmp: string = sys.join(sys.tempDir(), "nva_install_cli_" + str(sys.pid()))
+    sys.removeAll(tmp)
+    sys.mkdirAll(tmp)
+
+    syn = sys.runProcess("bash", ["-n", installer], "", 15000)
+    total = total + 1
+    if (int(syn["exitCode"]) == 0) {
+        passed = passed + 1
+        print("[PASS] installer shell syntax check")
+    } else {
+        print("[FAIL] installer syntax")
+    }
+
+    hlp = sys.runProcess("bash", [installer, "--help"], "", 15000)
+    hOut: string = str(hlp["stdout"])
+    total = total + 1
+    if (int(hlp["exitCode"]) == 0 && s.contains(hOut, rawInstallUrl) == 1 && s.contains(hOut, "--install-dir") == 1 && s.contains(hOut, "--ref") == 1 && s.contains(hOut, "--source-dir") == 1 && s.contains(hOut, "--compiler") == 1 && s.contains(hOut, "--build-jobs") == 1 && s.contains(hOut, "NEVAARIZE_INSTALL_DIR") == 1 && s.contains(hOut, "C++26") == 1) {
+        passed = passed + 1
+        print("[PASS] installer --help documents usage, options, and environment overrides")
+    } else {
+        print("[FAIL] installer --help")
+    }
+
+    unk = sys.runProcess("bash", [installer, "--unknown"], "", 15000)
+    total = total + 1
+    if (int(unk["exitCode"]) == 1 && s.contains(str(unk["stderr"]), "Unknown option: --unknown") == 1) {
+        passed = passed + 1
+        print("[PASS] installer rejects unknown options with clear diagnostic")
+    } else {
+        print("[FAIL] installer --unknown")
+    }
+
+    zj = sys.runProcess("bash", [installer, "--build-jobs", "0", "--install-dir", sys.join(tmp, "zero")], "", 15000)
+    total = total + 1
+    if (int(zj["exitCode"]) == 1 && s.contains(str(zj["stderr"]), "at least 1") == 1) {
+        passed = passed + 1
+        print("[PASS] installer rejects zero build jobs")
+    } else {
+        print("[FAIL] installer zero jobs")
+    }
+
+    bj = sys.runProcess("bash", [installer, "--build-jobs", "nope", "--install-dir", sys.join(tmp, "bad")], "", 15000)
+    total = total + 1
+    if (int(bj["exitCode"]) == 1 && s.contains(str(bj["stderr"]), "positive integer") == 1) {
+        passed = passed + 1
+        print("[PASS] installer rejects non-numeric build jobs")
+    } else {
+        print("[FAIL] installer bad jobs")
+    }
+
+    cf = sys.runProcess("bash", [installer, "--source-dir", root, "--archive-url", "file:///tmp/none.tar.gz"], "", 15000)
+    total = total + 1
+    if (int(cf["exitCode"]) == 1 && s.contains(str(cf["stderr"]), "Use either --archive-url or --source-dir") == 1) {
+        passed = passed + 1
+        print("[PASS] installer rejects conflicting source options")
+    } else {
+        print("[FAIL] installer conflicting options")
+    }
+
+    ms = sys.runProcess("bash", [installer, "--source-dir", "/definitely/missing", "--install-dir", sys.join(tmp, "missing")], "", 15000)
+    total = total + 1
+    if (int(ms["exitCode"]) == 1 && s.contains(str(ms["stderr"]), "Local source directory not found") == 1) {
+        passed = passed + 1
+        print("[PASS] installer rejects missing local source directory")
+    } else {
+        print("[FAIL] installer missing source")
+    }
+
+    ma = sys.runProcess("bash", [installer, "--archive-url", "file:///definitely/missing/nevaarize.tar.gz", "--install-dir", sys.join(tmp, "dlfail")], "", 15000)
+    total = total + 1
+    if (int(ma["exitCode"]) != 0 && s.contains(str(ma["stderr"]), "Failed to download source archive") == 1) {
+        passed = passed + 1
+        print("[PASS] installer reports source archive download failure")
+    } else {
+        print("[FAIL] installer missing archive")
+    }
+
+    badArch: string = sys.join(tmp, "bad.tar.gz")
+    io.WriteFile(badArch, "not a tar archive\n")
+    ex = sys.runProcess("bash", [installer, "--archive-url", "file://" + badArch, "--install-dir", sys.join(tmp, "exfail")], "", 15000)
+    total = total + 1
+    if (int(ex["exitCode"]) != 0 && s.contains(str(ex["stderr"]), "Failed to extract source archive") == 1) {
+        passed = passed + 1
+        print("[PASS] installer reports malformed source archive")
+    } else {
+        print("[FAIL] installer bad archive")
+    }
+
+    // Bad compiler fails cleanly without installing binary
+    fakeCxx: string = sys.join(tmp, "clang++-bad")
+    io.WriteFile(fakeCxx, "#!/bin/sh\nexit 1\n")
+    sys.runProcess("chmod", ["755", fakeCxx], "", 5000)
+    failDir: string = sys.join(tmp, "fail-bin")
+    fb = sys.runProcess("bash", [installer, "--source-dir", root, "--install-dir", failDir, "--compiler", fakeCxx], "", 60000)
+    total = total + 1
+    if (int(fb["exitCode"]) != 0 && s.contains(str(fb["stderr"]), "C++26 mode is unavailable") == 1 && sys.fileExists(sys.join(failDir, "nevaarize")) != 1) {
+        passed = passed + 1
+        print("[PASS] installer fails closed on invalid compiler without installing binary")
+    } else {
+        print("[FAIL] installer bad compiler")
+    }
+
+    sys.removeAll(tmp)
+    print("Summary:", str(passed) + "/" + str(total), "installer checks passed")
+    if (passed == total) {
+        print("[PASS] installer suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()
