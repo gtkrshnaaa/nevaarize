@@ -5479,34 +5479,122 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0xC3);
 
     // -------------------------------------------------------------------------
-    // httpListenServe(rdi=port) -> blocking zero-GC arena-reset HTTP/1.1 loop
+    // httpListenServe(rdi=port) -> non-blocking epoll HTTP/1.1 keep-alive loop
+    // Flat fd-indexed idleSlots table (1 byte/fd) + per-request arenaMark/Reset.
+    // Stack frame (1600 bytes):
+    //   [rsp + 0..1535]    epoll_event events[128] (12 bytes each, packed)
+    //   [rsp + 1536..1551] epoll_event ev (12 bytes)
+    //   [rsp + 1552..1559] int64_t epfd
+    //   [rsp + 1560..1567] uint8_t* idleSlots (65536 bytes via allocBytes)
+    //   [rsp + 1568..1575] int64_t eventCount
+    //   [rsp + 1576..1583] int64_t eventIdx
+    //   [rsp + 1584..1591] int64_t listenFd
     // -------------------------------------------------------------------------
     stubs.httpListenServe = code.offset();
     code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
     code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55);
     code.emit8(0x41); code.emit8(0x56); code.emit8(0x41); code.emit8(0x57);
     code.emit8(0x53);
-    code.emit8(0x48); code.emit8(0x83); code.emit8(0xEC); code.emit8(8);
-    // bind & listen on 127.0.0.1:port
+    code.emit8(0x48); code.emit8(0x81); code.emit8(0xEC); code.emit32(1608); // 16-byte aligned (6 pushes=48, +1608=1656, +8 ret=1664)
+    // Bind & listen on 127.0.0.1:port
     code.emitRel32Call(stubs.httpListenTcp);
     code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
     code.emit8(0x0F); code.emit8(0x84); size_t jHsFail = code.offset(); code.emit32(0);
     code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2078ULL);
     code.emit8(0x4D); code.emit8(0x8B); code.emit8(0x23);                 // r12 = listenFd
-
-    size_t jHsLoop = code.offset();
-    // clientFd = SYS_accept(r12, 0, 0)
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xA4); code.emit8(0x24); code.emit32(1584);
+    // Set listenFd non-blocking: SYS_fcntl(listenFd, F_SETFL=4, O_NONBLOCK=0x800)
     code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0xBE); code.emit32(4);
+    code.emit8(0xBA); code.emit32(0x800);
+    code.emit8(0xB8); code.emit32(72); code.emit8(0x0F); code.emit8(0x05);
+    // Allocate flat fd-indexed idleSlots[65536] (1 byte/fd, zeroed via mmap/arena)
+    code.emit8(0xBF); code.emit32(65536);
+    code.emitRel32Call(stubs.allocBytes);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0x84); code.emit8(0x24); code.emit32(1560);
+    // epfd = SYS_epoll_create1(EPOLL_CLOEXEC=0x80000)
+    code.emit8(0xBF); code.emit32(0x80000);
+    code.emit8(0xB8); code.emit32(291); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x88); size_t jHsFail2 = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0x84); code.emit8(0x24); code.emit32(1552); // save epfd
+    // Register listenFd on epoll: ev = {events=EPOLLIN(1), data.fd=listenFd}
+    code.emit8(0xC7); code.emit8(0x84); code.emit8(0x24); code.emit32(1536); code.emit32(1);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xA4); code.emit8(0x24); code.emit32(1540);
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0xBC); code.emit8(0x24); code.emit32(1552); // rdi = epfd
+    code.emit8(0xBE); code.emit32(1);                                     // EPOLL_CTL_ADD
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE2);                 // rdx = listenFd
+    code.emit8(0x4C); code.emit8(0x8D); code.emit8(0x94); code.emit8(0x24); code.emit32(1536); // r10 = &ev
+    code.emit8(0xB8); code.emit32(233); code.emit8(0x0F); code.emit8(0x05); // SYS_epoll_ctl
+
+    // Outer epoll_wait loop
+    size_t jEpWaitLoop = code.offset();
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0xBC); code.emit8(0x24); code.emit32(1552); // rdi = epfd
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xE6);                 // rsi = events
+    code.emit8(0xBA); code.emit32(128);                                   // maxevents = 128
+    code.emit8(0x41); code.emit8(0xBA); code.emit32(100);                 // timeout = 100ms
+    code.emit8(0xB8); code.emit32(232); code.emit8(0x0F); code.emit8(0x05); // SYS_epoll_wait
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x8E); size_t jEpWaitRetry = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0x84); code.emit8(0x24); code.emit32(1568); // eventCount = rax
+    code.emit8(0x48); code.emit8(0xC7); code.emit8(0x84); code.emit8(0x24); code.emit32(1576); code.emit32(0); // eventIdx = 0
+
+    // Inner event iteration loop
+    size_t jEvLoop = code.offset();
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x84); code.emit8(0x24); code.emit32(1576); // rax = eventIdx
+    code.emit8(0x48); code.emit8(0x3B); code.emit8(0x84); code.emit8(0x24); code.emit32(1568); // cmp eventIdx, eventCount
+    code.emit8(0x0F); code.emit8(0x83); size_t jEvDone = code.offset(); code.emit32(0);
+    // rcx = events + eventIdx * 12
+    code.emit8(0x48); code.emit8(0x6B); code.emit8(0xC8); code.emit8(12);
+    code.emit8(0x48); code.emit8(0x8D); code.emit8(0x0C); code.emit8(0x0C); // rcx = &events[i]
+    code.emit8(0x44); code.emit8(0x8B); code.emit8(0x21);                 // r12d = ev.events
+    code.emit8(0x4C); code.emit8(0x8B); code.emit8(0x69); code.emit8(4);  // r13 = ev.data.fd
+    // Compare fd == listenFd
+    code.emit8(0x4C); code.emit8(0x3B); code.emit8(0xAC); code.emit8(0x24); code.emit32(1584);
+    code.emit8(0x0F); code.emit8(0x85); size_t jClientEvent = code.offset(); code.emit32(0);
+
+    // Accept burst loop: accept4(listenFd, 0, 0, SOCK_NONBLOCK|SOCK_CLOEXEC)
+    size_t jAccLoop = code.offset();
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0xBC); code.emit8(0x24); code.emit32(1584); // rdi = listenFd
     code.emit8(0x31); code.emit8(0xF6);
     code.emit8(0x31); code.emit8(0xD2);
-    code.emit8(0xB8); code.emit32(43); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x41); code.emit8(0xBA); code.emit32(0x80800);             // SOCK_NONBLOCK | SOCK_CLOEXEC
+    code.emit8(0xB8); code.emit32(288); code.emit8(0x0F); code.emit8(0x05); // SYS_accept4
     code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
-    code.emit8(0x0F); code.emit8(0x88); size_t jHsRetry = code.offset(); code.emit32(0);
+    code.emit8(0x0F); code.emit8(0x88); size_t jEvNextFromAcc = code.offset(); code.emit32(0);
     code.emit8(0x49); code.emit8(0x89); code.emit8(0xC5);                 // r13 = clientFd
-    // Save arena mark for O(1) constant-RAM per-request reset
+    // Guard clientFd < 65536
+    code.emit8(0x49); code.emit8(0x81); code.emit8(0xFD); code.emit32(65536);
+    code.emit8(0x0F); code.emit8(0x83); size_t jAccCloseOnly = code.offset(); code.emit32(0);
+    // Mark idleSlots[clientFd] = 1
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x9C); code.emit8(0x24); code.emit32(1560);
+    code.emit8(0x42); code.emit8(0xC6); code.emit8(0x04); code.emit8(0x2B); code.emit8(1);
+    // epoll_ctl(epfd, ADD, clientFd, {EPOLLIN|EPOLLRDHUP, clientFd})
+    code.emit8(0xC7); code.emit8(0x84); code.emit8(0x24); code.emit32(1536); code.emit32(0x2001); // EPOLLIN | EPOLLRDHUP
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xAC); code.emit8(0x24); code.emit32(1540);
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0xBC); code.emit8(0x24); code.emit32(1552);
+    code.emit8(0xBE); code.emit32(1);                                     // EPOLL_CTL_ADD
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEA);
+    code.emit8(0x4C); code.emit8(0x8D); code.emit8(0x94); code.emit8(0x24); code.emit32(1536);
+    code.emit8(0xB8); code.emit32(233); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x89); size_t jAccLoopCont = code.offset(); code.emit32(0);
+    // If epoll_ctl failed, clear slot and close
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x9C); code.emit8(0x24); code.emit32(1560);
+    code.emit8(0x42); code.emit8(0xC6); code.emit8(0x04); code.emit8(0x2B); code.emit8(0);
+    code.patchRel32(jAccCloseOnly, code.offset());
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
+    code.emit8(0xB8); code.emit32(3); code.emit8(0x0F); code.emit8(0x05);
+    code.patchRel32(jAccLoopCont, code.offset());
+    code.emit8(0xE9); size_t jAccBack = code.offset(); code.emit32(0);
+    code.patchRel32(jAccBack, jAccLoop);
+
+    // Client socket event handler (r12d = events, r13 = clientFd)
+    code.patchRel32(jClientEvent, code.offset());
+    // Save arena mark for O(1) constant-RAM per-request reset (idle sockets hold 0 buffer bytes)
     code.emitRel32Call(stubs.arenaMark);
     code.emit8(0x49); code.emit8(0x89); code.emit8(0xC6);                 // r14 = arenaMark
-    // Allocate 16384 + 16 request buffer
+    // Allocate 16384 + 16 transient request buffer
     code.emit8(0xBF); code.emit32(16384 + 16);
     code.emitRel32Call(stubs.allocBytes);
     code.emit8(0x49); code.emit8(0x89); code.emit8(0xC7);                 // r15 = rawBuf StrObj*
@@ -5516,6 +5604,10 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
     code.emit8(0xBA); code.emit32(16384);
     code.emit8(0x31); code.emit8(0xC0); code.emit8(0x0F); code.emit8(0x05);
+    // If n == -EAGAIN (-11): reset arena and keep armed!
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xF8); code.emit8(static_cast<uint8_t>(-11));
+    code.emit8(0x0F); code.emit8(0x84); size_t jHsKeepIdle = code.offset(); code.emit32(0);
+    // If n <= 0 (EOF or error): delete from epoll, clear idleSlots, close, reset arena
     code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
     code.emit8(0x0F); code.emit8(0x8E); size_t jHsClose = code.offset(); code.emit32(0);
     code.emit8(0x49); code.emit8(0x89); code.emit8(0x47); code.emit8(8);  // rawBuf->len = n
@@ -5547,8 +5639,8 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x30);
     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x50); code.emit8(8);
     code.emit8(0xB8); code.emit32(1); code.emit8(0x0F); code.emit8(0x05);
-    // Write "\r\nConnection: close\r\n\r\n"
-    emitHeapConstStr("\r\nConnection: close\r\n\r\n", 23);
+    // Write "\r\nConnection: keep-alive\r\n\r\n"
+    emitHeapConstStr("\r\nConnection: keep-alive\r\n\r\n", 28);
     code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x30);
     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x50); code.emit8(8);
@@ -5559,28 +5651,51 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x49); code.emit8(0x8B); code.emit8(0x57); code.emit8(8);
     code.emit8(0xB8); code.emit32(1); code.emit8(0x0F); code.emit8(0x05);
     code.emit8(0xE9); size_t jHsAfterSend = code.offset(); code.emit32(0);
-    // 404 Not Found path
+    // 404 Not Found path (keep-alive)
     code.patchRel32(jHs404, code.offset());
-    emitHeapConstStr("HTTP/1.1 404 Not Found\r\nContent-Length: 9\r\nConnection: close\r\n\r\nNot Found", 73);
+    emitHeapConstStr("HTTP/1.1 404 Not Found\r\nContent-Length: 9\r\nConnection: keep-alive\r\n\r\nNot Found", 78);
     code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x30);
     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x50); code.emit8(8);
     code.emit8(0xB8); code.emit32(1); code.emit8(0x0F); code.emit8(0x05);
     code.patchRel32(jHsAfterSend, code.offset());
+    // If peer hung up (EPOLLRDHUP/EPOLLHUP/EPOLLERR = 0x2018), close; else keep idle!
+    code.emit8(0x41); code.emit8(0xF7); code.emit8(0xC4); code.emit32(0x2018);
+    code.emit8(0x0F); code.emit8(0x84); size_t jHsKeepAfterSend = code.offset(); code.emit32(0);
+
+    // Close path: epoll_ctl DEL, idleSlots[fd] = 0, close(fd)
     code.patchRel32(jHsClose, code.offset());
-    // SYS_close(clientFd)
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEA);                 // rdx = clientFd
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0xBC); code.emit8(0x24); code.emit32(1552);
+    code.emit8(0xBE); code.emit32(2);                                     // EPOLL_CTL_DEL
+    code.emit8(0x45); code.emit8(0x31); code.emit8(0xD2);                 // r10 = 0
+    code.emit8(0xB8); code.emit32(233); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x9C); code.emit8(0x24); code.emit32(1560);
+    code.emit8(0x42); code.emit8(0xC6); code.emit8(0x04); code.emit8(0x2B); code.emit8(0);
     code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
     code.emit8(0xB8); code.emit32(3); code.emit8(0x0F); code.emit8(0x05);
-    // Reset arena back to mark!
+
+    // Reset arena back to mark! (idle sockets keep ZERO request buffer bytes)
+    code.patchRel32(jHsKeepIdle, code.offset());
+    code.patchRel32(jHsKeepAfterSend, code.offset());
     code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF7);
     code.emitRel32Call(stubs.arenaReset);
-    code.patchRel32(jHsRetry, code.offset());
-    code.emit8(0xE9); size_t jHsBack = code.offset(); code.emit32(0);
-    code.patchRel32(jHsBack, jHsLoop);
+
+    // Next event
+    code.patchRel32(jEvNextFromAcc, code.offset());
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0x84); code.emit8(0x24); code.emit32(1576); // eventIdx++
+    code.emit8(0xE9); size_t jEvBack = code.offset(); code.emit32(0);
+    code.patchRel32(jEvBack, jEvLoop);
+
+    code.patchRel32(jEvDone, code.offset());
+    code.patchRel32(jEpWaitRetry, code.offset());
+    code.emit8(0xE9); size_t jEpBack = code.offset(); code.emit32(0);
+    code.patchRel32(jEpBack, jEpWaitLoop);
 
     code.patchRel32(jHsFail, code.offset());
+    code.patchRel32(jHsFail2, code.offset());
     code.emit8(0x31); code.emit8(0xC0);
-    code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(8);
+    code.emit8(0x48); code.emit8(0x81); code.emit8(0xC4); code.emit32(1608);
     code.emit8(0x5B);
     code.emit8(0x41); code.emit8(0x5F); code.emit8(0x41); code.emit8(0x5E);
     code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
