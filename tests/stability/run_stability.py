@@ -290,7 +290,7 @@ def cluster_resource_contract(
     )
 
     failure_release = run(
-        [sys.executable, "tests/adversarial/run_failure_injection.py",
+        [str(release_bin), "tests/adversarial/runFailureInjection.nva",
          "--bin", str(release_bin), "--stress-bin", str(stress_bin)],
         timeout=120,
     )
@@ -301,7 +301,7 @@ def cluster_resource_contract(
         failure_release_fault or ("" if failure_release.rc == 0 else tail(failure_release)))
 
     failure_asan = run(
-        [sys.executable, "tests/adversarial/run_failure_injection.py", "--bin", str(asan_bin)],
+        [str(release_bin), "tests/adversarial/runFailureInjection.nva", "--bin", str(asan_bin)],
         timeout=120,
     )
     failure_asan_fault = fault_detail(failure_asan)
@@ -473,7 +473,7 @@ def cluster_soak(
 
 def cluster_differential(binary: Path, count: int) -> list[tuple[str, bool, str]]:
     result = run(
-        [sys.executable, "tests/differential/diff_runner.py",
+        [str(binary), "tests/differential/diffRunner.nva",
          "--bin", str(binary), "--check-no-opt", "--check-eval-oracle",
          "--check-ir-opt", "--count", str(count), "--seed", "2026"],
         timeout=300,
