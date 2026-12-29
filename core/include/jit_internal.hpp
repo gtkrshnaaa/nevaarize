@@ -1011,6 +1011,7 @@ extern "C" void* jit_sys_cwd();
 extern "C" int64_t jit_sys_chdir(const char* path);
 extern "C" void* jit_sys_args();
 extern "C" void* jit_sys_env(const char* name);
+extern "C" void* jit_sys_which(const char* program);
 extern "C" int64_t jit_sys_set_env(const char* name, const char* value);
 extern "C" int64_t jit_sys_pid();
 extern "C" int64_t jit_sys_wait_signal(int64_t timeoutMs);

@@ -198,6 +198,17 @@ extern "C" void* jit_sys_args() {
     return result;
 }
 
+extern "C" void* jit_sys_which(const char* program) {
+    JITExecutionGuard guard;
+    void* packed = nullptr;
+    {
+        std::string value = SystemRuntime::instance().which(bridgeStringArg(program));
+        packed = jit_try_alloc_string_copy(value.data(), value.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
+}
+
 extern "C" void* jit_sys_env(const char* name) {
     JITExecutionGuard guard;
     void* packed = nullptr;

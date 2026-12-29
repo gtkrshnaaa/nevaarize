@@ -734,6 +734,7 @@
                                 if (lowerName == "capture") return dispatch(reinterpret_cast<uint64_t>(jit_sys_capture), 3, 6);
                                 if (lowerName == "args" || lowerName == "argv") return dispatch(reinterpret_cast<uint64_t>(jit_sys_args), 0, 5);
                                 if (lowerName == "env" || lowerName == "getenv") return dispatch(reinterpret_cast<uint64_t>(jit_sys_env), 1, 4);
+                                if (lowerName == "which") return dispatch(reinterpret_cast<uint64_t>(jit_sys_which), 1, 4);
                                 if (lowerName == "setenv") return dispatch(reinterpret_cast<uint64_t>(jit_sys_set_env), 2, 0);
                                 if (lowerName == "pid") return dispatch(reinterpret_cast<uint64_t>(jit_sys_pid), 0, 0);
                                 if (lowerName == "waitsignal") return dispatch(reinterpret_cast<uint64_t>(jit_sys_wait_signal), 1, 0);

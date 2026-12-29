@@ -846,11 +846,11 @@ Methods:
 - File handles: fileOpen(path, mode) (0 read, 1 write/truncate, 2 append,
   3 read/write), fileRead(handle, count), fileWrite(handle, data),
   fileSeek(handle, offset, whence), fileClose, fileFlush, fileSize(path)
-- Filesystem: fileExists/exists, isDir, isFile, listDir, walk, glob, mkdir, mkdirAll, remove,
-  removeAll, rename, copy, move, tempDir, tempFile(prefix), readLines(path),
-  writeAtomic(path, content), walk(root), glob(pattern), cwd, chdir
+- Filesystem: fileExists/exists, isDir, isFile, listDir, walk(root), glob(pattern),
+  mkdir, mkdirAll, remove, removeAll, rename, copy, move, tempDir,
+  tempFile(prefix), readLines(path), writeAtomic(path, content), cwd, chdir
 - Paths: join(base, child), dirname, basename, ext, normalize, abs
-- Environment/args: env/getEnv, setEnv, args/argv, parseArgs(argsArray),
+- Environment/args: env/getEnv, setEnv, which(program), args/argv, parseArgs(argsArray),
   parseCommand(argsArray, commandSpecs), formatHelp(appName, description, commandSpecs), pid
 - Process/signals: waitsignal(timeoutMs) installs SIGINT/SIGTERM/SIGHUP handlers
   and waits; runProcess(program, argsArray, input, timeoutMs) and

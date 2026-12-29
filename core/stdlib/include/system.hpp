@@ -96,6 +96,7 @@ public:
     std::vector<std::string> globPaths(const std::string& pattern);
 
     std::string envGet(const std::string& name);
+    std::string which(const std::string& program);
     int64_t envSet(const std::string& name, const std::string& value);
     int64_t processId();
     int64_t waitSignal(int64_t timeoutMs);

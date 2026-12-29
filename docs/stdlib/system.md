@@ -24,6 +24,12 @@ File handles are opaque positive integers. All read and write operations preserv
 - `listDir(path)`: Returns a sorted array of directory entry names.
 - `walk(path)`: Recursively walks `path` and returns an array of file paths (bounded at 50,000 entries). Requires filesystem read capability (`1`).
 - `glob(pattern)`: Recursively matches files against `*`, `?`, or `**` wildcard patterns. Requires filesystem read capability (`1`).
+- `copy(src, dst)` / `move(src, dst)`: Copies or moves a file.
+- `tempDir()` / `tempFile(prefix)`: Returns the system temp directory or creates a unique temporary file.
+- `readLines(path)` / `writeAtomic(path, content)`: Reads a file into an array of lines, or writes atomically.
+- `join(base, child)`, `dirname(path)`, `basename(path)`, `ext(path)`, `normalize(path)`, `abs(path)`: Cross-step path manipulation helpers.
+- `which(program)`: Searches `PATH` (or resolves an explicit path containing `/`) for an executable regular file and returns its normalized path or `""`.
+- `capture(program, argsArray, timeoutMs)`: Runs a program without stdin and returns `{ exitCode, timedOut, stdout, stderr }`.
 - `mkdir(path)` / `mkdirAll(path)`: Create one directory or a full parent chain.
 - `remove(path)` / `removeAll(path)`: Remove one entry or recursively remove a tree.
 - `rename(oldPath, newPath)`: Renames or moves an entry.

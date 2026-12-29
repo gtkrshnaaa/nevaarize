@@ -326,6 +326,32 @@ std::string SystemRuntime::envGet(const std::string& name) {
     return value ? std::string(value) : std::string();
 }
 
+std::string SystemRuntime::which(const std::string& program) {
+    if (!canRead() || program.empty()) return "";
+    if (program.find('/') != std::string::npos) {
+        if (nevaarize::path_util::isRegularFile(program) && ::access(program.c_str(), X_OK) == 0) {
+            return nevaarize::path_util::lexicalNormalize(program);
+        }
+        return "";
+    }
+    const char* pathEnv = std::getenv("PATH");
+    if (!pathEnv || pathEnv[0] == '\0') return "";
+    std::string pathStr(pathEnv);
+    size_t start = 0;
+    while (start <= pathStr.size()) {
+        size_t colon = pathStr.find(':', start);
+        std::string dir = (colon == std::string::npos) ? pathStr.substr(start) : pathStr.substr(start, colon - start);
+        if (dir.empty()) dir = ".";
+        std::string candidate = (dir.back() == '/') ? (dir + program) : (dir + "/" + program);
+        if (nevaarize::path_util::isRegularFile(candidate) && ::access(candidate.c_str(), X_OK) == 0) {
+            return nevaarize::path_util::lexicalNormalize(candidate);
+        }
+        if (colon == std::string::npos) break;
+        start = colon + 1;
+    }
+    return "";
+}
+
 int64_t SystemRuntime::envSet(const std::string& name, const std::string& value) {
     if (!HarnessRuntime::instance().hasCapability(CAP_ENV)) return 0;
     if (name.empty() || name.find('=') != std::string::npos) return 0;
