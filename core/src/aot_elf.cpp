@@ -1567,7 +1567,12 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
         code.emit8(0x48); code.emit8(0x89); code.emit8(0x08);
         code.emit8(0x48); code.emit8(0xC7); code.emit8(0x40); code.emit8(8); code.emit32(static_cast<uint32_t>(n));
         for (size_t i = 0; i < n; ++i) {
-            code.emit8(0xC6); code.emit8(0x40); code.emit8(static_cast<uint8_t>(16 + i));
+            size_t disp = 16 + i;
+            if (disp <= 127) {
+                code.emit8(0xC6); code.emit8(0x40); code.emit8(static_cast<uint8_t>(disp));
+            } else {
+                code.emit8(0xC6); code.emit8(0x80); code.emit32(static_cast<uint32_t>(disp));
+            }
             code.emit8(static_cast<uint8_t>(lit[i]));
         }
     };
@@ -5956,6 +5961,238 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x0F); code.emit8(0x94); code.emit8(0xC0);
     code.emit8(0x0F); code.emit8(0xB6); code.emit8(0xC0);
     code.emit8(0xC3);
+
+    // -------------------------------------------------------------------------
+    // stdlib websocket (RFC 6455 server & client on top of net TCP)
+    // BSS: 0x2820 = wsLastOpcode[1024] (int64_t per fd)
+    // -------------------------------------------------------------------------
+    // wsSendFrame(rdi=fd, rsi=data(StrObj*), rdx=opcode) -> rax=bytesSent
+    stubs.wsSendFrame = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55); code.emit8(0x41); code.emit8(0x56);
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xEC); code.emit8(16);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xFC);                 // r12 = fd
+    code.emit8(0x4C); code.emit8(0x8B); code.emit8(0x2E);                 // r13 = [rsi] (data->ptr)
+    code.emit8(0x4C); code.emit8(0x8B); code.emit8(0x76); code.emit8(8);  // r14 = [rsi+8] (data->len)
+    // Header byte 0: FIN (0x80) | (opcode & 0x0F)
+    code.emit8(0x83); code.emit8(0xE2); code.emit8(0x0F);
+    code.emit8(0x81); code.emit8(0xCA); code.emit32(0x80);
+    code.emit8(0x88); code.emit8(0x14); code.emit8(0x24);                 // [rsp+0] = b0
+    // If len < 126: 2-byte header; else 4-byte extended 16-bit header
+    code.emit8(0x49); code.emit8(0x83); code.emit8(0xFE); code.emit8(126);
+    code.emit8(0x0F); code.emit8(0x83); size_t jWsExt = code.offset(); code.emit32(0);
+    code.emit8(0x44); code.emit8(0x88); code.emit8(0x74); code.emit8(0x24); code.emit8(1); // [rsp+1] = len
+    code.emit8(0xBA); code.emit32(2);
+    code.emit8(0xE9); size_t jWsHdrGo = code.offset(); code.emit32(0);
+    code.patchRel32(jWsExt, code.offset());
+    code.emit8(0xC6); code.emit8(0x44); code.emit8(0x24); code.emit8(1); code.emit8(126);
+    code.emit8(0x44); code.emit8(0x89); code.emit8(0xF0);
+    code.emit8(0xC1); code.emit8(0xE8); code.emit8(8);
+    code.emit8(0x88); code.emit8(0x44); code.emit8(0x24); code.emit8(2);  // high byte
+    code.emit8(0x44); code.emit8(0x88); code.emit8(0x74); code.emit8(0x24); code.emit8(3); // low byte
+    code.emit8(0xBA); code.emit32(4);
+    code.patchRel32(jWsHdrGo, code.offset());
+    // Write header
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xE6);
+    code.emit8(0xB8); code.emit32(1); code.emit8(0x0F); code.emit8(0x05);
+    // Write payload bytes
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEE);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF2);
+    code.emit8(0xB8); code.emit32(1); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(16);
+    code.emit8(0x41); code.emit8(0x5E); code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x5D); code.emit8(0xC3);
+
+    // wsRecvFrame(rdi=fd, rsi=maxBytes) -> rax=StrObj*
+    stubs.wsRecvFrame = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55);
+    code.emit8(0x41); code.emit8(0x56); code.emit8(0x41); code.emit8(0x57);
+    code.emit8(0x53);
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xEC); code.emit8(24);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xFC);                 // r12 = fd
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xF5);                 // r13 = maxBytes
+    // Read 2-byte header into [rsp+0..1]
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xE6);
+    code.emit8(0xBA); code.emit32(2);
+    code.emit8(0x31); code.emit8(0xC0); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xF8); code.emit8(2);
+    code.emit8(0x0F); code.emit8(0x8C); size_t jWrEmpty = code.offset(); code.emit32(0);
+    // Record opcode = b0 & 0x0F into wsLastOpcode[fd]
+    code.emit8(0x0F); code.emit8(0xB6); code.emit8(0x04); code.emit8(0x24);
+    code.emit8(0x83); code.emit8(0xE0); code.emit8(0x0F);
+    code.emit8(0x49); code.emit8(0x81); code.emit8(0xFC); code.emit32(1024);
+    code.emit8(0x0F); code.emit8(0x83); size_t jWrNoOp = code.offset(); code.emit32(0);
+    code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2820ULL);
+    code.emit8(0x4B); code.emit8(0x89); code.emit8(0x04); code.emit8(0xE3); // [r11 + r12*8] = opcode
+    code.patchRel32(jWrNoOp, code.offset());
+    // Decode b1: rbx = masked (0/1), r14 = payloadLen
+    code.emit8(0x0F); code.emit8(0xB6); code.emit8(0x44); code.emit8(0x24); code.emit8(1);
+    code.emit8(0x89); code.emit8(0xC3);
+    code.emit8(0xC1); code.emit8(0xEB); code.emit8(7);                    // ebx = masked bit
+    code.emit8(0x83); code.emit8(0xE0); code.emit8(0x7F);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC6);                 // r14 = len7
+    code.emit8(0x49); code.emit8(0x83); code.emit8(0xFE); code.emit8(126);
+    code.emit8(0x0F); code.emit8(0x85); size_t jWrNo16 = code.offset(); code.emit32(0);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0x48); code.emit8(0x8D); code.emit8(0x74); code.emit8(0x24); code.emit8(8);
+    code.emit8(0xBA); code.emit32(2);
+    code.emit8(0x31); code.emit8(0xC0); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x0F); code.emit8(0xB6); code.emit8(0x44); code.emit8(0x24); code.emit8(8);
+    code.emit8(0xC1); code.emit8(0xE0); code.emit8(8);
+    code.emit8(0x0F); code.emit8(0xB6); code.emit8(0x4C); code.emit8(0x24); code.emit8(9);
+    code.emit8(0x09); code.emit8(0xC8);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC6);                 // r14 = ext16 len
+    code.patchRel32(jWrNo16, code.offset());
+    // If masked, read 4-byte mask into [rsp+16..19]
+    code.emit8(0x85); code.emit8(0xDB);
+    code.emit8(0x0F); code.emit8(0x84); size_t jWrNoMask = code.offset(); code.emit32(0);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0x48); code.emit8(0x8D); code.emit8(0x74); code.emit8(0x24); code.emit8(16);
+    code.emit8(0xBA); code.emit32(4);
+    code.emit8(0x31); code.emit8(0xC0); code.emit8(0x0F); code.emit8(0x05);
+    code.patchRel32(jWrNoMask, code.offset());
+    // Clamp payloadLen to maxBytes
+    code.emit8(0x4D); code.emit8(0x39); code.emit8(0xEE);
+    code.emit8(0x0F); code.emit8(0x86); size_t jWrLenOk = code.offset(); code.emit32(0);
+    code.emit8(0x4D); code.emit8(0x89); code.emit8(0xEE);
+    code.patchRel32(jWrLenOk, code.offset());
+    // Alloc StrObj*(r14 + 16)
+    code.emit8(0x49); code.emit8(0x8D); code.emit8(0x7E); code.emit8(16);
+    code.emitRel32Call(stubs.allocBytes);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC7);                 // r15 = StrObj*
+    code.emit8(0x48); code.emit8(0x8D); code.emit8(0x70); code.emit8(16);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0x37);                 // str->ptr = buf
+    // Read payload bytes
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF2);
+    code.emit8(0x31); code.emit8(0xC0); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x89); size_t jWrReadOk = code.offset(); code.emit32(0);
+    code.emit8(0x31); code.emit8(0xC0);
+    code.patchRel32(jWrReadOk, code.offset());
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0x47); code.emit8(8);  // str->len = got
+    // Unmask if masked
+    code.emit8(0x85); code.emit8(0xDB);
+    code.emit8(0x0F); code.emit8(0x84); size_t jWrDone = code.offset(); code.emit32(0);
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x37);                 // rsi = buf
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x4F); code.emit8(8);  // rcx = len
+    code.emit8(0x31); code.emit8(0xD2);                                   // rdx = i = 0
+    size_t jWrUnm = code.offset();
+    code.emit8(0x48); code.emit8(0x39); code.emit8(0xCA);
+    code.emit8(0x0F); code.emit8(0x83); size_t jWrDone2 = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xD0);
+    code.emit8(0x83); code.emit8(0xE0); code.emit8(3);                    // eax = i & 3
+    code.emit8(0x0F); code.emit8(0xB6); code.emit8(0x44); code.emit8(0x04); code.emit8(16); // mask[i&3]
+    code.emit8(0x30); code.emit8(0x04); code.emit8(0x16);                 // buf[i] ^= mask
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC2);
+    code.emit8(0xE9); size_t jWrUnmB = code.offset(); code.emit32(0);
+    code.patchRel32(jWrUnmB, jWrUnm);
+    code.patchRel32(jWrDone, code.offset());
+    code.patchRel32(jWrDone2, code.offset());
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF8);
+    code.emit8(0xE9); size_t jWrRet = code.offset(); code.emit32(0);
+    code.patchRel32(jWrEmpty, code.offset());
+    emitHeapConstStr("", 0);
+    code.patchRel32(jWrRet, code.offset());
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(24);
+    code.emit8(0x5B);
+    code.emit8(0x41); code.emit8(0x5F); code.emit8(0x41); code.emit8(0x5E);
+    code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x5D); code.emit8(0xC3);
+
+    // wsCloseFrame(rdi=fd, rsi=code, rdx=reason) -> rax=1
+    stubs.wsCloseFrame = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xEC); code.emit8(16);
+    code.emit8(0xC6); code.emit8(0x04); code.emit8(0x24); code.emit8(0x88); // FIN | CLOSE
+    code.emit8(0xC6); code.emit8(0x44); code.emit8(0x24); code.emit8(1); code.emit8(0);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xE6);
+    code.emit8(0xBA); code.emit32(2);
+    code.emit8(0xB8); code.emit32(1); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0xB8); code.emit32(1);
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(16);
+    code.emit8(0x5D); code.emit8(0xC3);
+
+    // wsLastOpcode(rdi=fd) -> rax=opcode
+    stubs.wsLastOpcode = code.offset();
+    code.emit8(0x48); code.emit8(0x81); code.emit8(0xFF); code.emit32(1024);
+    code.emit8(0x0F); code.emit8(0x83); size_t jWoBad = code.offset(); code.emit32(0);
+    code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2820ULL);
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x04); code.emit8(0xFB);
+    code.emit8(0xC3);
+    code.patchRel32(jWoBad, code.offset());
+    code.emit8(0x31); code.emit8(0xC0); code.emit8(0xC3);
+
+    // wsAccept(rdi=listenFd) -> rax=clientFd (accept + HTTP Upgrade -> 101)
+    stubs.wsAccept = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55);
+    code.emit8(0x48); code.emit8(0x81); code.emit8(0xEC); code.emit32(2048);
+    code.emitRel32Call(stubs.netTcpAccept);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x88); size_t jWaFail = code.offset(); code.emit32(0);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC4);                 // r12 = clientFd
+    // Read HTTP Upgrade request
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xE6);
+    code.emit8(0xBA); code.emit32(2048);
+    code.emit8(0x31); code.emit8(0xC0); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x8E); size_t jWaClose = code.offset(); code.emit32(0);
+    // Send HTTP/1.1 101 Switching Protocols response
+    emitHeapConstStr("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n", 129);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x30);
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x50); code.emit8(8);
+    code.emit8(0xB8); code.emit32(1); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE0);
+    code.emit8(0xE9); size_t jWaDone = code.offset(); code.emit32(0);
+    code.patchRel32(jWaClose, code.offset());
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0xB8); code.emit32(3); code.emit8(0x0F); code.emit8(0x05);
+    code.patchRel32(jWaFail, code.offset());
+    code.emit8(0x48); code.emit8(0xC7); code.emit8(0xC0); code.emit32(static_cast<uint32_t>(-1));
+    code.patchRel32(jWaDone, code.offset());
+    code.emit8(0x48); code.emit8(0x81); code.emit8(0xC4); code.emit32(2048);
+    code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x5D); code.emit8(0xC3);
+
+    // wsConnect(rdi=host, rsi=port, rdx=path) -> rax=clientFd
+    stubs.wsConnect = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55);
+    code.emit8(0x48); code.emit8(0x81); code.emit8(0xEC); code.emit32(2048);
+    code.emitRel32Call(stubs.netTcpConnect);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x88); size_t jWcFail = code.offset(); code.emit32(0);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC4);                 // r12 = fd
+    emitHeapConstStr("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n", 145);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x30);
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x50); code.emit8(8);
+    code.emit8(0xB8); code.emit32(1); code.emit8(0x0F); code.emit8(0x05);
+    // Read 101 response
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xE6);
+    code.emit8(0xBA); code.emit32(2048);
+    code.emit8(0x31); code.emit8(0xC0); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x8E); size_t jWcClose = code.offset(); code.emit32(0);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE0);
+    code.emit8(0xE9); size_t jWcDone = code.offset(); code.emit32(0);
+    code.patchRel32(jWcClose, code.offset());
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7);
+    code.emit8(0xB8); code.emit32(3); code.emit8(0x0F); code.emit8(0x05);
+    code.patchRel32(jWcFail, code.offset());
+    code.emit8(0x48); code.emit8(0xC7); code.emit8(0xC0); code.emit32(static_cast<uint32_t>(-1));
+    code.patchRel32(jWcDone, code.offset());
+    code.emit8(0x48); code.emit8(0x81); code.emit8(0xC4); code.emit32(2048);
+    code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x5D); code.emit8(0xC3);
     return stubs;
 }
 

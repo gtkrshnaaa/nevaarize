@@ -271,7 +271,7 @@ public:
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
                     n.name == "baremetal" || n.name == "simd" || n.name == "system" ||
                     n.name == "csv" || n.name == "json" || n.name == "crypto" || n.name == "ai" ||
-                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "sync" || n.name == "net") {
+                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "sync" || n.name == "net" || n.name == "websocket") {
                     std::string alias = n.paramNames.empty() ? n.name : n.paramNames[0];
                     stdlibAliases[alias] = n.name;
                 }
@@ -348,7 +348,7 @@ private:
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
                     n.name == "baremetal" || n.name == "simd" || n.name == "system" ||
                     n.name == "csv" || n.name == "json" || n.name == "crypto" || n.name == "ai" ||
-                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "sync" || n.name == "net") {
+                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "sync" || n.name == "net" || n.name == "websocket") {
                     return true;
                 }
                 return fail(n, "stdlib module '" + n.name + "' is not yet lowered in true AOT");
@@ -515,7 +515,7 @@ public:
                 if (node.name == "time" || node.name == "math" || node.name == "string" || node.name == "io" ||
                     node.name == "baremetal" || node.name == "simd" || node.name == "system" ||
                     node.name == "csv" || node.name == "json" || node.name == "crypto" || node.name == "ai" ||
-                    node.name == "harness" || node.name == "http" || node.name == "claw" || node.name == "sync" || node.name == "net") {
+                    node.name == "harness" || node.name == "http" || node.name == "claw" || node.name == "sync" || node.name == "net" || node.name == "websocket") {
                     std::string alias = node.paramNames.empty() ? node.name : node.paramNames[0];
                     stdlibAliases_[alias] = node.name;
                 }
@@ -1075,6 +1075,10 @@ private:
                             }
                             if (mod == "net") {
                                 if (fn == "recv" || fn == "Recv") return ValKind::STRING;
+                                return ValKind::INT;
+                            }
+                            if (mod == "websocket") {
+                                if (fn == "recv" || fn == "Recv" || fn == "lastError" || fn == "LastError") return ValKind::STRING;
                                 return ValKind::INT;
                             }
                             if (mod == "ai") {
@@ -3928,6 +3932,109 @@ private:
                 return true;
             }
             err = "unsupported net." + fn + " in true AOT build";
+            return false;
+        }
+        if (mod == "websocket") {
+            if ((fn == "listen" || fn == "Listen") && args.size() == 3) {
+                ValKind a = ValKind::INT, b = ValKind::STRING;
+                if (!emitExpr(ast, args[2], a, err)) return false; // timeoutMs (eval first)
+                if (!emitExpr(ast, args[0], a, err)) return false; // port
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false; // bindAddr
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7); // rdi = host
+                code.emit8(0x5E);                                     // rsi = port
+                code.emitRel32Call(stubs.netTcpListen);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "accept" || fn == "Accept") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.wsAccept);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "connect" || fn == "Connect" || fn == "client" || fn == "Client") && args.size() == 4) {
+                ValKind a = ValKind::STRING, b = ValKind::INT;
+                if (!emitExpr(ast, args[3], b, err)) return false; // timeoutMs (eval first)
+                if (!emitExpr(ast, args[0], a, err)) return false; // host
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false; // port
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[2], a, err)) return false; // path
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2); // rdx = path
+                code.emit8(0x5E);                                     // rsi = port
+                code.emit8(0x5F);                                     // rdi = host
+                code.emitRel32Call(stubs.wsConnect);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "send" || fn == "Send" || fn == "sendBinary" || fn == "SendBinary" ||
+                 fn == "ping" || fn == "Ping") && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                uint32_t op = (fn == "sendBinary" || fn == "SendBinary") ? 2 :
+                              (fn == "ping" || fn == "Ping") ? 9 : 1;
+                code.emit8(0xBA); code.emit32(op);
+                code.emitRel32Call(stubs.wsSendFrame);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "recv" || fn == "Recv") && args.size() == 2) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.wsRecvFrame);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if ((fn == "close" || fn == "Close") && args.size() == 3) {
+                ValKind a = ValKind::INT, b = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[2], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2);
+                code.emit8(0x5E);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.wsCloseFrame);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "closeHandle" || fn == "CloseHandle") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.netClose);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "lastOpcode" || fn == "LastOpcode") && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.wsLastOpcode);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "lastError" || fn == "LastError") && args.empty()) {
+                size_t hdrOff = addStrObjLiteral("");
+                code.emit8(0x48); code.emit8(0xB8);
+                rodataFixups.push_back({code.offset(), hdrOff});
+                code.emit64(0);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            err = "unsupported websocket." + fn + " in true AOT build";
             return false;
         }
         if (mod == "sync") {

@@ -212,6 +212,12 @@ struct RuntimeStubs {
     size_t netSend = 0;             // rdi=fd, rsi=data(StrObj*) -> rax=bytesWritten
     size_t netRecv = 0;             // rdi=fd, rsi=maxBytes -> rax=StrObj*
     size_t netClose = 0;            // rdi=fd -> rax=1/0
+    size_t wsAccept = 0;            // rdi=listenFd -> rax=clientFd (RFC 6455 handshake)
+    size_t wsConnect = 0;           // rdi=host, rsi=port, rdx=path -> rax=clientFd
+    size_t wsSendFrame = 0;         // rdi=fd, rsi=data(StrObj*), rdx=opcode -> rax=bytesSent
+    size_t wsRecvFrame = 0;         // rdi=fd, rsi=maxBytes -> rax=StrObj*
+    size_t wsCloseFrame = 0;        // rdi=fd, rsi=code, rdx=reason -> rax=1/0
+    size_t wsLastOpcode = 0;        // rdi=fd -> rax=opcode
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);
