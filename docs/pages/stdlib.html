@@ -217,9 +217,12 @@ print("date:", t.format("%Y-%m-%d %H:%M:%S"))</code></pre>
 <pre data-lang="nevaarize"><code>import stdlib json as j
 import stdlib string as s
 
-doc = j.ParseJSONString("{\"name\": \"Nevaarize\", \"ok\": true}")
+doc = j.ParseJSONString("{\"name\": \"Nevaarize\", \"ok\": true, \"empty\": null}")
 print(s.toUpperCase(doc["name"]))
-print(j.Stringify(doc))</code></pre>
+print(s.replaceLast("a.b.c", ".", "/"))
+print(s.charAt("nevaarize", 0))
+print(j.StringifyCompact(doc))
+print(j.StringifyPretty(doc, 2))</code></pre>
 </div>
 
 <h3>IO</h3>
