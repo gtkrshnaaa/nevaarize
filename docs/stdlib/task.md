@@ -1,9 +1,9 @@
-# Standard Library: `async`
+# Standard Library: `task`
 
-The `async` module provides helper operations for Nevaarize task handles produced by `async function` declarations. Async functions execute on the shared worker thread pool and return a task handle immediately; `await` consumes the result or re-throws a worker exception.
+The `task` module provides helper operations for Nevaarize task handles produced by `async function` declarations. Async functions execute on the shared worker thread pool and return a task handle immediately; `await` consumes the result or re-throws a worker exception.
 
 ```nva
-import stdlib async as a
+import stdlib task as a
 ```
 
 Task handles are value type tag `10`. Arguments and results crossing worker boundaries are cloned with cycle-safe container cloning across thread-local GC arenas. Task execution respects `NEVAARIZE_MAX_ASYNC_QUEUE` and call/stack depth limits. When the environment variable is unset, the smart default derives a finite queue cap (`64..4096`) from realtime memory headroom; explicit `0` keeps the unlimited legacy meaning and `NEVAARIZE_SMART_LIMITS=0` restores legacy defaults.
@@ -21,7 +21,7 @@ Task handles are value type tag `10`. Arguments and results crossing worker boun
 - Calling an `async function` queues work on the worker thread pool and returns a task handle.
 - `await task` waits for completion, unpacks the return value, and releases the task entry.
 - Worker exceptions are captured and re-thrown when awaited, so `try / catch` in the parent handles them normally.
-- Call `async.free(task)` when a task will not be awaited so registry entries are reclaimed deterministically.
+- Call `task.free(task)` when a task will not be awaited so registry entries are reclaimed deterministically.
 - Handle ownership is per task: once awaited or freed, `isTask(task)` reports `0` and `status(task)` reports `"invalid"`.
 
 ## Resource and Error Notes
@@ -33,7 +33,7 @@ Task handles are value type tag `10`. Arguments and results crossing worker boun
 ## Example
 
 ```nva
-import stdlib async as a
+import stdlib task as a
 
 async function addOne(value) {
     return value + 1

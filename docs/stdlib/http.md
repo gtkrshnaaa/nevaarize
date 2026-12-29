@@ -81,7 +81,8 @@ A started stream suppresses the normal handler response body. If the handler thr
 ### Native HTTP/2 and WebSocket
 
 - `http.H2Get(url, caFile, timeoutMs)` performs a bounded HTTP/2 over TLS/ALPN request and returns `{status, body, protocol, error}`. `http.H2Serve(port, certFile, keyFile, body, maxRequests, bindAddr)` serves bounded HTTP/2 frames with SETTINGS, PING, WINDOW_UPDATE, GOAWAY, RST_STREAM, and header-size limits.
-- `http.WsClient(host, port, path, timeoutMs)`, `http.WsListen(port, bindAddr, timeoutMs)`, `http.WsAccept(server)`, `http.WsSend(handle, data)`, `http.WsSendBinary(handle, data)`, `http.WsRecv(handle, maxBytes)`, `http.WsPing(handle, data)`, `http.WsClose(handle, code, reason)`, `http.WsCloseHandle(handle)`, `http.WsLastOpcode(handle)`, and `http.WsLastError()` implement RFC 6455 handshake validation, masking, fragmentation, ping/pong, close frames, UTF-8 validation, and 1 MiB frame/2 MiB message limits.
+- HTTP/2 over TLS/ALPN is provided via `http.H2Get`, `http.H2Serve`, and `http.H2LastError`.
+- WebSocket RFC 6455 lives in the dedicated `stdlib websocket` module (`docs/stdlib/websocket.md`), cleanly separated from `stdlib http`.
 - HTTP/3 and QUIC remain explicit future boundaries. Database, cache, queue wire drivers, and external service SDKs remain sidecar integrations; the durable embedded WAL store in `harness` is separate from wire-compatible external servers.
 
 ## Server Hardening

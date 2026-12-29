@@ -165,7 +165,7 @@ Struct fields are separated by commas, newlines, or semicolons. Same-line fields
 ### Async Functions
 
 ```nva
-import stdlib async as a
+import stdlib task as a
 
 async function fetchTask(id) {
     return "result-" + str(id)
@@ -176,7 +176,7 @@ print(a.isTask(task))
 print(await task)
 ```
 
-Async functions return task handles (type tag `10`). `await` waits for completion and propagates worker exceptions. Use `async.free(task)` for tasks that will not be awaited.
+Async functions return task handles (type tag `10`). `await` waits for completion and propagates worker exceptions. Use `task.free(task)` for tasks that will not be awaited.
 
 ## Imports and Modules
 

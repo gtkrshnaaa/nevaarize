@@ -158,7 +158,7 @@ Job caps derive from the shared realtime resource budget, so CPU pressure can ti
 
 ```nva
 import stdlib orchestrator as orch
-import stdlib sync as syn
+import stdlib lock as syn
 
 token = syn.cancelCreate()
 job = orch.create("/bin/sh", ["-c", "printf ready; sleep 30"])

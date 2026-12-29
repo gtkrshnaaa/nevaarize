@@ -265,12 +265,12 @@ result = await task
 print(result)
 ```
 
-Calling `async function` dispatches work to the worker thread pool and returns a task handle (type tag `10`). `await` waits for completion, returns the result, and re-throws worker exceptions in the awaiting context. `async.free(task)` releases tasks that are not awaited. Task argument and result cloning preserves cyclic arrays, maps, and structs across thread-local GC arenas.
+Calling `async function` dispatches work to the worker thread pool and returns a task handle (type tag `10`). `await` waits for completion, returns the result, and re-throws worker exceptions in the awaiting context. `task.free(task)` releases tasks that are not awaited. Task argument and result cloning preserves cyclic arrays, maps, and structs across thread-local GC arenas.
 
 ### Async Stdlib Module
 
 ```nva
-import stdlib async as a
+import stdlib task as a
 
 task = compute(21)
 print(a.status(task))   // "pending", "ready", or "invalid"
@@ -426,7 +426,7 @@ All builds and tests run inside the resource-capped Docker sandbox via `./script
 ## 13. Complete Example
 
 ```nva
-import stdlib async as a
+import stdlib task as a
 import stdlib math as m
 import stdlib time as t
 

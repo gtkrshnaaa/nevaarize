@@ -183,7 +183,7 @@ print("Total:", resultA + resultB)</code></pre>
 <span class="code-lang">nevaarize</span>
 <button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
 </div>
-<pre data-lang="nevaarize"><code>import stdlib async as a
+<pre data-lang="nevaarize"><code>import stdlib task as a
 
 async function addOne(value) {
     return value + 1
@@ -200,7 +200,7 @@ print("after await:", a.isTask(task))</code></pre>
   <li><code>await task</code> waits for completion, returns the result, and releases the task registry entry.</li>
   <li><code>async.status(task)</code> returns <code>"pending"</code>, <code>"ready"</code>, or <code>"invalid"</code>.</li>
   <li><code>async.isTask(value)</code> returns 1 for a live task handle and 0 otherwise.</li>
-  <li><code>async.free(task)</code> releases a task that will not be awaited; this is important for fire-and-forget tasks created in loops.</li>
+  <li><code>task.free(task)</code> releases a task that will not be awaited; this is important for fire-and-forget tasks created in loops.</li>
   <li><code>async.spawn(callable, args...)</code> submits a callable task through the module surface.</li>
 </ul>
 

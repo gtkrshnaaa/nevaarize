@@ -194,7 +194,7 @@
 <ul>
   <li><strong>Capability-denied operations return sentinel values</strong>: the process starts with mask <code>15</code> or the <code>NEVAARIZE_CAPABILITY_MASK</code> ceiling. Runtime calls only clear bits, so <code>harness.setCapabilities(15)</code> after dropping bits cannot restore them. Restart with a higher startup mask or grant child bits with <code>orchestrator.setCapabilities</code> from a parent that still holds them.</li>
   <li><strong>Child process does not see an inherited secret</strong>: this is intentional environment scrubbing. Pass required variables explicitly with <code>orchestrator.setEnv</code> before starting the job. <code>NEVAARIZE_CAPABILITY_MASK</code> is reserved and rejected by <code>setEnv</code>.</li>
-  <li><strong>Async task exceptions</strong>: worker exceptions are captured and re-thrown when the task is awaited, so <code>try/catch</code> around <code>await</code> handles them normally. Release tasks that will not be awaited with <code>async.free(task)</code>.</li>
+  <li><strong>Async task exceptions</strong>: worker exceptions are captured and re-thrown when the task is awaited, so <code>try/catch</code> around <code>await</code> handles them normally. Release tasks that will not be awaited with <code>task.free(task)</code>.</li>
   <li><strong>HTTP listener or client behavior</strong>: the built-in server and client are plain HTTP only. Terminate TLS at an audited reverse proxy, keep the listener on loopback or a private network, and remember that the client rejects <code>https://</code>, does not follow redirects, and does not automatically decode compressed bodies.</li>
 </ul>
 

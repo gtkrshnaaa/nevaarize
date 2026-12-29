@@ -1,9 +1,9 @@
-# Standard Library: `sync`
+# Standard Library: `lock`
 
-The `sync` module provides mutexes, read-write locks, wait groups, semaphores, bounded or unbounded integer channels, cancellation tokens, and atomic integer cells for coordinated async work.
+The `lock` module provides mutexes, read-write locks, wait groups, semaphores, bounded or unbounded integer channels, cancellation tokens, and atomic integer cells for coordinated async work.
 
 ```nva
-import stdlib sync as syn
+import stdlib lock as syn
 ```
 
 ## Mutexes and Semaphores
@@ -31,7 +31,7 @@ import stdlib sync as syn
 - `waitGroupWait(handle)`: Blocks until the pending count reaches zero and returns `1`, or returns `0` if the group is freed/closed while waiting or handles are invalid.
 - `waitGroupCount(handle)`: Returns the current pending count or `-1` for an invalid handle.
 - `waitGroupFree(handle)`: Wakes blocked waiters, releases the handle, and returns `1`; waiting on a freed handle returns `0`.
-- All handle-based sync managers share `NEVAARIZE_MAX_HANDLES`; invalid or closed handles fail closed with the return values above.
+- All handle-based lock managers share `NEVAARIZE_MAX_HANDLES`; invalid or closed handles fail closed with the return values above.
 
 ## Channels
 
@@ -51,7 +51,7 @@ import stdlib sync as syn
 ## Example
 
 ```nva
-import stdlib sync as syn
+import stdlib lock as syn
 
 counter = syn.atomicCreate(0)
 group = syn.waitGroupCreate()
