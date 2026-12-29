@@ -1,0 +1,241 @@
+// Adversarial boundary matrix for Nevaarize execution modes.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+
+function buildBoundaryProgram() {
+    bounds = [0, 1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129]
+    src: string = "function intSum(n) {\n    i = 0\n    s = 0\n    while (i < n) {\n        s = s + (i * 3 - 7)\n        i = i + 1\n    }\n    return s\n}\n"
+    src = src + "function strAppend(n) {\n    s = \"\"\n    i = 0\n    while (i < n) {\n        s = s + \"a\"\n        i = i + 1\n    }\n    return len(s)\n}\n"
+    src = src + "function packPush(n) {\n    a = []\n    i = 0\n    while (i < n) {\n        a.push(i * 2 - 1)\n        i = i + 1\n    }\n    if (n == 0) { return 0 }\n    return a.size() * 1000 + a[0] * 10 + a[n - 1]\n}\n"
+    src = src + "function aliasGrow(n) {\n    a = []\n    b = a\n    i = 0\n    while (i < n) {\n        a.push(i)\n        i = i + 1\n    }\n    if (n == 0) { return b.size() }\n    return b.size() * 100 + a.size() * 10 + b[n - 1] + a[0]\n}\n"
+    src = src + "struct Cell { v, t }\nfunction cellLoop(n) {\n    c = Cell(0, 1)\n    total = 0\n    i = 0\n    while (i < n) {\n        c.v = i * 5\n        total = total + c.v + c.t\n        i = i + 1\n    }\n    return total + c.v\n}\n"
+    src = src + "function mapChurn(n) {\n    m = {}\n    i = 0\n    while (i < n) {\n        m[\"k\" + i] = i * 3\n        i = i + 1\n    }\n    total = 0\n    i = 0\n    while (i < n) {\n        total = total + m[\"k\" + i]\n        i = i + 1\n    }\n    return total + m.size()\n}\n"
+    src = src + "function excLoop(n) {\n    total = 0\n    i = 0\n    while (i < n) {\n        try {\n            if (i % 3 == 0) { throw \"boom\" }\n            total = total + i\n        } catch (e) {\n            total = total + 1\n        } finally {\n            total = total + 10\n        }\n        i = i + 1\n    }\n    return total\n}\n"
+
+    exp: string = ""
+    bi: int = 0
+    while (bi < len(bounds)) {
+        n: int = int(bounds[bi])
+        src = src + "print(\"int\", " + str(n) + ", intSum(" + str(n) + "))\n"
+        src = src + "print(\"str\", " + str(n) + ", strAppend(" + str(n) + "))\n"
+        src = src + "print(\"pack\", " + str(n) + ", packPush(" + str(n) + "))\n"
+        src = src + "print(\"alias\", " + str(n) + ", aliasGrow(" + str(n) + "))\n"
+        src = src + "print(\"cell\", " + str(n) + ", cellLoop(" + str(n) + "))\n"
+        src = src + "print(\"map\", " + str(n) + ", mapChurn(" + str(n) + "))\n"
+        src = src + "print(\"exc\", " + str(n) + ", excLoop(" + str(n) + "))\n"
+
+        intSum: int = 0
+        cellTotal: int = 0
+        cv: int = 0
+        mapTotal: int = n
+        excTotal: int = 0
+        i: int = 0
+        while (i < n) {
+            intSum = intSum + (i * 3 - 7)
+            cv = i * 5
+            cellTotal = cellTotal + cv + 1
+            mapTotal = mapTotal + i * 3
+            if (i % 3 == 0) {
+                excTotal = excTotal + 11
+            } else {
+                excTotal = excTotal + i + 10
+            }
+            i = i + 1
+        }
+        cellTotal = cellTotal + cv
+        pack: int = 0
+        alias: int = 0
+        if (n > 0) {
+            pack = n * 1000 + (-1) * 10 + ((n - 1) * 2 - 1)
+            alias = n * 100 + n * 10 + (n - 1)
+        }
+        exp = exp + "int " + str(n) + " " + str(intSum) + "\n"
+        exp = exp + "str " + str(n) + " " + str(n) + "\n"
+        exp = exp + "pack " + str(n) + " " + str(pack) + "\n"
+        exp = exp + "alias " + str(n) + " " + str(alias) + "\n"
+        exp = exp + "cell " + str(n) + " " + str(cellTotal) + "\n"
+        exp = exp + "map " + str(n) + " " + str(mapTotal) + "\n"
+        exp = exp + "exc " + str(n) + " " + str(excTotal) + "\n"
+        bi = bi + 1
+    }
+    return [src, exp]
+}
+
+function buildContainerProgram() {
+    src: string = "function mapAlias(n) {\n    m = {}\n    alias = m\n    i = 0\n    while (i < n) {\n        m[\"k\" + i] = i * 7\n        i = i + 1\n    }\n    total = alias.size()\n    i = 0\n    while (i < n) {\n        total = total + alias[\"k\" + i]\n        i = i + 1\n    }\n    return total\n}\n"
+    src = src + "function mixedArray(n) {\n    a = []\n    b = a\n    i = 0\n    while (i < n) {\n        if (i % 2 == 0) { a.push(i) } else { a.push(\"v\" + i) }\n        i = i + 1\n    }\n    if (n == 0) { return b.size() }\n    if (b.size() != a.size()) { return -1 }\n    if (n % 2 == 0) { return len(b[n - 1]) }\n    return b[n - 1]\n}\n"
+    src = src + "for (n in [0, 1, 2, 3, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 128, 129]) {\n    print(\"mapAlias\", n, mapAlias(n))\n    print(\"mixed\", n, mixedArray(n))\n}\n"
+
+    ns = [0, 1, 2, 3, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 128, 129]
+    exp: string = ""
+    ni: int = 0
+    while (ni < len(ns)) {
+        n: int = int(ns[ni])
+        ma: int = n
+        i: int = 0
+        while (i < n) {
+            ma = ma + i * 7
+            i = i + 1
+        }
+        mixed: int = 0
+        if (n == 0) {
+            mixed = 0
+        } elif (n % 2 == 0) {
+            mixed = 1 + len(str(n - 1))
+        } else {
+            mixed = n - 1
+        }
+        exp = exp + "mapAlias " + str(n) + " " + str(ma) + "\n"
+        exp = exp + "mixed " + str(n) + " " + str(mixed) + "\n"
+        ni = ni + 1
+    }
+    return [src, exp]
+}
+
+function buildFloatContractProgram() {
+    src: string = "limit = 1000\nval = 1.0\ni = 0\nwhile (i < limit) {\n    val = val + 0.00000000000000001\n    i = i + 1\n}\nprint((val - 1.0) * 10000000000000000.0)\nlimit2 = 8\nval2 = 0.0\nj = 0\nwhile (j < limit2) {\n    val2 = val2 + 0.5\n    j = j + 1\n}\nprint(val2)\n"
+    val: float = 1.0
+    i: int = 0
+    while (i < 1000) {
+        val = val + 0.00000000000000001
+        i = i + 1
+    }
+    val2: float = 0.0
+    j: int = 0
+    while (j < 8) {
+        val2 = val2 + 0.5
+        j = j + 1
+    }
+    exp: string = str((val - 1.0) * 10000000000000000.0) + "\n" + str(val2) + "\n"
+    return [src, exp]
+}
+
+function buildNumericProgram() {
+    src: string = "maxInt = 9223372036854775807\nminInt = -9223372036854775807 - 1\nprint(maxInt)\nprint(minInt)\nprint(maxInt + 1)\nprint(minInt - 1)\nprint(3037000500 * 3037000500)\nprint(-17 % 5)\nprint(17 % -5)\nprint(1 << 0)\nprint(1 << 63)\nprint(8 >> 2)\nprint(65 >> 63)\ndivCaught = 0\ntry {\n    z = 0\n    bad = 100 / z\n} catch (e) {\n    divCaught = 1\n}\nprint(divCaught)\novCaught = 0\ntry {\n    negOne = -1\n    badOv = minInt / negOne\n} catch (e) {\n    ovCaught = 1\n}\nprint(ovCaught)\nmodCaught = 0\ntry {\n    badMod = minInt % -1\n} catch (e) {\n    modCaught = 1\n}\nprint(modCaught)\nnegZero = -0.0\nprint(negZero == 0.0)\nnanVal = 0.0 / 0.0\nprint(nanVal == nanVal)\nprint(nanVal != nanVal)\nprint(nanVal < 1.0)\nprint(nanVal > 1.0)\n"
+    exp: string = "9223372036854775807\n-9223372036854775808\n-9223372036854775808\n9223372036854775807\n-9223372036709301616\n-2\n2\n1\n-9223372036854775808\n2\n0\n1\n1\n1\n1\n0\n1\n0\n0\n"
+    return [src, exp]
+}
+
+function checkProgram(name: string, src: string, expected: string, modes: any, tmp: string): int {
+    script: string = sys.join(tmp, name + ".nva")
+    io.WriteFile(script, src)
+    fails: int = 0
+    mi: int = 0
+    while (mi < len(modes)) {
+        m = modes[mi]
+        label: string = str(m[0])
+        bin: string = str(m[1])
+        flags = m[2]
+        runArgs = []
+        fi: int = 0
+        while (fi < len(flags)) {
+            runArgs.push(str(flags[fi]))
+            fi = fi + 1
+        }
+        runArgs.push(script)
+        r = sys.runProcess(bin, runArgs, "", 90000)
+        out: string = s.replace(str(r["stdout"]), "\r\n", "\n")
+        if (int(r["exitCode"]) != 0 || out != expected) {
+            fails = fails + 1
+            print("[FAIL]", name, "[" + label + "] rc=", r["exitCode"])
+        } else {
+            print("[PASS]", name, "[" + label + "]")
+        }
+        mi = mi + 1
+    }
+    return fails
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    noOptBin: string = ""
+    stressBin: string = ""
+    doVerifyJit: bool = false
+
+    args = sys.args()
+    ai: int = 0
+    while (ai < len(args)) {
+        arg: string = str(args[ai])
+        if (arg == "--bin" && ai + 1 < len(args)) {
+            binary = str(args[ai + 1])
+            ai = ai + 2
+        } elif (arg == "--no-opt-bin" && ai + 1 < len(args)) {
+            noOptBin = str(args[ai + 1])
+            ai = ai + 2
+        } elif (arg == "--stress-bin" && ai + 1 < len(args)) {
+            stressBin = str(args[ai + 1])
+            ai = ai + 2
+        } elif (arg == "--verify-jit") {
+            doVerifyJit = true
+            ai = ai + 1
+        } else {
+            ai = ai + 1
+        }
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (len(noOptBin) == 0) {
+        noOptBin = binary
+    } elif (s.startsWith(noOptBin, "/") == 0) {
+        noOptBin = sys.normalize(sys.join(root, noOptBin))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[x] Binary not found:", binary)
+        sys.exit(1)
+    }
+
+    modes = [
+        ["jit-opt", binary, []],
+        ["jit-no-opt", noOptBin, ["--jit-no-opt"]],
+        ["eval-oracle", binary, ["--eval-oracle"]]
+    ]
+    if (len(stressBin) > 0) {
+        if (s.startsWith(stressBin, "/") == 0) {
+            stressBin = sys.normalize(sys.join(root, stressBin))
+        }
+        if (sys.fileExists(stressBin) != 1) {
+            print("[x] Stress binary not found:", stressBin)
+            sys.exit(1)
+        }
+        modes.push(["stress-gc", stressBin, []])
+    }
+
+    tmp: string = sys.join(sys.tempDir(), "nva_adversarial_" + str(sys.pid()))
+    sys.removeAll(tmp)
+    sys.mkdirAll(tmp)
+
+    p1 = buildBoundaryProgram()
+    p2 = buildContainerProgram()
+    p3 = buildFloatContractProgram()
+    p4 = buildNumericProgram()
+
+    failures: int = 0
+    failures = failures + checkProgram("boundary-matrix", str(p1[0]), str(p1[1]), modes, tmp)
+    failures = failures + checkProgram("container-aliases", str(p2[0]), str(p2[1]), modes, tmp)
+    failures = failures + checkProgram("float-contract", str(p3[0]), str(p3[1]), modes, tmp)
+    failures = failures + checkProgram("numeric-boundaries", str(p4[0]), str(p4[1]), modes, tmp)
+
+    if (doVerifyJit) {
+        vr = sys.runProcess(binary, ["--verify-jit", sys.join(tmp, "numeric-boundaries.nva")], "", 90000)
+        if (int(vr["exitCode"]) != 0 || s.contains(str(vr["stdout"]), "[PASS] verify-jit") == 0) {
+            failures = failures + 1
+            print("[FAIL] verify-jit parity")
+        } else {
+            print("[PASS] verify-jit parity")
+        }
+    }
+
+    sys.removeAll(tmp)
+    if (failures > 0) {
+        print("[FAIL] adversarial matrix:", failures, "mismatches")
+        sys.exit(1)
+    }
+    print("[PASS] adversarial matrix:", len(modes) * 4, "mode-program checks passed")
+    return 0
+}
+
+main()

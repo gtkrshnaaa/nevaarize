@@ -474,7 +474,7 @@ case "$MODE" in
         ;;
 
     adversarial)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release stress-gc && NEVAARIZE_GC_VERIFY=1 python3 tests/adversarial/run_adversarial.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release stress-gc && NEVAARIZE_GC_VERIFY=1 ./bin/nevaarize tests/adversarial/runAdversarial.nva --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit"
         echo "[OK] Adversarial boundary matrix passed."
         ;;
 
@@ -496,7 +496,7 @@ case "$MODE" in
             for f in tests/golden/01_*.nva tests/golden/02_*.nva tests/golden/03_*.nva tests/golden/04_*.nva tests/golden/06_*.nva tests/golden/09_*.nva; do
                 ./bin/nevaarize --verify-jit \"\$f\"
             done
-            NEVAARIZE_GC_VERIFY=1 python3 tests/adversarial/run_adversarial.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit
+            NEVAARIZE_GC_VERIFY=1 ./bin/nevaarize tests/adversarial/runAdversarial.nva --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit
         "
         echo "[OK] Runtime contract parity and boundary verification passed."
         ;;
@@ -622,7 +622,7 @@ case "$MODE" in
             for f in tests/golden/01_*.nva tests/golden/02_*.nva tests/golden/03_*.nva tests/golden/04_*.nva tests/golden/06_*.nva tests/golden/09_*.nva; do
                 ./bin/nevaarize --verify-jit \"\$f\"
             done
-            NEVAARIZE_GC_VERIFY=1 python3 tests/adversarial/run_adversarial.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit
+            NEVAARIZE_GC_VERIFY=1 ./bin/nevaarize tests/adversarial/runAdversarial.nva --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit
             python3 tests/adversarial/run_resolver.py --bin ./bin/nevaarize
             ./bin/nevaarize tests/adversarial/runFailureInjection.nva --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc
             ./bin/nevaarize tests/adversarial/runFailureInjection.nva --bin ./bin/nevaarize-asan
