@@ -460,7 +460,7 @@ def cluster_soak(
     asan_bin: Path,
 ) -> list[tuple[str, bool, str]]:
     result = run(
-        [sys.executable, "tests/stability/run_soak.py",
+        [str(release_bin), "tests/stability/runSoak.nva",
          "--bin", str(release_bin), "--stress-bin", str(stress_bin),
          "--asan-bin", str(asan_bin)],
         timeout=300,
