@@ -1,0 +1,198 @@
+// Deterministic regression suite for the Nevaarize syntax validator.
+
+import stdlib io as io
+import stdlib regex as rx
+import stdlib string as s
+import stdlib system as sys
+
+function checkExit(rc: int, expected: string): bool {
+    if (expected == "nonzero") {
+        return rc != 0 && rc >= 0 && rc < 128
+    }
+    return rc == int(expected)
+}
+
+function getGrammarErrorCount(text: string): int {
+    clean: string = rx.ReplaceAll(s.fromCodePoint(27) + "\\[[0-9;]*m", text, "")
+    matches = rx.FindAll("[0-9]+ errors?", clean)
+    if (len(matches) == 0) {
+        return -1
+    }
+    last: string = matches[len(matches) - 1]
+    sp: int = s.indexOf(last, " ")
+    if (sp > 0) {
+        return int(s.substring(last, 0, sp))
+    }
+    return -1
+}
+
+function runFixture(binary: string, fp: string): string {
+    raw: string = io.ReadFile(fp)
+    mode: string = "both"
+    gExit: string = "0"
+    rExit: string = "0"
+    gContains = []
+    gNotContains = []
+    rContains = []
+    rNotContains = []
+    gErrCount: int = -1
+    timeoutMs: int = 15000
+
+    lines = s.split(raw, "\n")
+    i: int = 0
+    while (i < len(lines)) {
+        st: string = s.trim(lines[i])
+        if (s.startsWith(st, "// VALIDATOR_") == 1) {
+            rest: string = s.substring(st, 3, len(st) - 3)
+            col: int = s.indexOf(rest, ":")
+            if (col > 0) {
+                dir: string = s.trim(s.substring(rest, 0, col))
+                val: string = s.trim(s.substring(rest, col + 1, len(rest) - col - 1))
+                if (dir == "VALIDATOR_MODE") {
+                    mode = val
+                } elif (dir == "VALIDATOR_GRAMMAR_EXIT") {
+                    gExit = s.toLowerCase(val)
+                } elif (dir == "VALIDATOR_RUN_EXIT") {
+                    rExit = s.toLowerCase(val)
+                } elif (dir == "VALIDATOR_GRAMMAR_CONTAINS") {
+                    gContains.push(val)
+                } elif (dir == "VALIDATOR_GRAMMAR_NOT_CONTAINS") {
+                    gNotContains.push(val)
+                } elif (dir == "VALIDATOR_RUN_CONTAINS") {
+                    rContains.push(val)
+                } elif (dir == "VALIDATOR_RUN_NOT_CONTAINS") {
+                    rNotContains.push(val)
+                } elif (dir == "VALIDATOR_GRAMMAR_ERROR_COUNT") {
+                    gErrCount = int(val)
+                } elif (dir == "VALIDATOR_TIMEOUT") {
+                    timeoutMs = int(val) * 1000
+                }
+            }
+        }
+        i = i + 1
+    }
+
+    // Grammar check
+    gr = sys.runProcess(binary, ["-grammar", fp], "", timeoutMs)
+    if (checkExit(int(gr["exitCode"]), gExit) == false) {
+        return "[grammar]: expected exit " + gExit + ", got " + str(gr["exitCode"])
+    }
+    gText: string = str(gr["stdout"]) + str(gr["stderr"])
+    ci: int = 0
+    while (ci < len(gContains)) {
+        if (s.contains(gText, gContains[ci]) == 0) {
+            return "[grammar]: missing " + str(gContains[ci])
+        }
+        ci = ci + 1
+    }
+    ci = 0
+    while (ci < len(gNotContains)) {
+        if (s.contains(gText, gNotContains[ci]) == 1) {
+            return "[grammar]: forbidden text " + str(gNotContains[ci])
+        }
+        ci = ci + 1
+    }
+    if (gErrCount >= 0) {
+        got: int = getGrammarErrorCount(gText)
+        if (got != gErrCount) {
+            return "[grammar]: expected " + str(gErrCount) + " error(s), got " + str(got)
+        }
+    }
+
+    // Run check
+    if (mode != "grammar") {
+        rr = sys.runProcess(binary, [fp], "", timeoutMs)
+        if (checkExit(int(rr["exitCode"]), rExit) == false) {
+            return "[run]: expected exit " + rExit + ", got " + str(rr["exitCode"])
+        }
+        rText: string = str(rr["stdout"]) + str(rr["stderr"])
+        ci = 0
+        while (ci < len(rContains)) {
+            if (s.contains(rText, rContains[ci]) == 0) {
+                return "[run]: missing " + str(rContains[ci])
+            }
+            ci = ci + 1
+        }
+        ci = 0
+        while (ci < len(rNotContains)) {
+            if (s.contains(rText, rNotContains[ci]) == 1) {
+                return "[run]: forbidden text " + str(rNotContains[ci])
+            }
+            ci = ci + 1
+        }
+    }
+    return ""
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    fixturesDir: string = sys.join(root, "tests/validator/fixtures")
+    cliArgs = sys.args()
+    ai: int = 0
+    while (ai + 1 < len(cliArgs)) {
+        if (cliArgs[ai] == "--bin") {
+            binary = cliArgs[ai + 1]
+            ai = ai + 2
+        } elif (cliArgs[ai] == "--fixtures") {
+            fixturesDir = cliArgs[ai + 1]
+            ai = ai + 2
+        } else {
+            ai = ai + 1
+        }
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[x] Binary not found:", binary)
+        sys.exit(1)
+    }
+
+    groups = ["valid", "invalid"]
+    fixtures = []
+    gi: int = 0
+    while (gi < len(groups)) {
+        gDir: string = sys.join(fixturesDir, groups[gi])
+        if (sys.isDir(gDir) == 1) {
+            found = sys.walk(gDir)
+            fi: int = 0
+            while (fi < len(found)) {
+                fp: string = found[fi]
+                if (sys.ext(fp) == ".nva" && s.contains(fp, "/modules/") == 0) {
+                    fixtures.push(fp)
+                }
+                fi = fi + 1
+            }
+        }
+        gi = gi + 1
+    }
+
+    passed: int = 0
+    failed: int = 0
+    total: int = len(fixtures)
+    print("=== Running validator suite (" + str(total) + " fixtures) with " + binary + " ===")
+    i: int = 0
+    while (i < total) {
+        fp: string = fixtures[i]
+        err: string = runFixture(binary, fp)
+        if (len(err) == 0) {
+            passed = passed + 1
+            print("[PASS]", fp)
+        } else {
+            failed = failed + 1
+            print("[FAIL]", fp, err)
+        }
+        i = i + 1
+    }
+
+    print("Summary:", str(passed) + "/" + str(total), "validator fixtures passed")
+    if (failed == 0) {
+        print("[PASS] validator suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

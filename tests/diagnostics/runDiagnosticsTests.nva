@@ -1,0 +1,161 @@
+// Verify source-located and bounded runtime diagnostics across execution modes.
+
+import stdlib string as s
+import stdlib system as sys
+
+function countTraceLines(text: string): int {
+    lines = s.split(text, "\n")
+    total: int = 0
+    i: int = 0
+    while (i < len(lines)) {
+        if (s.startsWith(s.trim(lines[i]), "at ") == 1) {
+            total = total + 1
+        }
+        i = i + 1
+    }
+    return total
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    cliArgs = sys.args()
+    if (len(cliArgs) >= 2 && cliArgs[0] == "--bin") {
+        binary = cliArgs[1]
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    fixturesDir: string = sys.join(root, "tests/diagnostics/fixtures")
+    modes = ["release", "no-opt", "eval"]
+    passed: int = 0
+    total: int = 0
+    mi: int = 0
+    while (mi < len(modes)) {
+        mode: string = modes[mi]
+        prefixArgs = []
+        if (mode == "no-opt") {
+            prefixArgs = ["--jit-no-opt"]
+        } elif (mode == "eval") {
+            prefixArgs = ["--eval-oracle"]
+        }
+
+        // 1. nested call stack and secret redaction
+        secret: string = "diagnostic-secret-value-9182"
+        sys.setEnv("NEVAARIZE_DIAGNOSTIC_SECRET", secret)
+        args1 = []
+        if (len(prefixArgs) > 0) {
+            args1.push(prefixArgs[0])
+        }
+        args1.push(sys.join(fixturesDir, "nested.nva"))
+        r1 = sys.runProcess(binary, args1, "", 12000)
+        o1: string = str(r1["stdout"]) + str(r1["stderr"])
+        total = total + 1
+        if (int(r1["exitCode"]) == 1 && s.contains(o1, "Division by zero") == 1 && s.contains(o1, "at inner (") == 1 && s.contains(o1, "at outer (") == 1 && s.contains(o1, "at <top-level> (") == 1 && s.contains(o1, "nested.nva:2:") == 1 && s.contains(o1, "nested.nva:6:") == 1 && s.contains(o1, "nested.nva:10:") == 1 && countTraceLines(o1) <= 16 && s.contains(o1, secret) == 0) {
+            passed = passed + 1
+            print("[PASS] nested call stack and secret redaction", mode)
+        } else {
+            print("[FAIL] nested call stack and secret redaction", mode)
+        }
+
+        // 2. exception propagation stack
+        args2 = []
+        if (len(prefixArgs) > 0) {
+            args2.push(prefixArgs[0])
+        }
+        args2.push(sys.join(fixturesDir, "throw.nva"))
+        r2 = sys.runProcess(binary, args2, "", 12000)
+        o2: string = str(r2["stdout"]) + str(r2["stderr"])
+        total = total + 1
+        if (int(r2["exitCode"]) == 1 && s.contains(o2, "Unhandled Exception: boom-value") == 1 && s.count(o2, "at throwDeep (") == 2 && s.contains(o2, "at throwOuter (") == 1 && s.contains(o2, "at <top-level> (") == 1 && countTraceLines(o2) <= 16) {
+            passed = passed + 1
+            print("[PASS] exception propagation stack", mode)
+        } else {
+            print("[FAIL] exception propagation stack", mode)
+        }
+
+        // 3. async worker and await stack
+        args3 = []
+        if (len(prefixArgs) > 0) {
+            args3.push(prefixArgs[0])
+        }
+        args3.push(sys.join(fixturesDir, "async.nva"))
+        r3 = sys.runProcess(binary, args3, "", 12000)
+        o3: string = str(r3["stdout"]) + str(r3["stderr"])
+        total = total + 1
+        if (int(r3["exitCode"]) == 1 && s.contains(o3, "Division by zero") == 1 && s.contains(o3, "at asyncBoom (") == 1 && s.contains(o3, "at <top-level> (") == 1 && s.contains(o3, "async.nva:2:") == 1 && countTraceLines(o3) <= 16) {
+            passed = passed + 1
+            print("[PASS] async worker and await stack", mode)
+        } else {
+            print("[FAIL] async worker and await stack", mode)
+        }
+
+        // 4. import boundary stack
+        args4 = []
+        if (len(prefixArgs) > 0) {
+            args4.push(prefixArgs[0])
+        }
+        args4.push(sys.join(fixturesDir, "import_main.nva"))
+        r4 = sys.runProcess(binary, args4, "", 12000)
+        o4: string = str(r4["stdout"]) + str(r4["stderr"])
+        total = total + 1
+        if (int(r4["exitCode"]) == 1 && s.contains(o4, "Division by zero") == 1 && s.contains(o4, "importedBoom (") == 1 && s.contains(o4, "import_mod.nva:2:") == 1 && s.contains(o4, "import_main.nva:4:") == 1 && countTraceLines(o4) <= 16) {
+            passed = passed + 1
+            print("[PASS] import boundary stack", mode)
+        } else {
+            print("[FAIL] import boundary stack", mode)
+        }
+
+        // 5. recursion overflow bounded diagnostic
+        args5 = []
+        if (len(prefixArgs) > 0) {
+            args5.push(prefixArgs[0])
+        }
+        args5.push(sys.join(fixturesDir, "recursion.nva"))
+        r5 = sys.runProcess(binary, args5, "", 12000)
+        o5: string = str(r5["stdout"]) + str(r5["stderr"])
+        total = total + 1
+        evalRecOk: bool = true
+        if (mode == "eval" && s.contains(o5, "at recurseForever (") == 0) {
+            evalRecOk = false
+        }
+        if (int(r5["exitCode"]) == 1 && s.contains(o5, "Maximum call stack depth exceeded") == 1 && s.contains(o5, "Core Panic") == 0 && len(o5) < 4096 && countTraceLines(o5) <= 16 && evalRecOk) {
+            passed = passed + 1
+            print("[PASS] recursion overflow bounded diagnostic", mode)
+        } else {
+            print("[FAIL] recursion overflow bounded diagnostic", mode)
+        }
+
+        // 6. undefined variable source location
+        args6 = []
+        if (len(prefixArgs) > 0) {
+            args6.push(prefixArgs[0])
+        }
+        args6.push(sys.join(fixturesDir, "undefined.nva"))
+        r6 = sys.runProcess(binary, args6, "", 12000)
+        o6: string = str(r6["stdout"]) + str(r6["stderr"])
+        total = total + 1
+        if (int(r6["exitCode"]) == 1 && s.contains(o6, "Undefined variable: missingVariable") == 1 && s.contains(o6, "undefined.nva:2:") == 1) {
+            passed = passed + 1
+            print("[PASS] undefined variable source location", mode)
+        } else {
+            print("[FAIL] undefined variable source location", mode)
+        }
+        mi = mi + 1
+    }
+
+    print("Summary:", str(passed) + "/" + str(total), "diagnostics checks passed")
+    if (passed == total) {
+        print("[PASS] diagnostics suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

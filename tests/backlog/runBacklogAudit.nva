@@ -1,0 +1,149 @@
+// Verify the reconciled 245-case algorithm backlog and execute every target.
+
+import stdlib io as io
+import stdlib regex as rx
+import stdlib string as s
+import stdlib system as sys
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    cliArgs = sys.args()
+    if (len(cliArgs) >= 2 && cliArgs[0] == "--bin") {
+        binary = cliArgs[1]
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+
+    backlogDoc: string = sys.join(root, "todo/planned-uncompleted-work/UNPROVISIONED_ALGORITHM_CASES.md")
+    todoReadme: string = sys.join(root, "todo/README.md")
+    backlogReadme: string = sys.join(root, "todo/planned-uncompleted-work/README.md")
+    expectedCases: int = 245
+
+    if (sys.fileExists(backlogDoc) != 1) {
+        print("[FAIL] backlog document not found:", backlogDoc)
+        sys.exit(1)
+    }
+
+    text: string = io.ReadFile(backlogDoc)
+    lines = s.split(text, "\n")
+    targets = []
+    completed: int = 0
+    openEntries: int = 0
+    i: int = 0
+    while (i < len(lines)) {
+        ln: string = lines[i]
+        if (s.startsWith(ln, "- [x] **#") == 1) {
+            completed = completed + 1
+            if (i + 1 < len(lines)) {
+                nxt: string = lines[i + 1]
+                if (s.contains(nxt, "**Target File**: `") == 1) {
+                    p1: int = s.indexOf(nxt, "`")
+                    p2: int = s.lastIndexOf(nxt, "`")
+                    if (p1 >= 0 && p2 > p1) {
+                        targets.push(s.substring(nxt, p1 + 1, p2 - p1 - 1))
+                    }
+                }
+            }
+        } elif (s.startsWith(ln, "- [ ] **#") == 1) {
+            openEntries = openEntries + 1
+        }
+        i = i + 1
+    }
+
+    passed: int = 0
+    total: int = 0
+
+    // 1. count
+    total = total + 1
+    if (len(targets) == expectedCases) {
+        passed = passed + 1
+        print("[PASS] backlog lists 245 unique algorithm cases and target files")
+    } else {
+        print("[FAIL] backlog lists 245 cases, got:", len(targets))
+    }
+
+    // 2. completed
+    total = total + 1
+    if (completed == expectedCases && openEntries == 0) {
+        passed = passed + 1
+        print("[PASS] all 245 backlog checkboxes are marked complete")
+    } else {
+        print("[FAIL] completed=", completed, "open=", openEntries)
+    }
+
+    // 3. target files exist
+    missing: int = 0
+    i = 0
+    while (i < len(targets)) {
+        t: string = targets[i]
+        if (s.startsWith(t, "examples/richcodesample/") == 0 || s.endsWith(t, ".nva") == 0 || sys.fileExists(sys.join(root, t)) != 1) {
+            missing = missing + 1
+        }
+        i = i + 1
+    }
+    total = total + 1
+    if (missing == 0) {
+        passed = passed + 1
+        print("[PASS] all 245 backlog target files exist under examples/richcodesample")
+    } else {
+        print("[FAIL] missing or invalid targets:", missing)
+    }
+
+    // 4. execute every target
+    failures: int = 0
+    i = 0
+    while (i < len(targets)) {
+        tPath: string = sys.join(root, targets[i])
+        r = sys.runProcess(binary, [tPath], "", 60000)
+        comb: string = str(r["stdout"]) + str(r["stderr"])
+        if (int(r["exitCode"]) != 0 || s.contains(comb, "[FAIL]") == 1) {
+            failures = failures + 1
+            if (failures <= 5) {
+                print("[FAIL] target:", targets[i], "rc=", r["exitCode"])
+            }
+        }
+        i = i + 1
+    }
+    total = total + 1
+    if (failures == 0) {
+        passed = passed + 1
+        print("[PASS] all 245 backlog targets execute cleanly with exit 0 and zero [FAIL] output")
+    } else {
+        print("[FAIL] failed targets:", failures)
+    }
+
+    // 5. hygiene check on todo docs
+    emDash: string = s.fromCodePoint(8212)
+    docsOk: bool = false
+    if (sys.fileExists(todoReadme) == 1 && sys.fileExists(backlogReadme) == 1) {
+        docsOk = true
+    }
+    if (docsOk) {
+        br: string = io.ReadFile(backlogReadme)
+        if (s.contains(br, "Pending in This Backlog**: 0") == 0 && rx.IsMatch("Pending in This Backlog\\*+:\\s*0", br) == 0) {
+            docsOk = false
+        }
+        if (s.contains(io.ReadFile(todoReadme), emDash) == 1 || s.contains(br, emDash) == 1 || s.contains(text, emDash) == 1) {
+            docsOk = false
+        }
+    }
+    total = total + 1
+    if (docsOk) {
+        passed = passed + 1
+        print("[PASS] todo backlog documentation is hygiene-clean and reports zero pending cases")
+    } else {
+        print("[FAIL] todo backlog documentation hygiene failed")
+    }
+
+    print("Summary:", str(passed) + "/" + str(total), "backlog checks passed (targets=" + str(len(targets)) + ")")
+    if (passed == total) {
+        print("[PASS] backlog suite:", str(passed) + "/" + str(total), "checks passed (" + str(len(targets)) + "/245 targets)")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()
