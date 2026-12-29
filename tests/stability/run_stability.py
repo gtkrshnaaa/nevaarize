@@ -443,7 +443,7 @@ def cluster_grammar_matrix(
         ("ubsan", ubsan_bin, {}),
     )
     for label, binary, env_extra in configurations:
-        command = [sys.executable, "tests/fuzz/run_grammar_matrix.py", "--bin", str(binary)]
+        command = [str(binary), "tests/fuzz/runGrammarMatrix.nva", "--bin", str(binary)]
         if label in ("asan", "ubsan"):
             command.extend(["--modes", "jit,no-opt"])
         result = run(command, env_extra=env_extra, timeout=180)
