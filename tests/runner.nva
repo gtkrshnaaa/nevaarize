@@ -1,4 +1,5 @@
 // Nevaarize Automated Test Runner for golden, negative, and torture suites.
+// Note: run with NEVAARIZE_WORKER_MEMORY_BYTES=4294967296 for async torture tests.
 
 import stdlib io as io
 import stdlib string as s

@@ -169,7 +169,7 @@ case "$MODE" in
 
     all)
         echo "[*] Running dependency guard, clean build, smoke check, and core golden/negative tests..."
-        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture && ./bin/nevaarize tests/docs/runDocsTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/docs/runLanguageHygiene.nva && ./bin/nevaarize tests/goals/auditGoals.nva && python3 benchmarks/catalog/audit_catalog.py && python3 tests/benchmarks/run_benchmark_matrix_tests.py && ./bin/nevaarize tests/installer/runInstallTests.nva --installer scripts/install.sh && ./bin/nevaarize tests/validator/runValidatorTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/diagnostics/runDiagnosticsTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/tooling/runFormatterTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/tooling/runRegexTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/tooling/runDebugToolingTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/orchestrator/runOrchestratorTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/sandbox/runSandboxTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/stdlib/runStdlibExpansionTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/stdlib/runJsonPropertyTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/resources/runResourceBudgetTests.nva --bin ./bin/nevaarize && python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize && ./bin/nevaarize tests/packaging/runPackageTests.nva && ./bin/nevaarize tests/backend/runBackendTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/backend/runHttpExtensionsTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/lsp/runLspTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/lsp/runLspExtendedTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/product/runJobApiTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/backlog/runBacklogAudit.nva --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize examples/basics.nva && NEVAARIZE_WORKER_MEMORY_BYTES=4294967296 ./bin/nevaarize tests/runner.nva --suite golden --suite negative --suite torture && ./bin/nevaarize tests/docs/runDocsTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/docs/runLanguageHygiene.nva && ./bin/nevaarize tests/goals/auditGoals.nva && python3 benchmarks/catalog/audit_catalog.py && python3 tests/benchmarks/run_benchmark_matrix_tests.py && ./bin/nevaarize tests/installer/runInstallTests.nva --installer scripts/install.sh && ./bin/nevaarize tests/validator/runValidatorTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/diagnostics/runDiagnosticsTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/tooling/runFormatterTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/tooling/runRegexTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/tooling/runDebugToolingTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/orchestrator/runOrchestratorTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/sandbox/runSandboxTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/stdlib/runStdlibExpansionTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/stdlib/runJsonPropertyTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/resources/runResourceBudgetTests.nva --bin ./bin/nevaarize && python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize && ./bin/nevaarize tests/packaging/runPackageTests.nva && ./bin/nevaarize tests/backend/runBackendTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/backend/runHttpExtensionsTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/lsp/runLspTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/lsp/runLspExtendedTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/product/runJobApiTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/backlog/runBacklogAudit.nva --bin ./bin/nevaarize"
         echo "[OK] Default verification finished successfully."
         ;;
 
@@ -308,27 +308,27 @@ case "$MODE" in
         ;;
 
     golden)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/runner.py --suite golden"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && NEVAARIZE_WORKER_MEMORY_BYTES=4294967296 ./bin/nevaarize tests/runner.nva --suite golden"
         ;;
 
     negative)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/runner.py --suite negative"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && NEVAARIZE_WORKER_MEMORY_BYTES=4294967296 ./bin/nevaarize tests/runner.nva --suite negative"
         ;;
 
     torture)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/runner.py --suite torture"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && NEVAARIZE_WORKER_MEMORY_BYTES=4294967296 ./bin/nevaarize tests/runner.nva --suite torture"
         ;;
 
     stress-gc-suite)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} stress-gc && python3 tests/runner.py --bin ./bin/nevaarize-stress-gc --suite golden --suite negative --suite torture"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} stress-gc && NEVAARIZE_WORKER_MEMORY_BYTES=4294967296 ./bin/nevaarize tests/runner.nva --bin ./bin/nevaarize-stress-gc --suite golden --suite negative --suite torture"
         ;;
 
     asan-suite)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} asan && python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite negative --suite torture"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} asan && NEVAARIZE_WORKER_MEMORY_BYTES=4294967296 ./bin/nevaarize tests/runner.nva --bin ./bin/nevaarize-asan --suite golden --suite negative --suite torture"
         ;;
 
     ubsan-suite)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} ubsan && python3 tests/runner.py --bin ./bin/nevaarize-ubsan --suite golden --suite negative --suite torture"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} ubsan && NEVAARIZE_WORKER_MEMORY_BYTES=4294967296 ./bin/nevaarize tests/runner.nva --bin ./bin/nevaarize-ubsan --suite golden --suite negative --suite torture"
         ;;
 
     validator)
@@ -575,10 +575,10 @@ case "$MODE" in
                 make -j\${BUILD_JOBS} \"\$target\"
             done
             python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only
-            python3 tests/runner.py --bin ./bin/nevaarize --suite golden --suite negative --suite torture
-            python3 tests/runner.py --bin ./bin/nevaarize-stress-gc --suite golden --suite negative --suite torture
-            python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite negative --suite torture
-            python3 tests/runner.py --bin ./bin/nevaarize-ubsan --suite golden --suite negative --suite torture
+            NEVAARIZE_WORKER_MEMORY_BYTES=4294967296 ./bin/nevaarize tests/runner.nva --bin ./bin/nevaarize --suite golden --suite negative --suite torture
+            NEVAARIZE_WORKER_MEMORY_BYTES=4294967296 ./bin/nevaarize tests/runner.nva --bin ./bin/nevaarize-stress-gc --suite golden --suite negative --suite torture
+            NEVAARIZE_WORKER_MEMORY_BYTES=4294967296 ./bin/nevaarize tests/runner.nva --bin ./bin/nevaarize-asan --suite golden --suite negative --suite torture
+            NEVAARIZE_WORKER_MEMORY_BYTES=4294967296 ./bin/nevaarize tests/runner.nva --bin ./bin/nevaarize-ubsan --suite golden --suite negative --suite torture
             ./bin/nevaarize tests/docs/runDocsTests.nva --bin ./bin/nevaarize
             ./bin/nevaarize tests/docs/runLanguageHygiene.nva
             ./bin/nevaarize tests/goals/auditGoals.nva
