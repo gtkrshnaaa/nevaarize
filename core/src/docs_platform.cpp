@@ -930,7 +930,7 @@ VERIFIED COVERAGE
 -----------------
 - examples/ corpus: 1,628 / 1,628 compile (FAIL_CLOSED=0, ICE=0).
 - tests/aot/runAotTests.nva: 39 / 39 AOT-vs-JIT runtime parity checks PASS.
-- Core stdlib coverage: 21 / 21 modules have core lowering in True AOT.
+- Core stdlib coverage: 21 / 22 modules have core lowering in True AOT (edit is JIT/evaluator).
 - Core language: int, SSE2 float, bool, void, nil, string, array, map, struct,
   tuple, tagged enum, result<T, E>, T?, try/catch/finally/throw, >6 param ABI,
   module globals in RW BSS, and recursive IMPORT_FILE inlining.

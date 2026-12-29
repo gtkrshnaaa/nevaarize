@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Nevaarize standard library provides 20 native modules implemented in optimized C++26. Standard library modules require zero external package installations and are imported using the `stdlib` keyword. User modules use relative local file imports only; package managers, manifest-based acquisition, and external dependency resolution stay outside the zero-dependency core boundary.
+The Nevaarize standard library provides 22 native modules implemented in optimized C++26. Standard library modules require zero external package installations and are imported using the `stdlib` keyword. User modules use relative local file imports only; package managers, manifest-based acquisition, and external dependency resolution stay outside the zero-dependency core boundary.
 
 ```nva
 import stdlib <moduleName> as <alias>
@@ -28,7 +28,7 @@ nevaarize docs search <query>
 | Module | Description | Reference Guide |
 |:---|:---|:---|
 | `ai` | Deep learning models, layers, activations, loss functions, optimizers, and tensor operations | [ai.md](./ai.md) |
-| `async` | Task handles from async functions: spawn, await, status, isTask, and explicit task release | [async.md](./async.md) |
+| `task` | Task handles from async functions: spawn, await, status, isTask, and explicit task release | [task.md](./task.md) |
 | `baremetal` | Linux x86-64 virtual memory, typed raw regions, CPU affinity, kernel event primitives, and zero-copy I/O | [baremetal.md](./baremetal.md) |
 | `simd` | Hardware-accelerated AVX2 and AVX-512 vector mathematical reductions and linear algebra | [simd.md](./simd.md) |
 | `math` | Elementary, trigonometric, logarithmic, rounding, and pseudo-random mathematical functions | [math.md](./math.md) |
@@ -37,6 +37,7 @@ nevaarize docs search <query>
 | `http` | Hardened HTTP/1.1 server, response/request maps, bounded keep-alive client with strict framing, and runtime stats | [http.md](./http.md) |
 | `json` | RFC 8259 JSON parser, serializer, RFC 6901 pointer lookup, and RFC 7396 merge patching | [json.md](./json.md) |
 | `csv` | High-throughput delimiter-separated tabular data parser and formatter | [csv.md](./csv.md) |
+| `edit` | Atomic surgical file editing, line ranges, batch transactions, unified diffs, and directory fsync | [edit.md](./edit.md) |
 | `claw` | Web data crawling, HTML tag extraction, CSS selection, and export pipelines | [claw.md](./claw.md) |
 | `string` | String manipulation, splitting, joining, repeat, UTF-8 validation, and character encoding operations | [string.md](./string.md) |
 | `buffer` | Mutable byte/string buffers with reserved capacity, UTF-8 code point appends, limits, and deterministic release | [buffer.md](./buffer.md) |
@@ -45,7 +46,8 @@ nevaarize docs search <query>
 | `net` | TCP, UDP, and Unix domain stream sockets with capability gating | [net.md](./net.md) |
 | `orchestrator` | Linux x86-64 supervised process jobs, process-group signals, bounded streaming output, timeouts, cancellation tokens, and health reporting | [orchestrator.md](./orchestrator.md) |
 | `regex` | Bounded byte-oriented regular expressions with explicit step budgets | [regex.md](./regex.md) |
-| `sync` | Mutexes, semaphores, channels, cancellation tokens, and 64-bit atomics | [sync.md](./sync.md) |
+| `lock` | Mutexes, semaphores, channels, cancellation tokens, and 64-bit atomics | [lock.md](./lock.md) |
+| `websocket` | RFC 6455 WebSocket server/client framing separated cleanly from HTTP | [websocket.md](./websocket.md) |
 | `crypto` | Secure random bytes, SHA-256, HMAC-SHA-256, PBKDF2, constant-time equality, hex, and base64 | [crypto.md](./crypto.md) |
 
 ## Global Built-in Functions
