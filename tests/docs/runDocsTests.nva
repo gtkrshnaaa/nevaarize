@@ -46,7 +46,7 @@ function main(): int {
         "EXAMPLES AND SAMPLES", "TROUBLESHOOTING AND DIAGNOSTICS"
     ]
     expectedModules = [
-        "ai", "baremetal", "buffer", "claw", "crypto", "csv", "harness",
+        "ai", "baremetal", "buffer", "claw", "crypto", "csv", "edit", "harness",
         "http", "io", "json", "lock", "math", "net", "orchestrator",
         "regex", "simd", "string", "system", "task", "time", "websocket"
     ]
@@ -67,7 +67,7 @@ function main(): int {
         print("[FAIL] docs index exit and hygiene:", hyg)
     }
 
-    // 2. docs index lists all 14 topics and 21 modules
+    // 2. docs index lists all 14 topics and 22 modules
     total = total + 1
     indexOut: string = res["stdout"]
     missingItems = []
@@ -87,7 +87,7 @@ function main(): int {
     }
     if (len(missingItems) == 0 && s.contains(indexOut, "nevaarize docs module <name>") == 1) {
         passed = passed + 1
-        print("[PASS] docs index lists all 14 topics, 21 modules, and commands")
+        print("[PASS] docs index lists all 14 topics, 22 modules, and commands")
     } else {
         failed = failed + 1
         print("[FAIL] docs index missing items:", s.join(missingItems, ", "))
@@ -152,7 +152,7 @@ function main(): int {
         i = i + 1
     }
     if (modFail == 0) {
-        print("[PASS] canonical docs/stdlib pages and docs module lookup pass for all 21 modules")
+        print("[PASS] canonical docs/stdlib pages and docs module lookup pass for all 22 modules")
     }
 
     // 7. docs search returns valid JSON
@@ -177,12 +177,12 @@ function main(): int {
         print("[FAIL] docs all incomplete")
     }
 
-    // 9. docs module without name exits 1 and lists 21 modules
+    // 9. docs module without name exits 1 and lists 22 modules
     nr = runDocs(bin, ["docs", "module"])
     total = total + 1
-    if (int(nr["exitCode"]) == 1 && s.contains(nr["stdout"], "Standard library modules (21):") == 1) {
+    if (int(nr["exitCode"]) == 1 && s.contains(nr["stdout"], "Standard library modules (22):") == 1) {
         passed = passed + 1
-        print("[PASS] docs module without name lists 21 modules and exits 1")
+        print("[PASS] docs module without name lists 22 modules and exits 1")
     } else {
         failed = failed + 1
         print("[FAIL] docs module without name")

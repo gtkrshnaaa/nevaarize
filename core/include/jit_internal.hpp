@@ -1175,6 +1175,17 @@ extern "C" int64_t jit_orch_close(int64_t handle);
 extern "C" int64_t jit_orch_active_count();
 extern "C" void* jit_orch_health();
 
+extern "C" void* jit_edit_replace_exact(const char* path, const char* target, const char* replacement);
+extern "C" void* jit_edit_replace_unique(const char* path, const char* target, const char* replacement);
+extern "C" void* jit_edit_preview_replace(const char* path, const char* target, const char* replacement);
+extern "C" void* jit_edit_replace_regex(const char* path, const char* pattern, const char* replacement);
+extern "C" void* jit_edit_replace_range(const char* path, int64_t startLine, int64_t endLine, const char* replacement);
+extern "C" void* jit_edit_insert_lines(const char* path, int64_t afterLine, const char* text);
+extern "C" void* jit_edit_delete_range(const char* path, int64_t startLine, int64_t endLine);
+extern "C" void* jit_edit_read_lines(const char* path, int64_t startLine, int64_t endLine);
+extern "C" void* jit_edit_diff_text(const char* oldText, const char* newText, const char* label);
+extern "C" void* jit_edit_diff_file(const char* path, const char* newText);
+
 extern "C" [[noreturn]] void jit_throw_arithmetic_error(int64_t isOverflow);
 
 namespace nevaarize {

@@ -501,6 +501,31 @@
                             throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'websocket'");
                         }
 
+                        if (moduleName == "edit") {
+                            std::string lowerName = memberName;
+                            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
+                                           [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
+                            auto dispatch = [&](uint64_t fnPtr, int requiredArgs, int64_t retType) -> JITValue {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < static_cast<size_t>(requiredArgs)) padSlotZero(slots);
+                                if (slots.size() > static_cast<size_t>(requiredArgs)) {
+                                    slots.resize(static_cast<size_t>(requiredArgs));
+                                }
+                                return emitNativeCall(fnPtr, slots, retType);
+                            };
+                            if (lowerName == "replaceexact") return dispatch(reinterpret_cast<uint64_t>(jit_edit_replace_exact), 3, 6);
+                            if (lowerName == "replaceunique") return dispatch(reinterpret_cast<uint64_t>(jit_edit_replace_unique), 3, 6);
+                            if (lowerName == "previewreplace") return dispatch(reinterpret_cast<uint64_t>(jit_edit_preview_replace), 3, 6);
+                            if (lowerName == "replaceregex") return dispatch(reinterpret_cast<uint64_t>(jit_edit_replace_regex), 3, 6);
+                            if (lowerName == "replacerange") return dispatch(reinterpret_cast<uint64_t>(jit_edit_replace_range), 4, 6);
+                            if (lowerName == "insertlines") return dispatch(reinterpret_cast<uint64_t>(jit_edit_insert_lines), 3, 6);
+                            if (lowerName == "deleterange") return dispatch(reinterpret_cast<uint64_t>(jit_edit_delete_range), 3, 6);
+                            if (lowerName == "readlines") return dispatch(reinterpret_cast<uint64_t>(jit_edit_read_lines), 3, 4);
+                            if (lowerName == "difftext") return dispatch(reinterpret_cast<uint64_t>(jit_edit_diff_text), 3, 4);
+                            if (lowerName == "difffile") return dispatch(reinterpret_cast<uint64_t>(jit_edit_diff_file), 2, 4);
+                            throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'edit'");
+                        }
+
                         if (moduleName == "regex") {
                             std::string lowerName = memberName;
                             std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),

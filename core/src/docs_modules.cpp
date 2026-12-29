@@ -683,6 +683,41 @@ Example:
 )NVA_DOC"
     },
     {
+        "edit",
+        "Atomic surgical source file editing, line slices, and unified diffs",
+        R"NVA_DOC(MODULE: edit
+============
+Import: import stdlib edit as ed
+
+Atomic surgical file editing with permission preservation, CRLF/LF retention,
+uniqueness guards, bounded regex replacement, and unified diff output.
+
+Result map keys: ok (bool), changed (bool), count (int), diff (string), error (string).
+
+Methods:
+- replaceExact(path, target, replacement): atomic literal replace-all; fails if target missing
+- replaceUnique(path, target, replacement): atomic replace requiring exactly 1 match
+- previewReplace(path, target, replacement): dry-run returning count and unified diff
+- replaceRegex(path, pattern, replacement): atomic bounded regex replace with diff
+- replaceRange(path, startLine, endLine, replacement): replace 1-indexed inclusive lines
+- insertLines(path, afterLine, text): insert lines after line N (0 inserts at top)
+- deleteRange(path, startLine, endLine): delete 1-indexed inclusive lines
+- readLines(path, startLine, endLine): return numbered slice (endLine <= 0 reads to EOF)
+- diffText(oldText, newText, label): return unified diff string
+- diffFile(path, newText): return unified diff comparing file on disk against newText
+
+Registered method names (case-insensitive):
+deleterange difffile difftext insertlines previewreplace readlines
+replaceexact replacerange replaceregex replaceunique
+
+Example:
+  import stdlib edit as ed
+  res = ed.replaceUnique("app.nva", "oldName", "newName")
+  print(res["ok"], res["count"])
+  print(res["diff"])
+)NVA_DOC"
+    },
+    {
         "regex",
         "Bounded byte-oriented regular expressions with explicit step budgets",
         R"NVA_DOC(MODULE: regex

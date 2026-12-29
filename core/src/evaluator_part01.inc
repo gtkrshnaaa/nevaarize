@@ -39,6 +39,7 @@
 #include "net.hpp"
 #include "sync.hpp"
 #include "orchestrator.hpp"
+#include "edit.hpp"
 #include "regex_engine.hpp"
 #include "simd.hpp"
 #include "crypto.hpp"

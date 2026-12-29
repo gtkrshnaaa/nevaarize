@@ -168,6 +168,29 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
     };
     std::string lowerMethod = evaluatorLower(method);
 
+    if (moduleName == "edit") {
+        auto editToValue = [](const nevaarize::stdlib::EditResult& r) -> Value {
+            auto map = makeValueMap();
+            map->entries[Value::fromString("ok")] = Value::fromBool(r.ok);
+            map->entries[Value::fromString("changed")] = Value::fromBool(r.changed);
+            map->entries[Value::fromString("count")] = Value::fromInt(r.count);
+            map->entries[Value::fromString("diff")] = Value::fromString(r.diff);
+            map->entries[Value::fromString("error")] = Value::fromString(r.error);
+            return Value::fromMap(std::move(map));
+        };
+        if (lowerMethod == "replaceexact") return editToValue(nevaarize::stdlib::editReplaceExact(argString(0), argString(1), argString(2)));
+        if (lowerMethod == "replaceunique") return editToValue(nevaarize::stdlib::editReplaceUnique(argString(0), argString(1), argString(2)));
+        if (lowerMethod == "previewreplace") return editToValue(nevaarize::stdlib::editPreviewReplace(argString(0), argString(1), argString(2)));
+        if (lowerMethod == "replaceregex") return editToValue(nevaarize::stdlib::editReplaceRegex(argString(0), argString(1), argString(2)));
+        if (lowerMethod == "replacerange") return editToValue(nevaarize::stdlib::editReplaceRange(argString(0), argInt(1), argInt(2), argString(3)));
+        if (lowerMethod == "insertlines") return editToValue(nevaarize::stdlib::editInsertLines(argString(0), argInt(1), argString(2)));
+        if (lowerMethod == "deleterange") return editToValue(nevaarize::stdlib::editDeleteRange(argString(0), argInt(1), argInt(2)));
+        if (lowerMethod == "readlines") return Value::fromString(nevaarize::stdlib::editReadLines(argString(0), argInt(1), argInt(2)));
+        if (lowerMethod == "difftext") return Value::fromString(nevaarize::stdlib::editDiffText(argString(0), argString(1), argString(2)));
+        if (lowerMethod == "difffile") return Value::fromString(nevaarize::stdlib::editDiffFile(argString(0), argString(1)));
+        throw RuntimeError("Unknown edit method: " + method);
+    }
+
     if (moduleName == "regex") {
         std::string pattern = argString(0);
         std::string subject = argString(1);
