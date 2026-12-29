@@ -218,6 +218,9 @@ struct RuntimeStubs {
     size_t wsRecvFrame = 0;         // rdi=fd, rsi=maxBytes -> rax=StrObj*
     size_t wsCloseFrame = 0;        // rdi=fd, rsi=code, rdx=reason -> rax=1/0
     size_t wsLastOpcode = 0;        // rdi=fd -> rax=opcode
+    size_t cryptoBase64Encode = 0;  // rdi=StrObj* -> rax=StrObj*
+    size_t cryptoHexDecode = 0;     // rdi=StrObj* -> rax=StrObj*
+    size_t cryptoSha1 = 0;          // rdi=StrObj* -> rax=StrObj* (20 raw bytes)
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

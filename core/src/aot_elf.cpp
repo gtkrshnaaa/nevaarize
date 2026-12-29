@@ -6193,6 +6193,7 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x48); code.emit8(0x81); code.emit8(0xC4); code.emit32(2048);
     code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
     code.emit8(0x5D); code.emit8(0xC3);
+#include "aot_elf_ext.inc"
     return stubs;
 }
 

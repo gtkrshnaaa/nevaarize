@@ -3867,6 +3867,30 @@ private:
                 outKind = ValKind::STRING;
                 return true;
             }
+            if ((fn == "Base64Encode" || fn == "base64Encode") && args.size() == 1) {
+                ValKind a = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.cryptoBase64Encode);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if ((fn == "HexDecode" || fn == "hexDecode") && args.size() == 1) {
+                ValKind a = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.cryptoHexDecode);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if ((fn == "SHA1" || fn == "sha1") && args.size() == 1) {
+                ValKind a = ValKind::STRING;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.cryptoSha1);
+                outKind = ValKind::STRING;
+                return true;
+            }
             err = "unsupported crypto." + fn + " in true AOT build";
             return false;
         }
