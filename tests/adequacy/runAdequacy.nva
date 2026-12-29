@@ -1,0 +1,199 @@
+// Computational adequacy verification suite for Nevaarize.
+
+import stdlib http as http
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+
+function runEnv(binary: string, envPairs: any, flags: any, script: string, timeoutMs: int) {
+    args = []
+    ei: int = 0
+    while (ei < len(envPairs)) {
+        args.push(str(envPairs[ei]))
+        ei = ei + 1
+    }
+    args.push(binary)
+    fi: int = 0
+    while (fi < len(flags)) {
+        args.push(str(flags[fi]))
+        fi = fi + 1
+    }
+    args.push(script)
+    return sys.runProcess("/usr/bin/env", args, "", timeoutMs)
+}
+
+function checkMarker(r: any, marker: string): bool {
+    comb: string = str(r["stdout"]) + str(r["stderr"])
+    if (int(r["exitCode"]) == 0 && s.contains(str(r["stdout"]), marker) == 1 && s.contains(comb, "[FAIL]") == 0) {
+        return true
+    }
+    return false
+}
+
+function checkNegative(r: any, needle: string): bool {
+    rc: int = int(r["exitCode"])
+    comb: string = str(r["stdout"]) + str(r["stderr"])
+    if (rc > 0 && rc < 128 && s.contains(comb, needle) == 1) {
+        return true
+    }
+    return false
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    posDir: string = sys.join(root, "tests/adequacy/positive")
+    univDir: string = sys.join(root, "tests/adequacy/universality")
+    fixDir: string = sys.join(root, "tests/adequacy/fixtures")
+
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary missing:", binary)
+        sys.exit(1)
+    }
+
+    allOk: bool = true
+    totalCats: int = 0
+    passedCats: int = 0
+
+    // 1. Semantics and differential oracle
+    scripts = [
+        ["01-conversions.nva", "[PASS] conversions", []],
+        ["02-map-keys.nva", "[PASS] mapKeys", []],
+        ["03-strings-utf8.nva", "[PASS] stringsUtf8", []],
+        ["04-binary-system.nva", "[PASS] binarySystem", []],
+        ["05-network.nva", "[PASS] network", []],
+        ["06-sync.nva", "[PASS] sync", []],
+        ["07-capabilities.nva", "[PASS] capabilities", []],
+        ["08-async-gc-cycles.nva", "[PASS] asyncGcCycles", []],
+        ["09-parser-depth.nva", "[PASS] parserDepth", []],
+        ["10-json-limits.nva", "[PASS] jsonLimits", []],
+        ["11-buffer-limits.nva", "[PASS] bufferLimits", ["NEVAARIZE_BUFFER_MAX_BYTES=64", "NEVAARIZE_BUFFER_MAX_TOTAL_BYTES=96"]],
+        ["12-handle-limits.nva", "[PASS] handleLimits", ["NEVAARIZE_MAX_HANDLES=4"]],
+        ["13-recursion-depth.nva", "[PASS] recursionDepth", []],
+        ["15-large-json.nva", "[PASS] largeJson", []],
+        ["16-modules-hardening.nva", "[PASS] modulesHardening", []]
+    ]
+    sPass: int = 0
+    sTot: int = 0
+    si: int = 0
+    while (si < len(scripts)) {
+        item = scripts[si]
+        sp: string = sys.join(posDir, str(item[0]))
+        marker: string = str(item[1])
+        envPairs = item[2]
+        r0 = runEnv(binary, envPairs, [], sp, 120000)
+        r1 = runEnv(binary, envPairs, ["--jit-no-opt"], sp, 120000)
+        r2 = runEnv(binary, envPairs, ["--eval-oracle"], sp, 120000)
+        sTot = sTot + 4
+        if (checkMarker(r0, marker)) { sPass = sPass + 1 }
+        if (checkMarker(r1, marker)) { sPass = sPass + 1 }
+        if (checkMarker(r2, marker)) { sPass = sPass + 1 }
+        if (str(r0["stdout"]) == str(r1["stdout"]) && str(r0["stdout"]) == str(r2["stdout"])) {
+            sPass = sPass + 1
+        }
+        si = si + 1
+    }
+    totalCats = totalCats + 1
+    if (sPass == sTot) {
+        passedCats = passedCats + 1
+        print("[PASS] semantics-and-differential-oracle:", str(sPass) + "/" + str(sTot), "checks")
+    } else {
+        allOk = false
+        print("[FAIL] semantics-and-differential-oracle:", str(sPass) + "/" + str(sTot), "checks")
+    }
+
+    // 2. Resource policy and OOM safety
+    rPass: int = 0
+    rTot: int = 5
+    if (checkMarker(runEnv(binary, ["NEVAARIZE_MAX_MEMORY_BYTES=4194304"], [], sys.join(posDir, "14-oom-budget.nva"), 60000), "[PASS] oomBudget")) { rPass = rPass + 1 }
+    if (checkNegative(runEnv(binary, ["NEVAARIZE_MAX_PARSE_DEPTH=32"], [], sys.join(posDir, "09-parser-depth.nva"), 60000), "Maximum expression nesting depth exceeded")) { rPass = rPass + 1 }
+    if (checkNegative(runEnv(binary, ["NEVAARIZE_MAX_CALL_DEPTH=10"], [], sys.join(posDir, "13-recursion-depth.nva"), 60000), "Maximum call stack depth exceeded")) { rPass = rPass + 1 }
+    if (checkNegative(runEnv(binary, ["NEVAARIZE_EVALUATOR_MAX_CALL_DEPTH=10"], ["--eval-oracle"], sys.join(posDir, "13-recursion-depth.nva"), 60000), "Maximum call stack depth exceeded")) { rPass = rPass + 1 }
+    hLim = runEnv(binary, ["NEVAARIZE_MAX_HANDLES=2"], [], sys.join(posDir, "12-handle-limits.nva"), 60000)
+    if (int(hLim["exitCode"]) == 0 && s.contains(str(hLim["stdout"]), "[FAIL]") == 1) { rPass = rPass + 1 }
+    totalCats = totalCats + 1
+    if (rPass == rTot) {
+        passedCats = passedCats + 1
+        print("[PASS] resource-policy-and-oom-safety:", str(rPass) + "/" + str(rTot), "checks")
+    } else {
+        allOk = false
+        print("[FAIL] resource-policy-and-oom-safety:", str(rPass) + "/" + str(rTot), "checks")
+    }
+
+    // 3. Universality witnesses
+    uFiles = sys.glob(sys.join(univDir, "*.nva"))
+    uPass: int = 0
+    uTot: int = len(uFiles) * 4
+    ui: int = 0
+    while (ui < len(uFiles)) {
+        up: string = str(uFiles[ui])
+        um: string = "[PASS] brainfuck"
+        if (s.contains(up, "rule110") == 1) {
+            um = "[PASS] rule110"
+        }
+        ur0 = runEnv(binary, [], [], up, 120000)
+        ur1 = runEnv(binary, [], ["--jit-no-opt"], up, 120000)
+        ur2 = runEnv(binary, [], ["--eval-oracle"], up, 120000)
+        if (checkMarker(ur0, um)) { uPass = uPass + 1 }
+        if (checkMarker(ur1, um)) { uPass = uPass + 1 }
+        if (checkMarker(ur2, um)) { uPass = uPass + 1 }
+        if (str(ur0["stdout"]) == str(ur1["stdout"]) && str(ur0["stdout"]) == str(ur2["stdout"])) { uPass = uPass + 1 }
+        ui = ui + 1
+    }
+    totalCats = totalCats + 1
+    if (uPass == uTot) {
+        passedCats = passedCats + 1
+        print("[PASS] universality-witnesses:", str(uPass) + "/" + str(uTot), "checks")
+    } else {
+        allOk = false
+        print("[FAIL] universality-witnesses:", str(uPass) + "/" + str(uTot), "checks")
+    }
+
+    // 4. Regression & portability checks
+    gPass: int = 0
+    gTot: int = 6
+    hRun = sys.runProcess(binary, [sys.join(root, "tests/harness/runTests.nva")], "", 120000)
+    if (int(hRun["exitCode"]) == 0) { gPass = gPass + 1 }
+    mk: string = io.ReadFile(sys.join(root, "Makefile"))
+    if (s.contains(mk, "BASELINE_ARCH ?= x86-64-v2") == 1) { gPass = gPass + 1 }
+    if (s.contains(mk, "-fstack-protector-strong") == 1) { gPass = gPass + 1 }
+    if (s.contains(mk, "TARGET_TSAN") == 1 && s.contains(mk, "CXXFLAGS_TSAN") == 1) { gPass = gPass + 1 }
+    dSrc = sys.runProcess("python3", [sys.join(root, "scripts/check_dependencies.py"), "--source-only"], "", 30000)
+    if (int(dSrc["exitCode"]) == 0) { gPass = gPass + 1 }
+    dBin = sys.runProcess("python3", [sys.join(root, "scripts/check_dependencies.py"), "--binary", binary, "--binary-only"], "", 30000)
+    if (int(dBin["exitCode"]) == 0) { gPass = gPass + 1 }
+    totalCats = totalCats + 1
+    if (gPass == gTot) {
+        passedCats = passedCats + 1
+        print("[PASS] regression-and-portability:", str(gPass) + "/" + str(gTot), "checks")
+    } else {
+        allOk = false
+        print("[FAIL] regression-and-portability:", str(gPass) + "/" + str(gTot), "checks")
+    }
+
+    // 5. CLI args & explicit exit code
+    cPass: int = 0
+    cTot: int = 2
+    aRes = sys.runProcess(binary, [sys.join(fixDir, "argsEcho.nva"), "alpha", "beta"], "", 30000)
+    if (int(aRes["exitCode"]) == 0 && s.trim(str(aRes["stdout"])) == "2 alpha beta") { cPass = cPass + 1 }
+    eRes = sys.runProcess(binary, [sys.join(fixDir, "exitCode.nva")], "", 30000)
+    if (int(eRes["exitCode"]) == 7 && s.contains(str(eRes["stdout"]), "unreachable") == 0) { cPass = cPass + 1 }
+    totalCats = totalCats + 1
+    if (cPass == cTot) {
+        passedCats = passedCats + 1
+        print("[PASS] cli-args-and-exit:", str(cPass) + "/" + str(cTot), "checks")
+    } else {
+        allOk = false
+        print("[FAIL] cli-args-and-exit:", str(cPass) + "/" + str(cTot), "checks")
+    }
+
+    print("Adequacy categories:", str(passedCats) + "/" + str(totalCats))
+    if (allOk) {
+        print("Adequacy rate: 100/100")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

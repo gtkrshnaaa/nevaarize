@@ -1,0 +1,197 @@
+// Engine stability proof gate for Nevaarize.
+
+import stdlib string as s
+import stdlib system as sys
+
+function hasEngineFault(rc: int, out: string, err: string): string {
+    markers = [
+        "AddressSanitizer", "LeakSanitizer", "UndefinedBehaviorSanitizer",
+        "ThreadSanitizer", "[Nevaarize Core Panic]", "Fatal Runtime Error",
+        "Fatal hardware trap", "Segmentation fault", "Bus error",
+        "Illegal instruction", "GC invariant violation", "JIT verifier",
+        "terminate called", "core dumped", "stack smashing detected",
+        "free(): invalid", "malloc():", "double free", "corrupted size"
+    ]
+    comb: string = out + "\n" + err
+    mi: int = 0
+    while (mi < len(markers)) {
+        m: string = str(markers[mi])
+        if (s.contains(comb, m) == 1) {
+            return m
+        }
+        mi = mi + 1
+    }
+    if (rc < 0 || rc >= 128) {
+        return "signal exit " + str(rc)
+    }
+    return ""
+}
+
+function runEnv(binary: string, envPairs: any, flags: any, script: string, timeoutMs: int) {
+    args = []
+    ei: int = 0
+    while (ei < len(envPairs)) {
+        args.push(str(envPairs[ei]))
+        ei = ei + 1
+    }
+    args.push(binary)
+    fi: int = 0
+    while (fi < len(flags)) {
+        args.push(str(flags[fi]))
+        fi = fi + 1
+    }
+    args.push(script)
+    return sys.runProcess("/usr/bin/env", args, "", timeoutMs)
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    stressBin: string = sys.join(root, "bin/nevaarize-stress-gc")
+    asanBin: string = sys.join(root, "bin/nevaarize-asan")
+    ubsanBin: string = sys.join(root, "bin/nevaarize-ubsan")
+    diffCount: int = 250
+    faultMaxIdx: int = 32
+
+    args = sys.args()
+    ai: int = 0
+    while (ai < len(args)) {
+        arg: string = str(args[ai])
+        if (arg == "--bin" && ai + 1 < len(args)) { binary = str(args[ai + 1]); ai = ai + 2 }
+        elif (arg == "--stress-bin" && ai + 1 < len(args)) { stressBin = str(args[ai + 1]); ai = ai + 2 }
+        elif (arg == "--asan-bin" && ai + 1 < len(args)) { asanBin = str(args[ai + 1]); ai = ai + 2 }
+        elif (arg == "--ubsan-bin" && ai + 1 < len(args)) { ubsanBin = str(args[ai + 1]); ai = ai + 2 }
+        elif (arg == "--diff-count" && ai + 1 < len(args)) { diffCount = int(args[ai + 1]); ai = ai + 2 }
+        elif (arg == "--fault-max-index" && ai + 1 < len(args)) { faultMaxIdx = int(args[ai + 1]); ai = ai + 2 }
+        else { ai = ai + 1 }
+    }
+
+    bins = [binary, stressBin, asanBin, ubsanBin]
+    bi: int = 0
+    while (bi < len(bins)) {
+        if (sys.fileExists(str(bins[bi])) != 1) {
+            print("[x] Stability binary missing:", bins[bi])
+            sys.exit(1)
+        }
+        bi = bi + 1
+    }
+
+    validDir: string = sys.join(root, "tests/stability/fixtures/valid")
+    invalidDir: string = sys.join(root, "tests/stability/fixtures/invalid")
+    resDir: string = sys.join(root, "tests/stability/fixtures/resource")
+    hardDir: string = sys.join(root, "tests/stability/fixtures/hardening")
+    validCases = [
+        ["01-core-semantics.nva", "[PASS] stability-core"],
+        ["02-async-gc.nva", "[PASS] stability-async"],
+        ["03-error-boundaries.nva", "[PASS] stability-errors"],
+        ["04-gc-churn.nva", "[PASS] stability-gc"],
+        ["05-stdlib-error-paths.nva", "[PASS] stability-stdlib-errors"],
+        ["06-strings-json-buffer.nva", "[PASS] stability-serialization"],
+        ["07-nested-await-progress.nva", "[PASS] stability-nested-await"],
+        ["08-sharded-handles.nva", "[PASS] stability-sharded-handles"]
+    ]
+    invalidCases = [
+        ["01-undefined.nva", "Undefined variable"],
+        ["02-syntax.nva", "error"],
+        ["03-missing-import.nva", "not found"],
+        ["04-uncaught-throw.nva", "user-fault-marker"],
+        ["05-division-zero.nva", "Division by zero"]
+    ]
+    hardCases = [
+        ["01-malformed-values.nva", "[PASS] hardening-malformed-values"],
+        ["02-malformed-handles.nva", "[PASS] hardening-malformed-handles"],
+        ["03-invalid-states.nva", "[PASS] hardening-invalid-states"]
+    ]
+
+    passed: int = 0
+    total: int = 0
+    allOk: bool = true
+
+    // Valid parity
+    vi: int = 0
+    while (vi < len(validCases)) {
+        item = validCases[vi]
+        sp: string = sys.join(validDir, str(item[0]))
+        marker: string = str(item[1])
+        vr = sys.runProcess(binary, ["--verify-jit", sp], "", 120000)
+        total = total + 1
+        if (int(vr["exitCode"]) == 0 && len(hasEngineFault(int(vr["exitCode"]), str(vr["stdout"]), str(vr["stderr"]))) == 0) {
+            passed = passed + 1
+        } else {
+            allOk = false
+            print("[FAIL] valid-parity", item[0])
+        }
+        vi = vi + 1
+    }
+
+    // Invalid user error isolation across binaries
+    ii: int = 0
+    while (ii < len(invalidCases)) {
+        item = invalidCases[ii]
+        sp: string = sys.join(invalidDir, str(item[0]))
+        needle: string = str(item[1])
+        r = sys.runProcess(binary, [sp], "", 30000)
+        rc: int = int(r["exitCode"])
+        comb: string = str(r["stdout"]) + str(r["stderr"])
+        total = total + 1
+        if (rc > 0 && rc < 128 && s.contains(comb, needle) == 1 && len(hasEngineFault(rc, str(r["stdout"]), str(r["stderr"]))) == 0) {
+            passed = passed + 1
+        } else {
+            allOk = false
+            print("[FAIL] invalid", item[0])
+        }
+        ii = ii + 1
+    }
+
+    // Hardening
+    hi: int = 0
+    while (hi < len(hardCases)) {
+        item = hardCases[hi]
+        sp: string = sys.join(hardDir, str(item[0]))
+        marker: string = str(item[1])
+        r = sys.runProcess(binary, [sp], "", 60000)
+        total = total + 1
+        if (int(r["exitCode"]) == 0 && s.contains(str(r["stdout"]), marker) == 1) {
+            passed = passed + 1
+        } else {
+            allOk = false
+            print("[FAIL] hardening", item[0])
+        }
+        hi = hi + 1
+    }
+
+    // Resource + sub-gates (all pure Nevaarize!)
+    rOom = runEnv(binary, ["NEVAARIZE_MAX_MEMORY_BYTES=786432"], [], sys.join(resDir, "01-oom-catch.nva"), 60000)
+    total = total + 1
+    if (int(rOom["exitCode"]) == 0 && s.contains(str(rOom["stdout"]), "[PASS] stability-resource-catch") == 1) { passed = passed + 1 } else { allOk = false }
+
+    rLiv = runEnv(binary, ["NEVAARIZE_MAX_MEMORY_BYTES=262144"], [], sys.join(resDir, "02-low-memory-liveness.nva"), 60000)
+    total = total + 1
+    if (int(rLiv["exitCode"]) == 0 && s.contains(str(rLiv["stdout"]), "TEMP_OK 40") == 1) { passed = passed + 1 } else { allOk = false }
+
+    rFail = sys.runProcess(binary, [sys.join(root, "tests/stability/runFaultInjection.nva"), "--bin", binary, "--stress-bin", stressBin, "--asan-bin", asanBin, "--ubsan-bin", ubsanBin, "--max-index", str(faultMaxIdx)], "", 300000)
+    total = total + 1
+    if (int(rFail["exitCode"]) == 0 && s.contains(str(rFail["stdout"]), "[PASS] allocation fault injection") == 1) { passed = passed + 1 } else { allOk = false }
+
+    rMat = sys.runProcess(binary, [sys.join(root, "tests/fuzz/runGrammarMatrix.nva"), "--bin", binary], "", 180000)
+    total = total + 1
+    if (int(rMat["exitCode"]) == 0 && s.contains(str(rMat["stdout"]), "[PASS] grammar matrix") == 1) { passed = passed + 1 } else { allOk = false }
+
+    rSoak = sys.runProcess(binary, [sys.join(root, "tests/stability/runSoak.nva"), "--bin", binary, "--stress-bin", stressBin, "--asan-bin", asanBin], "", 300000)
+    total = total + 1
+    if (int(rSoak["exitCode"]) == 0 && s.contains(str(rSoak["stdout"]), "[PASS] bounded memory soak") == 1) { passed = passed + 1 } else { allOk = false }
+
+    rDiff = sys.runProcess(binary, [sys.join(root, "tests/differential/diffRunner.nva"), "--bin", binary, "--check-no-opt", "--check-eval-oracle", "--check-ir-opt", "--count", str(diffCount), "--seed", "2026"], "", 300000)
+    total = total + 1
+    if (int(rDiff["exitCode"]) == 0 && s.contains(str(rDiff["stdout"]), "failures=0") == 1) { passed = passed + 1 } else { allOk = false }
+
+    print("Engine stability:", str(passed) + "/" + str(total), "checks passed")
+    if (allOk) {
+        print("[PASS] Engine stability contract verified")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

@@ -459,7 +459,7 @@ case "$MODE" in
 
     stability)
         echo "[*] Running engine stability proof clusters..."
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release stress-gc asan ubsan && ASAN_OPTIONS=quarantine_size_mb=16:detect_leaks=1 python3 tests/stability/run_stability.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --asan-bin ./bin/nevaarize-asan --ubsan-bin ./bin/nevaarize-ubsan"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release stress-gc asan ubsan && ASAN_OPTIONS=quarantine_size_mb=16:detect_leaks=1 ./bin/nevaarize tests/stability/runStability.nva --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --asan-bin ./bin/nevaarize-asan --ubsan-bin ./bin/nevaarize-ubsan"
         echo "[OK] Engine stability proof passed."
         ;;
 
@@ -555,7 +555,7 @@ case "$MODE" in
 
     adequacy)
         echo "[*] Running dependency guard and computational adequacy verification suite..."
-        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && python3 tests/adequacy/run_adequacy.py"
+        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize tests/adequacy/runAdequacy.nva"
         ;;
 
     harness-bench)
@@ -613,7 +613,7 @@ case "$MODE" in
             ./bin/nevaarize tests/lsp/runLspProductionTests.nva --bin ./bin/nevaarize
             python3 tests/tooling/run_debug_production_tests.py --bin ./bin/nevaarize
             ./bin/nevaarize tests/product/runJobApiTests.nva --bin ./bin/nevaarize
-            python3 tests/adequacy/run_adequacy.py
+            ./bin/nevaarize tests/adequacy/runAdequacy.nva
             ./bin/nevaarize tests/invariants/auditSourceSize.nva
             ./bin/nevaarize tests/invariants/auditGcBridges.nva
             ./bin/nevaarize tests/invariants/auditBridgeErrorPaths.nva
@@ -626,7 +626,7 @@ case "$MODE" in
             python3 tests/adversarial/run_resolver.py --bin ./bin/nevaarize
             ./bin/nevaarize tests/adversarial/runFailureInjection.nva --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc
             ./bin/nevaarize tests/adversarial/runFailureInjection.nva --bin ./bin/nevaarize-asan
-            ASAN_OPTIONS=quarantine_size_mb=16:detect_leaks=1 python3 tests/stability/run_stability.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --asan-bin ./bin/nevaarize-asan --ubsan-bin ./bin/nevaarize-ubsan
+            ASAN_OPTIONS=quarantine_size_mb=16:detect_leaks=1 ./bin/nevaarize tests/stability/runStability.nva --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --asan-bin ./bin/nevaarize-asan --ubsan-bin ./bin/nevaarize-ubsan
             python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize
             ./bin/nevaarize tests/backend/runHttpExtensionsTests.nva --bin ./bin/nevaarize
             ./bin/nevaarize tests/differential/diffRunner.nva --check-no-opt --check-eval-oracle --check-ir-opt --count 10000 --seed 2026
