@@ -1,0 +1,125 @@
+// Verify deterministic idempotent formatter CLI and parse equivalence.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    cliArgs = sys.args()
+    if (len(cliArgs) >= 2 && cliArgs[0] == "--bin") {
+        binary = cliArgs[1]
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    messy: string = "function add(a,b) {\nx = a + b\nif (x > 0) {\nprint(\"brace } inside string\")\n// comment braces { }\nreturn x\n}\nelse {\nreturn 0\n}\n}\n"
+    expected: string = "function add(a,b) {\n    x = a + b\n    if (x > 0) {\n        print(\"brace } inside string\")\n        // comment braces { }\n        return x\n    }\n    else {\n        return 0\n    }\n}\n"
+
+    tmpDir: string = sys.join(sys.tempDir(), "nva-fmt-test-" + str(sys.pid()))
+    sys.mkdirAll(tmpDir)
+    target: string = sys.join(tmpDir, "messy.nva")
+    invalid: string = sys.join(tmpDir, "invalid.nva")
+    io.WriteFile(target, messy)
+
+    passed: int = 0
+    total: int = 0
+
+    // 1. messy fixture starts grammatically valid
+    r1 = sys.runProcess(binary, ["-grammar", target], "", 20000)
+    total = total + 1
+    if (int(r1["exitCode"]) == 0) {
+        passed = passed + 1
+        print("[PASS] messy fixture starts grammatically valid")
+    } else {
+        print("[FAIL] messy fixture starts grammatically valid")
+    }
+
+    // 2. fmt --check reports drift without writing
+    r2 = sys.runProcess(binary, ["fmt", "--check", target], "", 20000)
+    total = total + 1
+    if (int(r2["exitCode"]) == 1 && s.contains(str(r2["stdout"]), "would reformat:") == 1 && io.ReadFile(target) == messy) {
+        passed = passed + 1
+        print("[PASS] fmt --check reports drift without writing")
+    } else {
+        print("[FAIL] fmt --check reports drift without writing")
+    }
+
+    // 3. fmt canonicalizes indentation, spacing, and blank lines
+    r3 = sys.runProcess(binary, ["fmt", target], "", 20000)
+    content: string = io.ReadFile(target)
+    total = total + 1
+    if (int(r3["exitCode"]) == 0 && content == expected) {
+        passed = passed + 1
+        print("[PASS] fmt canonicalizes indentation, spacing, and blank lines")
+    } else {
+        print("[FAIL] fmt canonicalizes indentation, spacing, and blank lines")
+    }
+
+    // 4. fmt --check passes after formatting
+    r4 = sys.runProcess(binary, ["fmt", "--check", target], "", 20000)
+    total = total + 1
+    if (int(r4["exitCode"]) == 0) {
+        passed = passed + 1
+        print("[PASS] fmt --check passes after formatting")
+    } else {
+        print("[FAIL] fmt --check passes after formatting")
+    }
+
+    // 5. fmt is idempotent on formatted output
+    r5 = sys.runProcess(binary, ["fmt", target], "", 20000)
+    total = total + 1
+    if (int(r5["exitCode"]) == 0 && io.ReadFile(target) == content) {
+        passed = passed + 1
+        print("[PASS] fmt is idempotent on formatted output")
+    } else {
+        print("[FAIL] fmt is idempotent on formatted output")
+    }
+
+    // 6. formatted output remains grammatically valid
+    r6 = sys.runProcess(binary, ["-grammar", target], "", 20000)
+    total = total + 1
+    if (int(r6["exitCode"]) == 0) {
+        passed = passed + 1
+        print("[PASS] formatted output remains grammatically valid")
+    } else {
+        print("[FAIL] formatted output remains grammatically valid")
+    }
+
+    // 7. fmt fails closed on invalid syntax
+    invalidText: string = "function broken( {\n  x = 1\n"
+    io.WriteFile(invalid, invalidText)
+    r7 = sys.runProcess(binary, ["fmt", invalid], "", 20000)
+    total = total + 1
+    if (int(r7["exitCode"]) != 0 && io.ReadFile(invalid) == invalidText) {
+        passed = passed + 1
+        print("[PASS] fmt fails closed on invalid syntax")
+    } else {
+        print("[FAIL] fmt fails closed on invalid syntax")
+    }
+
+    // 8. CLI advertises formatter command and help
+    r8 = sys.runProcess(binary, ["fmt", "--help"], "", 20000)
+    r9 = sys.runProcess(binary, ["--help"], "", 20000)
+    total = total + 1
+    if (int(r8["exitCode"]) == 0 && s.contains(str(r8["stdout"]), "fmt [--check]") == 1 && s.contains(str(r9["stdout"]), "fmt") == 1) {
+        passed = passed + 1
+        print("[PASS] CLI advertises formatter command and help")
+    } else {
+        print("[FAIL] CLI advertises formatter command and help")
+    }
+
+    sys.removeAll(tmpDir)
+    print("Summary:", str(passed) + "/" + str(total), "formatter checks passed")
+    if (passed == total) {
+        print("[PASS] formatter suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

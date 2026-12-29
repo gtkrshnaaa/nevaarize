@@ -1,0 +1,83 @@
+// Verify bounded regex stdlib behavior across execution modes.
+
+import stdlib string as s
+import stdlib system as sys
+
+function hasAllLabels(text: string): bool {
+    labels = [
+        "valid-pattern", "invalid-pattern", "full-match", "substring-match",
+        "find-substring", "replace-all", "step-budget-fail-closed", "regex-probe-done"
+    ]
+    i: int = 0
+    while (i < len(labels)) {
+        if (s.contains(text, labels[i]) == 0) {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    cliArgs = sys.args()
+    if (len(cliArgs) >= 2 && cliArgs[0] == "--bin") {
+        binary = cliArgs[1]
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    probe: string = sys.join(root, "tests/tooling/regex_probe.nva")
+    modes = ["release", "no-opt", "eval"]
+    passed: int = 0
+    total: int = 0
+    baseline: string = ""
+    i: int = 0
+    while (i < len(modes)) {
+        mode: string = modes[i]
+        runArgs = [probe]
+        if (mode == "no-opt") {
+            runArgs = ["--jit-no-opt", probe]
+        } elif (mode == "eval") {
+            runArgs = ["--eval-oracle", probe]
+        }
+        res = sys.runProcess(binary, runArgs, "", 15000)
+        out: string = str(res["stdout"])
+        err: string = str(res["stderr"])
+        total = total + 1
+        if (int(res["exitCode"]) == 0 && s.contains(out + err, "[FAIL]") == 0 && hasAllLabels(out)) {
+            passed = passed + 1
+            print("[PASS] regex bounded operations", mode)
+        } else {
+            print("[FAIL] regex bounded operations", mode)
+        }
+        if (i == 0) {
+            baseline = out
+        } else {
+            total = total + 1
+            if (out == baseline) {
+                passed = passed + 1
+                print("[PASS] regex mode parity", mode)
+            } else {
+                print("[FAIL] regex mode parity", mode)
+            }
+        }
+        i = i + 1
+    }
+
+    print("Summary:", str(passed) + "/" + str(total), "regex checks passed")
+    if (passed == total) {
+        print("[PASS] regex suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()
