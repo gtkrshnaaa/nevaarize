@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>WebSocket - Nevaarize Documentation</title>
+    <meta name="description" content="Use Nevaarize stdlib websocket for RFC 6455 client/server framing, dynamic SHA-1/Base64 handshakes, ping/pong, close negotiation, and True AOT support.">
+    <meta name="keywords" content="Nevaarize websocket, RFC 6455, wsAccept, framing, True AOT, real-time">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/pages/websocket.html">
+
+    <!-- Open Graph and social metadata -->
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Nevaarize Documentation">
+    <meta property="og:title" content="WebSocket - Nevaarize Documentation">
+    <meta property="og:description" content="Use Nevaarize stdlib websocket for RFC 6455 client/server framing, dynamic SHA-1/Base64 handshakes, ping/pong, close negotiation, and True AOT support.">
+    <meta property="og:url" content="https://gtkrshnaaa.github.io/nevaarize/pages/websocket.html">
+    <meta property="og:image" content="https://gtkrshnaaa.github.io/nevaarize/assets/img/nvatextlogo.svg">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="WebSocket - Nevaarize Documentation">
+    <meta name="twitter:description" content="Use Nevaarize stdlib websocket for RFC 6455 client/server framing, dynamic SHA-1/Base64 handshakes, ping/pong, close negotiation, and True AOT support.">
+
+    <!-- Structured data -->
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "WebSocket - Nevaarize Documentation",
+  "description": "Use Nevaarize stdlib websocket for RFC 6455 client/server framing, dynamic SHA-1/Base64 handshakes, ping/pong, close negotiation, and True AOT support.",
+  "url": "https://gtkrshnaaa.github.io/nevaarize/pages/websocket.html",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://gtkrshnaaa.github.io/nevaarize/pages/websocket.html"
+  },
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Nevaarize Documentation",
+    "url": "https://gtkrshnaaa.github.io/nevaarize/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Nevaarize",
+    "url": "https://github.com/gtkrshnaaa/nevaarize"
+  }
+}
+    </script>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="topbar">
+        <div class="topbar-left">
+            <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open documentation navigation" aria-controls="docsSidebar" aria-expanded="false">
+                <span class="menu-toggle-icon" aria-hidden="true"></span>
+            </button>
+            <a href="../index.html" class="brand" aria-label="Nevaarize documentation home">
+                <span class="brand-name">Nevaarize</span>
+            </a>
+            <span class="topbar-divider" aria-hidden="true"></span>
+            <div class="topbar-context" aria-label="Breadcrumb">
+                <span class="topbar-section">Documentation</span>
+                <span class="topbar-slash" aria-hidden="true">/</span>
+                <span class="topbar-page">WebSocket</span>
+            </div>
+        </div>
+        <div class="topbar-actions">
+            <span class="topbar-version">v0.7.0</span>
+            <a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="topbar-link" target="_blank" rel="noopener" aria-label="Nevaarize documentation wiki">
+                <span>Wiki</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+            </a>
+            <a href="https://github.com/gtkrshnaaa/nevaarize" class="topbar-link" target="_blank" rel="noopener" aria-label="Nevaarize on GitHub">
+                <span>GitHub</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+            </a>
+        </div>
+    </header>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="layout">
+        <nav class="sidebar" id="docsSidebar" aria-label="Documentation navigation">
+            <div class="sidebar-tools">
+                <label class="nav-filter">
+                    <svg class="nav-filter-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input class="nav-filter-input" id="navFilter" type="text" role="searchbox" placeholder="Filter navigation" aria-label="Filter documentation navigation" autocomplete="off" spellcheck="false">
+                    <kbd class="nav-filter-key" aria-hidden="true">/</kbd>
+                </label>
+            </div>
+            <div class="nav-sections" id="navSections">
+                <div class="nav-section">
+                    <div class="nav-section-title">Getting Started</div>
+                    <ul class="nav-list">
+                    <li><a href="../index.html" class="nav-link">Introduction</a></li>
+                    <li><a href="installation.html" class="nav-link">Installation</a></li>
+                    <li><a href="quickstart.html" class="nav-link">Quick Start</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Language Guide</div>
+                    <ul class="nav-list">
+                    <li><a href="basics.html" class="nav-link">Basics</a></li>
+                    <li><a href="functions.html" class="nav-link">Functions</a></li>
+                    <li><a href="types.html" class="nav-link">Static Types</a></li>
+                    <li><a href="controlflow.html" class="nav-link">Control Flow</a></li>
+                    <li><a href="datastructures.html" class="nav-link">Data Structures</a></li>
+                    <li><a href="modules.html" class="nav-link">Modules</a></li>
+                    <li><a href="async.html" class="nav-link active" aria-current="page">Async/Await</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Advanced</div>
+                    <ul class="nav-list">
+                    <li><a href="jit.html" class="nav-link">JIT Compilation</a></li>
+                    <li><a href="aot.html" class="nav-link">AOT Compiler</a></li>
+                    <li><a href="simd.html" class="nav-link">SIMD &amp; Performance</a></li>
+                    <li><a href="stdlib.html" class="nav-link">Standard Library</a></li>
+                    <li><a href="baremetal.html" class="nav-link">Baremetal Stdlib</a></li>
+                    <li><a href="ai.html" class="nav-link">AI Library</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Reference</div>
+                    <ul class="nav-list">
+                    <li><a href="cli.html" class="nav-link">CLI Reference</a></li>
+                    <li><a href="security.html" class="nav-link">Security &amp; Sandbox</a></li>
+                    <li><a href="testing.html" class="nav-link">Testing &amp; Verification</a></li>
+                    <li><a href="troubleshooting.html" class="nav-link">Troubleshooting &amp; FAQ</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Resources</div>
+                    <ul class="nav-list">
+                    <li><a href="examples.html" class="nav-link">Examples</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="nav-link nav-link-external" target="_blank" rel="noopener"><span>Documentation Wiki</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize" class="nav-link nav-link-external" target="_blank" rel="noopener"><span>GitHub</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a></li>
+                    </ul>
+                </div>
+            </div>
+            <p class="nav-empty" id="navEmpty" hidden>No matching pages</p>
+            <div class="sidebar-meta">
+                <span>Nevaarize v0.7.0</span>
+                <span>MIT License</span>
+            </div>
+        </nav>
+
+        <main class="main" id="main-content">
+<div class="page-header">
+    <h1>WebSocket Standard Library</h1>
+    <p class="lead">RFC 6455 full-duplex framing, masking, ping/pong, close negotiation, and dynamic handshake validation live in the dedicated <code>stdlib websocket</code> module, cleanly separated from <code>stdlib http</code>.</p>
+</div>
+<h2>Importing the Module</h2>
+<div class="code-block">
+<div class="code-header"><span class="code-lang">nevaarize</span></div>
+<pre data-lang="nevaarize"><code>import stdlib websocket as ws</code></pre>
+</div>
+<h2>API Reference</h2>
+<ul>
+    <li><code>client(host, port, path, timeoutMs)</code> / <code>connect(...)</code>: Connect to a WebSocket endpoint and validate the RFC 6455 upgrade handshake.</li>
+    <li><code>listen(port, bindAddr, timeoutMs)</code>: Open a listening TCP socket for incoming WebSocket upgrades.</li>
+    <li><code>accept(server)</code>: Accept a client socket and complete the SHA-1 + Base64 <code>Sec-WebSocket-Accept</code> handshake.</li>
+    <li><code>send(handle, text)</code> / <code>sendBinary(handle, bytes)</code>: Send text or binary frames.</li>
+    <li><code>recv(handle, maxBytes)</code>: Receive the next decoded message payload.</li>
+    <li><code>ping(handle, data)</code>: Send a ping control frame.</li>
+    <li><code>close(handle, code, reason)</code> / <code>closeHandle(handle)</code>: Negotiate close frames and release the underlying socket handle.</li>
+    <li><code>lastOpcode(handle)</code> / <code>lastError()</code>: Inspect the last received opcode or error detail.</li>
+</ul>
+<h2>True AOT Support</h2>
+<p>True AOT (<code>nevaarize build</code>) lowers WebSocket RFC 6455 framing and dynamic <code>wsAccept</code> handshake computation using pure x86-64 SHA-1 and Base64 stubs with zero external dependencies.</p>
+<h2>Echo Server Example</h2>
+<div class="code-block">
+<div class="code-header"><span class="code-lang">nevaarize</span></div>
+<pre data-lang="nevaarize"><code>import stdlib websocket as ws
+
+srv = ws.listen(8089, "127.0.0.1", 5000)
+cli = ws.accept(srv)
+msg = ws.recv(cli, 4096)
+ws.send(cli, "echo:" + msg)
+ws.close(cli, 1000, "bye")
+ws.closeHandle(srv)</code></pre>
+</div>
+<p>See also: <code>docs/stdlib/websocket.md</code> and <code>nevaarize docs module websocket</code>.</p>
+</main>
+    </div>
+    <script src="../assets/js/menu.js"></script>
+    <script src="../assets/js/highlight.js"></script>
+    <script src="../assets/js/code-blocks.js"></script>
+</body>
+</html>

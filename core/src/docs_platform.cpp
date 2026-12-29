@@ -910,34 +910,64 @@ DESIGN
 - Direct Linux x86-64 syscalls (read, write, openat, close, unlink, mmap,
   munmap, pipe2, fork, dup2, execve, wait4, socket, setsockopt, bind, listen,
   accept, getsockname, clock_gettime, nanosleep, getrandom, epoll, eventfd2,
-  sched_getaffinity, clone, futex, io_uring_setup, exit).
+  sched_getaffinity, clone, futex, io_uring_setup, rt_sigaction, exit_group).
 - Unsupported constructs fail closed with error[aot.unsupported] instead of
   silently bundling the JIT runtime.
+
+DIAGNOSTICS & FAULT HANDLING (v0.7.0)
+-------------------------------------
+- Source-fidelity compile errors: inlineImportedModules tracks the originating
+  module path per AST node, and TrueAotEmitter tracks the last visited line and
+  column so failures report file:line:col instead of falling back to root:0:0.
+- Machine-readable output: pass --json-diagnostics to nevaarize build for
+  structured BuildDiagnostic JSON suitable for editors and AI agents.
+- Runtime fault handler: _start installs async-signal-safe rt_sigaction handlers
+  for SIGILL (4), SIGABRT (6), SIGFPE (8), and SIGSEGV (11). On a fatal signal,
+  the binary writes {"level":"fatal","runtime":"aot","signal":<n>,"exit":<128+n>}
+  to stderr using stack memory only and exits with 128 + signal.
 
 VERIFIED COVERAGE
 -----------------
 - examples/ corpus: 1,628 / 1,628 compile (FAIL_CLOSED=0, ICE=0).
 - tests/aot/runAotTests.nva: 39 / 39 AOT-vs-JIT runtime parity checks PASS.
+- Core stdlib coverage: 21 / 21 modules have core lowering in True AOT.
 - Core language: int, SSE2 float, bool, void, nil, string, array, map, struct,
   tuple, tagged enum, result<T, E>, T?, try/catch/finally/throw, >6 param ABI,
   module globals in RW BSS, and recursive IMPORT_FILE inlining.
 - AOT freestanding helpers: baremetal.arenaMark(), baremetal.arenaReset(mark),
   baremetal.ioUringSetup(entries), baremetal.ioUringSupported(),
   http.parseRequest, http.Route (compiled function pointers), http.dispatch,
-  http.ListenAsync/Stop, ai.GELU/SiLU/Softmax/LeakyReLU/RandU, and
-  claw.CrawlFile inner HTML text extraction.
+  http.Listen/Use/Next (epoll + HTTP/1.1 keep-alive + SO_REUSEPORT),
+  http.ListenAsync/Stop, crypto.SHA1/Base64Encode/HexDecode,
+  websocket RFC 6455 dynamic wsAccept handshake,
+  ai.GELU/SiLU/Softmax/LeakyReLU/RandU, and claw.CrawlFile inner HTML text.
 
-PARITY NOTES
-------------
-Full TLS 1.3 handshake/AES-128-GCM, HTTP/2 HPACK multiplexing, WebSocket framing,
-neural network backpropagation/.nmod persistence, CSS descendant selectors, and
-preemptive multi-worker async/await scheduling live in nevaarize JIT today.
+TRUE AOT VS JIT-ONLY MATRIX
+---------------------------
+- True AOT native ELF64:
+  * Core language, structs, enums, result<T, E>, T?, try/catch/throw
+  * epoll HTTP/1.1 server (keep-alive, SO_REUSEPORT), basic TCP net sockets
+  * WebSocket RFC 6455 framing + dynamic wsAccept (SHA-1 + Base64)
+  * lock mutexes/atomics/CAS, SHA-1/Hex/Base64/ConstantTimeEqual/randomBytes
+  * Core json, csv, string, math, time, io (incl. AppendFile), system, simd
+  * Core buffer, regex, task, orchestrator, harness, claw, baremetal, ai
+- JIT-only today (fails closed with error[aot.unsupported] in nevaarize build):
+  * TLS 1.3 handshake/AES-128-GCM and HTTP/2 HPACK multiplexing
+  * Modern crypto: Ed25519, P-256, X25519, ChaCha20-Poly1305
+  * Full backtracking regex engine features
+  * Preemptive OS-thread task worker pool scheduling
+  * Subprocess pipe streaming in orchestrator
+  * Neural network backpropagation and .nmod persistence
+  * Full CSS descendant selectors in claw
 
 SEE ALSO
 --------
   docs/spec/aot.md
   docs/pages/aot.html
   nevaarize docs aot --json
+  nevaarize docs module websocket
+  nevaarize docs module task
+  nevaarize docs module lock
 )NVA_DOC";
 }
 
