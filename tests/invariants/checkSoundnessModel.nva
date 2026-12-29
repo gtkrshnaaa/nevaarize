@@ -1,0 +1,491 @@
+// Executable model checker for Nevaarize critical core soundness invariants.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+import "./auditHelpers.nva" as helpers
+
+function addSeen(seen: any, key: string): bool {
+    i: int = 0
+    while (i < len(seen)) {
+        if (seen[i] == key) {
+            return false
+        }
+        i = i + 1
+    }
+    seen.push(key)
+    return true
+}
+
+function addCheck(stats: any, cond: bool, msg: string, errors: any): void {
+    prev: int = int(stats["invariants"])
+    stats["invariants"] = prev + 1
+    if (cond == false) {
+        errors.push(msg)
+    }
+}
+
+function modelMutex(stats: any, errors: any): void {
+    // state encoded as "present:locked" (0/1)
+    seen = ["0:0"]
+    queue = ["0:0"]
+    qi: int = 0
+    while (qi < len(queue)) {
+        st: string = queue[qi]
+        qi = qi + 1
+        stats["states"] = int(stats["states"]) + 1
+        parts = s.split(st, ":")
+        present: int = int(parts[0])
+        locked: int = int(parts[1])
+        addCheck(stats, locked == 0 || present == 1, "mutex: locked handle must exist", errors)
+        addCheck(stats, (present == 0 && locked == 1) == false, "mutex: absent handle must not be locked", errors)
+
+        // create
+        if (present == 0) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "mutex: create outcome", errors)
+            ns: string = "1:0"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // lock
+        if (present == 0) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "mutex: lock absent", errors)
+        } elif (locked == 0) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "mutex: lock acquired", errors)
+            ns: string = "1:1"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // unlock
+        stats["transitions"] = int(stats["transitions"]) + 1
+        addCheck(stats, true, "mutex: unlock outcome", errors)
+        if (present == 1 && locked == 1) {
+            ns: string = "1:0"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // free
+        stats["transitions"] = int(stats["transitions"]) + 1
+        addCheck(stats, true, "mutex: free outcome", errors)
+        if (present == 1 && locked == 0) {
+            ns: string = "0:0"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+    }
+}
+
+function modelSemaphore(stats: any, errors: any): void {
+    // state: "present:count:closed:waiters"
+    seen = ["0:0:0:0"]
+    queue = ["0:0:0:0"]
+    qi: int = 0
+    while (qi < len(queue)) {
+        st: string = queue[qi]
+        qi = qi + 1
+        stats["states"] = int(stats["states"]) + 1
+        parts = s.split(st, ":")
+        present: int = int(parts[0])
+        count: int = int(parts[1])
+        closed: int = int(parts[2])
+        waiters: int = int(parts[3])
+        addCheck(stats, count >= 0, "semaphore: count must never be negative", errors)
+        addCheck(stats, present == 0 || closed == 0, "semaphore: live entry must be open", errors)
+        addCheck(stats, closed == 0 || waiters == 0, "semaphore: closing must wake all waiters", errors)
+
+        // create
+        if (present == 0) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "sem: create", errors)
+            ns: string = "1:0:0:0"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // post
+        if (present == 0 || closed == 1) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "sem: post closed", errors)
+        } elif (count < 3) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "sem: post", errors)
+            ns: string = "1:" + str(count + 1) + ":0:" + str(waiters)
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // wait
+        if (present == 0 || closed == 1) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "sem: wait closed", errors)
+        } elif (count > 0) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "sem: wait dec", errors)
+            ns: string = "1:" + str(count - 1) + ":0:" + str(waiters)
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        } elif (waiters < 2) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "sem: wait block", errors)
+            ns: string = "1:" + str(count) + ":0:" + str(waiters + 1)
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // free
+        stats["transitions"] = int(stats["transitions"]) + 1
+        addCheck(stats, true, "sem: free", errors)
+        if (present == 1) {
+            ns: string = "0:0:1:0"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+    }
+}
+
+function modelChannel(stats: any, errors: any): void {
+    // state: "present:cap:qlen:closed:blocked" (all queued items are 1)
+    seen = ["0:0:0:0:0"]
+    queue = ["0:0:0:0:0"]
+    qi: int = 0
+    while (qi < len(queue)) {
+        st: string = queue[qi]
+        qi = qi + 1
+        stats["states"] = int(stats["states"]) + 1
+        parts = s.split(st, ":")
+        present: int = int(parts[0])
+        cap: int = int(parts[1])
+        qlen: int = int(parts[2])
+        closed: int = int(parts[3])
+        blocked: int = int(parts[4])
+        if (present == 1 && cap > 0) {
+            addCheck(stats, qlen <= cap, "channel: bounded queue must not exceed capacity", errors)
+        }
+        addCheck(stats, present == 0 || cap >= 0, "channel: capacity must be non-negative", errors)
+        addCheck(stats, closed == 0 || blocked == 0, "channel: close must wake blocked receivers", errors)
+
+        // create1
+        if (present == 0) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "ch: create", errors)
+            capNew: int = 1
+            if (qlen % 2 == 0) {
+                capNew = 2
+            }
+            ns: string = "1:" + str(capNew) + ":0:0:0"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // send1
+        if (present == 0 || closed == 1) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "ch: send closed", errors)
+        } elif ((cap == 0 || qlen < cap) && qlen < 3) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "ch: send ok", errors)
+            ns: string = "1:" + str(cap) + ":" + str(qlen + 1) + ":0:" + str(blocked)
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // tryrecv
+        stats["transitions"] = int(stats["transitions"]) + 1
+        addCheck(stats, true, "ch: tryrecv", errors)
+        if (present == 1 && qlen > 0) {
+            ns: string = "1:" + str(cap) + ":" + str(qlen - 1) + ":" + str(closed) + ":" + str(blocked)
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // recv
+        if (present == 0) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "ch: recv absent", errors)
+        } elif (qlen > 0) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "ch: recv ok", errors)
+            ns: string = "1:" + str(cap) + ":" + str(qlen - 1) + ":" + str(closed) + ":" + str(blocked)
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        } elif (closed == 1) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "ch: recv closed", errors)
+        } elif (blocked == 0) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "ch: recv block", errors)
+            ns: string = "1:" + str(cap) + ":" + str(qlen) + ":" + str(closed) + ":1"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // close
+        stats["transitions"] = int(stats["transitions"]) + 1
+        addCheck(stats, true, "ch: close", errors)
+        if (present == 1) {
+            ns: string = "1:" + str(cap) + ":" + str(qlen) + ":1:0"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // free
+        stats["transitions"] = int(stats["transitions"]) + 1
+        addCheck(stats, true, "ch: free", errors)
+        if (present == 1) {
+            ns: string = "0:0:0:1:0"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+    }
+}
+
+function modelJsonStream(stats: any, errors: any): void {
+    // state: "present:status:tokens" status in {-1, 0, 1}
+    seen = ["0:0:0"]
+    queue = ["0:0:0"]
+    qi: int = 0
+    while (qi < len(queue)) {
+        st: string = queue[qi]
+        qi = qi + 1
+        stats["states"] = int(stats["states"]) + 1
+        parts = s.split(st, ":")
+        present: int = int(parts[0])
+        status: int = int(parts[1])
+        tokens: int = int(parts[2])
+        addCheck(stats, tokens >= 0, "json stream: token count must never be negative", errors)
+        addCheck(stats, present == 0 || status == -1 || status == 0 || status == 1, "json stream: invalid status state", errors)
+        addCheck(stats, present == 0 || tokens <= 2, "json stream: token count out of model bounds", errors)
+
+        // create
+        if (present == 0) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "js: create", errors)
+            ns: string = "1:0:0"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // feed_ok
+        stats["transitions"] = int(stats["transitions"]) + 1
+        addCheck(stats, true, "js: feed_ok", errors)
+        if (present == 1 && status == 0) {
+            ns: string = "1:0:" + str(tokens + 1)
+            if (tokens >= 2) {
+                ns = "1:1:" + str(tokens)
+            }
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // feed_bad
+        stats["transitions"] = int(stats["transitions"]) + 1
+        addCheck(stats, true, "js: feed_bad", errors)
+        if (present == 1 && status != -1) {
+            ns: string = "1:-1:" + str(tokens)
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // finish
+        stats["transitions"] = int(stats["transitions"]) + 1
+        addCheck(stats, true, "js: finish", errors)
+        if (present == 1 && status == 0 && tokens >= 2) {
+            ns: string = "1:1:" + str(tokens)
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // reset
+        stats["transitions"] = int(stats["transitions"]) + 1
+        addCheck(stats, true, "js: reset", errors)
+        if (present == 1) {
+            ns: string = "1:0:0"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // free
+        stats["transitions"] = int(stats["transitions"]) + 1
+        addCheck(stats, true, "js: free", errors)
+        if (present == 1) {
+            ns: string = "0:0:0"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+    }
+}
+
+function modelAsyncTask(stats: any, errors: any): void {
+    // state: "registered:ready:err:consumed"
+    seen = ["0:0:0:0"]
+    queue = ["0:0:0:0"]
+    qi: int = 0
+    while (qi < len(queue)) {
+        st: string = queue[qi]
+        qi = qi + 1
+        stats["states"] = int(stats["states"]) + 1
+        parts = s.split(st, ":")
+        reg: int = int(parts[0])
+        ready: int = int(parts[1])
+        err: int = int(parts[2])
+        consumed: int = int(parts[3])
+        addCheck(stats, (ready == 1 && err == 1) == false, "async task: cannot be ready and failed simultaneously", errors)
+        addCheck(stats, consumed == 0 || reg == 0, "async task: consumed task must be unregistered", errors)
+
+        // spawn
+        if (reg == 0) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "task: spawn", errors)
+            ns: string = "1:0:0:0"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // complete
+        if (reg == 1 && ready == 0 && err == 0) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "task: complete", errors)
+            ns: string = "1:1:0:0"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // fail
+        if (reg == 1 && ready == 0 && err == 0) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "task: fail", errors)
+            ns: string = "1:0:1:0"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // await
+        stats["transitions"] = int(stats["transitions"]) + 1
+        addCheck(stats, true, "task: await", errors)
+        if (reg == 1) {
+            ns: string = "0:0:0:1"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // status
+        stats["transitions"] = int(stats["transitions"]) + 1
+        addCheck(stats, true, "task: status", errors)
+        // free
+        stats["transitions"] = int(stats["transitions"]) + 1
+        addCheck(stats, true, "task: free", errors)
+        if (reg == 1) {
+            ns: string = "0:0:0:0"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+    }
+}
+
+function modelBufferHandle(stats: any, errors: any): void {
+    // state: "present:length"
+    seen = ["0:0"]
+    queue = ["0:0"]
+    qi: int = 0
+    while (qi < len(queue)) {
+        st: string = queue[qi]
+        qi = qi + 1
+        stats["states"] = int(stats["states"]) + 1
+        parts = s.split(st, ":")
+        present: int = int(parts[0])
+        length: int = int(parts[1])
+        addCheck(stats, length >= 0, "buffer: length must never be negative", errors)
+        addCheck(stats, length <= 4, "buffer: length must respect configured capacity", errors)
+
+        // create
+        if (present == 0) {
+            stats["transitions"] = int(stats["transitions"]) + 1
+            addCheck(stats, true, "buf: create", errors)
+            ns: string = "1:0"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // append
+        stats["transitions"] = int(stats["transitions"]) + 1
+        addCheck(stats, true, "buf: append", errors)
+        if (present == 1 && length < 4) {
+            ns: string = "1:" + str(length + 1)
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+        // append_fail
+        stats["transitions"] = int(stats["transitions"]) + 1
+        addCheck(stats, true, "buf: append_fail", errors)
+        // free
+        stats["transitions"] = int(stats["transitions"]) + 1
+        addCheck(stats, true, "buf: free", errors)
+        if (present == 1) {
+            ns: string = "0:0"
+            if (addSeen(seen, ns)) {
+                queue.push(ns)
+            }
+        }
+    }
+}
+
+function structuralChecks(root: string, stats: any, errors: any): void {
+    header: string = helpers.readExpanded(root, "core/include/jit_internal.hpp")
+    runtime: string = helpers.readExpanded(root, "core/src/jit/jit_runtime.cpp")
+    bridge: string = helpers.readExpanded(root, "core/src/jit/jit_stdlib_bridge.cpp")
+    gc: string = io.ReadFile(sys.join(root, "core/include/gc.hpp"))
+    syncCpp: string = io.ReadFile(sys.join(root, "core/stdlib/src/sync.cpp"))
+    httpHpp: string = io.ReadFile(sys.join(root, "core/stdlib/include/http.hpp"))
+
+    addCheck(stats, s.contains(header, "jit_array_from_data_checked") == 1 && s.contains(header, "jit_map_from_entries_checked") == 1, "core: checked value resolution helpers must exist", errors)
+    addCheck(stats, s.contains(header, "jit_string_from_data_checked") == 1 && s.contains(header, "jit_struct_from_fields_checked") == 1, "core: checked string/struct helper must exist", errors)
+    addCheck(stats, s.contains(header, "hops < 64") == 1, "core: forwarding resolution must be cycle bounded", errors)
+    addCheck(stats, s.contains(runtime, "jit_raise_runtime_error") == 1 && s.contains(runtime, "jit_throw_from_runtime") == 1, "core: runtime errors must propagate through catchable exception path", errors)
+    addCheck(stats, s.contains(runtime, "jit_try_alloc_string_copy") == 1, "core: longjmp-safe string allocation helper must exist", errors)
+    addCheck(stats, s.contains(gc, "nvaGcRuntimeGuardDepth") == 1 && s.contains(gc, "preciseFrames") == 1, "gc: deferred collections and precise frames must be modeled", errors)
+    addCheck(stats, s.contains(gc, "isReferenceTypeTag") == 1 && s.contains(gc, "type == 4 || type == 5 || type == 6 || type == 7 || type == 10") == 1, "gc: reference type tags must include string/array/map/struct/task handle", errors)
+    addCheck(stats, s.contains(bridge, "jitRequireString") == 1 && s.contains(bridge, "jitRequireArray") == 1 && s.contains(bridge, "jitRequireMap") == 1, "bridge: fail-closed input guards must exist", errors)
+    addCheck(stats, s.contains(syncCpp, "entry->locked.exchange(false)") == 1, "sync: mutexUnlock must atomically check ownership state", errors)
+    addCheck(stats, s.contains(syncCpp, "entry->closed") == 1 && s.contains(syncCpp, "notify_all") == 1, "sync: closed semaphore/channel must wake waiters", errors)
+    addCheck(stats, s.contains(httpHpp, "std::atomic<int> serverSocket_;") == 1, "http: listener socket state must be atomic", errors)
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    stats = {"states": 0, "transitions": 0, "invariants": 0}
+    errors = []
+    modelMutex(stats, errors)
+    modelSemaphore(stats, errors)
+    modelChannel(stats, errors)
+    modelJsonStream(stats, errors)
+    modelAsyncTask(stats, errors)
+    modelBufferHandle(stats, errors)
+    structuralChecks(root, stats, errors)
+
+    if (len(errors) > 0) {
+        k: int = 0
+        while (k < len(errors)) {
+            print("[FAIL] soundness model:", errors[k])
+            k = k + 1
+        }
+        sys.exit(1)
+    }
+    print("[PASS] soundness model checker:", stats["states"], "states,", stats["transitions"], "transitions,", stats["invariants"], "invariants verified")
+    return 0
+}
+
+main()

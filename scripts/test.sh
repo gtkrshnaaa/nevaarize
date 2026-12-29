@@ -443,7 +443,7 @@ case "$MODE" in
         ;;
 
     invariants)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} invariants && ./bin/nevaarize tests/invariants/auditSourceSize.nva && ./bin/nevaarize tests/invariants/auditGcBridges.nva && ./bin/nevaarize tests/invariants/auditBridgeErrorPaths.nva && ./bin/nevaarize tests/invariants/auditRuntimeHandles.nva && python3 tests/invariants/check_soundness_model.py"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} invariants && ./bin/nevaarize tests/invariants/auditSourceSize.nva && ./bin/nevaarize tests/invariants/auditGcBridges.nva && ./bin/nevaarize tests/invariants/auditBridgeErrorPaths.nva && ./bin/nevaarize tests/invariants/auditRuntimeHandles.nva && ./bin/nevaarize tests/invariants/checkSoundnessModel.nva"
         echo "[OK] Mechanical source size, GC, codegen, bridge, runtime handle, and soundness model invariants passed."
         ;;
 
@@ -619,7 +619,7 @@ case "$MODE" in
             ./bin/nevaarize tests/invariants/auditGcBridges.nva
             ./bin/nevaarize tests/invariants/auditBridgeErrorPaths.nva
             ./bin/nevaarize tests/invariants/auditRuntimeHandles.nva
-            python3 tests/invariants/check_soundness_model.py
+            ./bin/nevaarize tests/invariants/checkSoundnessModel.nva
             for f in tests/golden/01_*.nva tests/golden/02_*.nva tests/golden/03_*.nva tests/golden/04_*.nva tests/golden/06_*.nva tests/golden/09_*.nva; do
                 ./bin/nevaarize --verify-jit \"\$f\"
             done
