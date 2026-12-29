@@ -1,0 +1,14 @@
+import stdlib io as io
+import stdlib string as s
+
+function main(): void {
+    chunk: string = s.repeat("x", 65536)
+    i: int = 0
+    while (i < 8) {
+        io.Write(chunk)
+        i = i + 1
+    }
+    io.Write("DONE\n")
+}
+
+main()
