@@ -1,15 +1,16 @@
 // Run the complete example corpus under a selected Nevaarize binary.
+// Supports --bin, --timeout, --limit, --exclude, and --valgrind.
 
 import stdlib io as io
 import stdlib string as s
 import stdlib system as sys
 
-function needsOutput(fp: string): bool {
-    if (s.contains(fp, "/lib/") == 1 || s.contains(fp, "/models/") == 1 || s.contains(fp, "/utils/") == 1 || s.contains(fp, "/engine/") == 1) {
+function needsOutput(path: string): bool {
+    if (s.contains(path, "/lib/") == 1 || s.contains(path, "/models/") == 1 || s.contains(path, "/utils/") == 1 || s.contains(path, "/engine/") == 1) {
         return false
     }
-    raw: string = io.ReadFile(fp)
-    if (s.contains(raw, "print(") == 1 || s.contains(raw, "io.Write(") == 1 || s.contains(raw, "io.Println(") == 1) {
+    text: string = io.ReadFile(path)
+    if (s.contains(text, "print(") == 1 || s.contains(text, "io.Write(") == 1 || s.contains(text, "io.Println(") == 1) {
         return true
     }
     return false
@@ -20,19 +21,35 @@ function main(): int {
     binary: string = sys.join(root, "bin/nevaarize-stress-gc")
     timeoutMs: int = 60000
     limit: int = 0
-    cliArgs = sys.args()
+    useValgrind: bool = false
+    excluded = {}
+
+    args = sys.args()
     ai: int = 0
-    while (ai + 1 < len(cliArgs)) {
-        k: string = cliArgs[ai]
-        v: string = cliArgs[ai + 1]
-        if (k == "--bin") {
-            binary = v
-        } elif (k == "--timeout") {
-            timeoutMs = int(v) * 1000
-        } elif (k == "--limit") {
-            limit = int(v)
+    while (ai < len(args)) {
+        arg: string = str(args[ai])
+        if (arg == "--bin" && ai + 1 < len(args)) {
+            binary = str(args[ai + 1])
+            ai = ai + 2
+        } elif (arg == "--timeout" && ai + 1 < len(args)) {
+            timeoutMs = int(args[ai + 1]) * 1000
+            ai = ai + 2
+        } elif (arg == "--limit" && ai + 1 < len(args)) {
+            limit = int(args[ai + 1])
+            ai = ai + 2
+        } elif (arg == "--exclude" && ai + 1 < len(args)) {
+            ex: string = str(args[ai + 1])
+            if (s.startsWith(ex, "/") == 0) {
+                ex = sys.normalize(sys.join(root, ex))
+            }
+            excluded[ex] = true
+            ai = ai + 2
+        } elif (arg == "--valgrind") {
+            useValgrind = true
+            ai = ai + 1
+        } else {
+            ai = ai + 1
         }
-        ai = ai + 2
     }
     if (s.startsWith(binary, "/") == 0) {
         binary = sys.normalize(sys.join(root, binary))
@@ -42,52 +59,66 @@ function main(): int {
         sys.exit(1)
     }
 
-    exDir: string = sys.join(root, "examples")
-    all = sys.walk(exDir)
+    entries = sys.walk(sys.join(root, "examples"))
     files = []
-    i: int = 0
-    while (i < len(all)) {
-        if (sys.ext(all[i]) == ".nva") {
-            files.push(all[i])
+    ei: int = 0
+    while (ei < len(entries)) {
+        fp: string = str(entries[ei])
+        if (s.startsWith(fp, "/") == 0) {
+            fp = sys.normalize(sys.join(root, fp))
         }
-        i = i + 1
+        if (s.endsWith(fp, ".nva") == 1 && !excluded.has(fp)) {
+            files.push(fp)
+        }
+        ei = ei + 1
     }
-    if (limit > 0 && limit < len(files)) {
+    if (limit > 0 && len(files) > limit) {
         trimmed = []
-        i = 0
-        while (i < limit) {
-            trimmed.push(files[i])
-            i = i + 1
+        li: int = 0
+        while (li < limit) {
+            trimmed.push(files[li])
+            li = li + 1
         }
         files = trimmed
+    }
+    if (len(files) == 0) {
+        print("[x] No example scripts found")
+        sys.exit(1)
     }
 
     passed: int = 0
     failures = []
-    i = 0
-    while (i < len(files)) {
-        fp: string = files[i]
-        r = sys.runProcess(binary, [fp], "", timeoutMs)
-        comb: string = s.trim(str(r["stdout"]) + str(r["stderr"]))
+    fi: int = 0
+    while (fi < len(files)) {
+        fp: string = str(files[fi])
+        prog: string = binary
+        runArgs = [fp]
+        if (useValgrind) {
+            prog = "valgrind"
+            runArgs = ["--leak-check=full", "--error-exitcode=1", "--quiet", binary, fp]
+        }
+        r = sys.runProcess(prog, runArgs, "", timeoutMs)
+        combined: string = s.trim(str(r["stdout"]) + str(r["stderr"]))
         if (int(r["exitCode"]) != 0) {
-            failures.push(fp + ": exit=" + str(r["exitCode"]))
-        } elif (needsOutput(fp) && len(comb) == 0) {
-            failures.push(fp + ": expected non-empty output")
+            failures.push(s.replaceFirst(fp, root + "/", "") + ": exit=" + str(r["exitCode"]))
+        } elif (needsOutput(fp) && len(combined) == 0) {
+            failures.push(s.replaceFirst(fp, root + "/", "") + ": expected non-empty output")
         } else {
             passed = passed + 1
         }
-        if (((i + 1) % 100 == 0) || (i + 1 == len(files))) {
-            print("[*] examples progress:", str(i + 1) + "/" + str(len(files)), "(failures=" + str(len(failures)) + ")")
+        idx: int = fi + 1
+        if (idx % 100 == 0 || idx == len(files)) {
+            print("[*] examples progress:", str(idx) + "/" + str(len(files)), "(failures=" + str(len(failures)) + ")")
         }
-        i = i + 1
+        fi = fi + 1
     }
 
     if (len(failures) > 0) {
         print("[FAIL] examples under", sys.basename(binary) + ":", str(passed) + "/" + str(len(files)), "passed")
-        fi: int = 0
-        while (fi < len(failures) && fi < 25) {
-            print("      ", failures[fi])
-            fi = fi + 1
+        xi: int = 0
+        while (xi < len(failures) && xi < 25) {
+            print("  " + str(failures[xi]))
+            xi = xi + 1
         }
         sys.exit(1)
     }

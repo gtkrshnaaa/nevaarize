@@ -1,0 +1,61 @@
+// G008 Linux x86-64 baremetal stdlib verification suite.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+
+function runEngine(binary: string, script: string, mode: string): string {
+    args = []
+    if (mode == "no-opt") {
+        args.push("--jit-no-opt")
+    } elif (mode == "eval-oracle") {
+        args.push("--eval-oracle")
+    }
+    args.push(script)
+    r = sys.runProcess(binary, args, "", 30000)
+    if (int(r["exitCode"]) != 0) {
+        throw mode + " failed (" + str(r["exitCode"]) + "): " + s.trim(str(r["stderr"]))
+    }
+    return str(r["stdout"])
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    td: string = sys.join(sys.tempDir(), "nva_g008_tests_" + str(sys.pid()))
+    sys.removeAll(td)
+    sys.mkdirAll(td)
+
+    cases = [
+        ["vm_and_typed_regions", "import stdlib baremetal as bm\nfunction main(): void {\n    ps = bm.pageSize()\n    print(ps >= 4096)\n    wxBad = bm.mmap(ps, 7)\n    print(wxBad == -1)\n    h = bm.mmap(ps, 3)\n    print(h > 0)\n    print(bm.regionSize(h) == ps)\n    print(bm.writeByte(h, 0, 202))\n    print(bm.readByte(h, 0))\n    print(bm.writeI32(h, 4, -12345))\n    print(bm.readI32(h, 4))\n    print(bm.writeI32(h, 5, 99))\n    print(bm.writeU32(h, 8, 4000000000))\n    print(bm.readU32(h, 8))\n    print(bm.writeU64(h, 16, 1234567890123))\n    print(bm.readU64(h, 16))\n    print(bm.writeF32(h, 24, 3.5))\n    print(bm.readF32(h, 24))\n    print(bm.writeU64(h, ps, 1))\n    print(bm.madvise(h, 0))\n    print(bm.mprotect(h, 1))\n    print(bm.writeByte(h, 0, 1))\n    print(bm.readByte(h, 0))\n    mfd = bm.memfdCreate(\"g008test\")\n    print(mfd > 0)\n    print(bm.closeFd(mfd))\n    print(bm.munmap(h))\n    print(bm.activeRegions() == 0)\n    print(bm.activeFds() == 0)\n}\nmain()\n"],
+        ["cpu_clock_and_rlimit", "import stdlib baremetal as bm\nfunction main(): void {\n    print(bm.cpuCount() >= 1)\n    print(bm.numaNodes() >= 1)\n    aff = bm.getAffinity()\n    print(len(aff) >= 1)\n    print(bm.setAffinity([aff[0]]))\n    t1 = bm.monotonicNs()\n    t2 = bm.monotonicNs()\n    print(t1 > 0)\n    print(t2 >= t1)\n    r1 = bm.monotonicRawNs()\n    print(r1 > 0)\n    rl = bm.getRlimit(7)\n    print(rl[\"ok\"])\n    print(rl[\"soft\"] != 0)\n}\nmain()\n"],
+        ["kernel_events_and_zero_copy", "import stdlib baremetal as bm\nfunction main(): void {\n    efd = bm.eventfd(0, 0)\n    ep = bm.epollCreate()\n    print(efd > 0)\n    print(ep > 0)\n    print(bm.epollCtl(ep, 1, efd, 1))\n    print(bm.eventfdWrite(efd, 5))\n    ready = bm.epollWait(ep, 100)\n    print(len(ready))\n    print(ready[0] == efd)\n    print(bm.eventfdRead(efd))\n    print(bm.closeFd(ep))\n    print(bm.closeFd(efd))\n    tfd = bm.timerfd(10)\n    print(tfd > 0)\n    print(bm.timerfdDrain(tfd) >= 0)\n    print(bm.closeFd(tfd))\n    sfd = bm.signalfd(10)\n    print(sfd > 0)\n    print(bm.closeFd(sfd))\n    p1 = bm.pipePair()\n    p2 = bm.pipePair()\n    print(len(p1) == 2)\n    print(len(p2) == 2)\n    print(bm.writeFd(p1[1], \"zeroCopyPayload\"))\n    moved = bm.splice(p1[0], p2[1], 15)\n    print(moved)\n    print(bm.readFd(p2[0], 64))\n    bm.closeFd(p1[0])\n    bm.closeFd(p1[1])\n    bm.closeFd(p2[0])\n    bm.closeFd(p2[1])\n    print(bm.activeFds() == 0)\n}\nmain()\n"],
+        ["bulk_memory_clock_and_sendfile", "import stdlib baremetal as bm\nfunction main(): void {\n    ps = bm.pageSize()\n    h = bm.mmap(ps, 3)\n    print(bm.zeroRegion(h))\n    print(bm.fillRegion(h, 0, 16, 65))\n    print(bm.readBytes(h, 0, 4))\n    print(bm.writeBytes(h, 32, \"wireProto\"))\n    print(bm.copyRegion(h, 64, h, 32, 9))\n    print(bm.readBytes(h, 64, 9))\n    print(bm.writeI64(h, 128, -987654321012))\n    print(bm.readI64(h, 128))\n    print(bm.writeF64(h, 136, 3.1415926535))\n    print(bm.readF64(h, 136) > 3.14)\n    print(bm.munmap(h))\n    print(bm.cpuCacheLine() >= 16)\n    print(bm.yieldCpu())\n    print(bm.realtimeNs() > 0)\n    print(bm.sleepNs(1000000))\n    print(bm.errnoName(0))\n    print(bm.lastErrno() >= 0)\n    mfd = bm.memfdCreate(\"sfTest\")\n    p = bm.pipePair()\n    print(bm.ftruncateFd(mfd, 16))\n    print(bm.writeFd(mfd, \"helloZeroCopy!\"))\n    print(bm.lseekFd(mfd, 0, 0))\n    sent = bm.sendfile(p[1], mfd, 14)\n    print(sent)\n    print(bm.readFd(p[0], 32))\n    bm.closeFd(mfd)\n    bm.closeFd(p[0])\n    bm.closeFd(p[1])\n    print(bm.activeRegions() == 0)\n    print(bm.activeFds() == 0)\n}\nmain()\n"]
+    ]
+
+    passed: int = 0
+    total: int = len(cases)
+    ci: int = 0
+    while (ci < len(cases)) {
+        item = cases[ci]
+        name: string = str(item[0])
+        script: string = sys.join(td, name + ".nva")
+        io.WriteFile(script, str(item[1]))
+        jitOut: string = runEngine(binary, script, "jit")
+        nooptOut: string = runEngine(binary, script, "no-opt")
+        evalOut: string = runEngine(binary, script, "eval-oracle")
+        if (jitOut != nooptOut || jitOut != evalOut) {
+            print("[FAIL]", name, "engine output mismatch")
+            sys.removeAll(td)
+            sys.exit(1)
+        }
+        print("[PASS]", name, "(jit == no-opt == eval-oracle)")
+        passed = passed + 1
+        ci = ci + 1
+    }
+    sys.removeAll(td)
+    print("[SUMMARY] G008 baremetal suite:", str(passed) + "/" + str(total))
+    return 0
+}
+
+main()

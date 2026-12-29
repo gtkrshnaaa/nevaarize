@@ -1,0 +1,63 @@
+// G007 native Linux scripting and automation stdlib verification suite.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+
+function runEngine(binary: string, script: string, mode: string): string {
+    args = []
+    if (mode == "no-opt") {
+        args.push("--jit-no-opt")
+    } elif (mode == "eval-oracle") {
+        args.push("--eval-oracle")
+    }
+    args.push(script)
+    r = sys.runProcess(binary, args, "", 30000)
+    if (int(r["exitCode"]) != 0) {
+        throw mode + " failed (" + str(r["exitCode"]) + "): " + s.trim(str(r["stderr"]))
+    }
+    return str(r["stdout"])
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    td: string = sys.join(sys.tempDir(), "nva_g007_tests_" + str(sys.pid()))
+    sys.removeAll(td)
+    sys.mkdirAll(td)
+
+    cases = [
+        ["path_helpers", "import stdlib system as sys\nfunction main(): void {\n    print(sys.join(\"/tmp/a\", \"b/c.txt\"))\n    print(sys.join(\"/tmp/a\", \"/abs/file.nva\"))\n    print(sys.dirname(\"/tmp/foo/bar.nva\"))\n    print(sys.dirname(\"bar.nva\"))\n    print(sys.basename(\"/tmp/foo/bar.nva\"))\n    print(sys.ext(\"/tmp/foo/bar.nva\"))\n    print(sys.ext(\"/tmp/foo/.hidden\"))\n    print(sys.normalize(\"/tmp//a/./b/../c.txt\"))\n    print(sys.abs(\"docs/index.html\"))\n}\nmain()\n"],
+        ["fs_and_glob", "import stdlib system as sys\nfunction main(): void {\n    base = sys.join(sys.tempDir(), \"nvaG007FsTest\")\n    sys.removeAll(base)\n    sys.mkdirAll(sys.join(base, \"sub/deep\"))\n    f1 = sys.join(base, \"sub/one.nva\")\n    f2 = sys.join(base, \"sub/deep/two.nva\")\n    f3 = sys.join(base, \"note.txt\")\n    print(sys.writeAtomic(f1, \"line1\\nline2\\r\\nline3\"))\n    print(sys.writeAtomic(f2, \"deep\"))\n    print(sys.writeAtomic(f3, \"text\"))\n    print(sys.exists(f1))\n    print(sys.exists(sys.join(base, \"missing.nva\")))\n    lines = sys.readLines(f1)\n    print(len(lines))\n    print(lines[1])\n    cp = sys.join(base, \"copied.nva\")\n    print(sys.copy(f1, cp))\n    mv = sys.join(base, \"moved.nva\")\n    print(sys.move(cp, mv))\n    print(sys.exists(cp))\n    print(sys.exists(mv))\n    tf = sys.tempFile(\"nvag007\")\n    print(sys.exists(tf))\n    print(sys.remove(tf))\n    nvas = sys.glob(sys.join(base, \"**/*.nva\"))\n    print(len(nvas))\n    walked = sys.walk(base)\n    print(len(walked))\n    sys.removeAll(base)\n}\nmain()\n"],
+        ["string_format_and_template", "import stdlib string as st\nfunction main(): void {\n    print(st.format(\"name={} count={} ok={} rate={}\", [\"nva\", 7, true, 1.5]))\n    print(st.format(\"{1}-{0} {{raw}}\", [\"b\", \"a\"]))\n    print(st.format(\"keep={}\", []))\n    print(st.template(\"host={{host}} port={{ port }} missing={{unknown}}\", {\"host\": \"127.0.0.1\", \"port\": 8080}))\n}\nmain()\n"],
+        ["cli_parse_args", "import stdlib system as sys\nfunction main(): void {\n    p = sys.parseArgs([\"--verbose\", \"--no-color\", \"--out=out.log\", \"-qh\", \"src.nva\", \"--\", \"--literal\"])\n    print(p[\"help\"])\n    print(p[\"error\"])\n    print(len(p[\"positionals\"]))\n    print(p[\"positionals\"][0])\n    print(p[\"positionals\"][1])\n    print(p[\"flags\"][\"verbose\"])\n    print(p[\"flags\"][\"color\"])\n    print(p[\"flags\"][\"out\"])\n    print(p[\"flags\"][\"q\"])\n    bad = sys.parseArgs([\"--=oops\"])\n    print(len(bad[\"error\"]) > 0)\n}\nmain()\n"],
+        ["cli_parse_command_and_help", "import stdlib system as sys\nfunction main(): void {\n    specs = {\"serve\": \"Start HTTP server\", \"make\": \"Generate project files\", \"status\": \"Inspect runtime state\"}\n    p = sys.parseCommand([\"serve\", \"app\", \"--port\", \"8080\", \"--mode=prod\", \"--no-reload\", \"-v\", \"--\", \"--raw\"], specs)\n    print(p[\"command\"])\n    print(p[\"known\"])\n    print(p[\"help\"])\n    print(p[\"error\"])\n    print(len(p[\"args\"]))\n    print(p[\"args\"][0])\n    print(p[\"args\"][1])\n    print(p[\"flags\"][\"port\"])\n    print(p[\"flags\"][\"mode\"])\n    print(p[\"flags\"][\"reload\"])\n    print(p[\"flags\"][\"v\"])\n    unk = sys.parseCommand([\"bogus\"], specs)\n    print(unk[\"known\"])\n    print(len(unk[\"error\"]) > 0)\n    hlp = sys.parseCommand([\"--help\"], specs)\n    print(hlp[\"help\"])\n    print(hlp[\"error\"])\n    text = sys.formatHelp(\"tool\", \"Example CLI utility\", specs)\n    print(len(text) > 0)\n}\nmain()\n"],
+        ["process_capture_and_timeout", "import stdlib system as sys\nfunction main(): void {\n    r = sys.capture(\"/bin/sh\", [\"-c\", \"printf hello; printf warn >&2; exit 0\"], 2000)\n    print(r[\"exitCode\"])\n    print(r[\"stdout\"])\n    print(r[\"stderr\"])\n    print(r[\"timedOut\"])\n    fail = sys.capture(\"/bin/sh\", [\"-c\", \"exit 9\"], 2000)\n    print(fail[\"exitCode\"])\n    slow = sys.capture(\"/bin/sh\", [\"-c\", \"sleep 2\"], 120)\n    print(slow[\"timedOut\"])\n    print(slow[\"exitCode\"])\n}\nmain()\n"]
+    ]
+
+    passed: int = 0
+    total: int = len(cases)
+    ci: int = 0
+    while (ci < len(cases)) {
+        item = cases[ci]
+        name: string = str(item[0])
+        script: string = sys.join(td, name + ".nva")
+        io.WriteFile(script, str(item[1]))
+        jitOut: string = runEngine(binary, script, "jit")
+        nooptOut: string = runEngine(binary, script, "no-opt")
+        evalOut: string = runEngine(binary, script, "eval-oracle")
+        if (jitOut != nooptOut || jitOut != evalOut) {
+            print("[FAIL]", name, "engine output mismatch")
+            sys.removeAll(td)
+            sys.exit(1)
+        }
+        print("[PASS]", name, "(jit == no-opt == eval-oracle)")
+        passed = passed + 1
+        ci = ci + 1
+    }
+    sys.removeAll(td)
+    print("[SUMMARY] G007 scripting suite:", str(passed) + "/" + str(total))
+    return 0
+}
+
+main()

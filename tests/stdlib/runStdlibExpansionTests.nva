@@ -1,0 +1,159 @@
+// Verify production stdlib expansion across lock, crypto, JSON, time, and durable IO.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+
+function runParity(binary: string, name: string, script: string, marker: string, envPairs: any): bool {
+    modes = [
+        ["jit", []],
+        ["no-opt", ["--jit-no-opt"]],
+        ["eval", ["--eval-oracle"]]
+    ]
+    outputs = []
+    mi: int = 0
+    while (mi < len(modes)) {
+        mode = modes[mi]
+        modeName: string = str(mode[0])
+        flags = mode[1]
+        args = []
+        ei: int = 0
+        while (ei < len(envPairs)) {
+            args.push(str(envPairs[ei]))
+            ei = ei + 1
+        }
+        args.push(binary)
+        fi: int = 0
+        while (fi < len(flags)) {
+            args.push(str(flags[fi]))
+            fi = fi + 1
+        }
+        args.push(script)
+        r = sys.runProcess("/usr/bin/env", args, "", 30000)
+        out: string = str(r["stdout"])
+        err: string = str(r["stderr"])
+        if (int(r["exitCode"]) != 0 || s.contains(out, marker) == 0 || s.contains(out + err, "[FAIL]") == 1) {
+            print("[FAIL]", name, "mode=", modeName, "rc=", r["exitCode"])
+            return false
+        }
+        outputs.push(out)
+        mi = mi + 1
+    }
+    if (outputs[0] != outputs[1] || outputs[0] != outputs[2]) {
+        print("[FAIL]", name, "stdout diverged across execution modes")
+        return false
+    }
+    print("[PASS]", name)
+    return true
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    cliArgs = sys.args()
+    if (len(cliArgs) >= 2 && cliArgs[0] == "--bin") {
+        binary = str(cliArgs[1])
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    stDir: string = sys.join(root, "tests/stdlib")
+    atomicPath: string = "/tmp/nva_stdlib_atomic_file.txt"
+    if (sys.fileExists(atomicPath) == 1) {
+        sys.remove(atomicPath)
+    }
+    staleFiles = sys.glob("/tmp/nva_stdlib_atomic_file.txt.tmp.*")
+    si: int = 0
+    while (si < len(staleFiles)) {
+        sys.remove(str(staleFiles[si]))
+        si = si + 1
+    }
+
+    passed: int = 0
+    total: int = 10
+    if (runParity(binary, "sync read-write locks and wait groups work across execution modes", sys.join(stDir, "syncPrimitives.nva"), "[PASS] syncPrimitives", [])) {
+        passed = passed + 1
+    }
+    if (runParity(binary, "ChaCha20-Poly1305 RFC 8439 vector, roundtrip, and tamper rejection", sys.join(stDir, "cryptoAead.nva"), "[PASS] cryptoAead", [])) {
+        passed = passed + 1
+    }
+    if (runParity(binary, "SHA-512, HMAC-SHA-512, PBKDF2-SHA-512, HKDF-SHA-256, and base64url vectors", sys.join(stDir, "cryptoStandards.nva"), "[PASS] cryptoStandards", [])) {
+        passed = passed + 1
+    }
+    if (runParity(binary, "RFC 6901 JSON Pointer vectors, errors, and RFC 7396 Merge Patch vectors", sys.join(stDir, "jsonPatch.nva"), "[PASS] jsonPatch", ["NEVAARIZE_JSON_MAX_DEPTH=3"])) {
+        passed = passed + 1
+    }
+    if (runParity(binary, "ISO-8601 UTC parsing, offsets, leap days, formatting, and rejection", sys.join(stDir, "timeIso8601.nva"), "[PASS] timeIso8601", [])) {
+        passed = passed + 1
+    }
+    if (runParity(binary, "atomic durable file write and overwrite semantics", sys.join(stDir, "atomicWrite.nva"), "[PASS] atomicWrite", [])) {
+        passed = passed + 1
+    }
+    leftovers = sys.glob("/tmp/nva_stdlib_atomic_file.txt.tmp.*")
+    if (sys.fileExists(atomicPath) != 1 && len(leftovers) == 0) {
+        passed = passed + 1
+        print("[PASS] atomic write cleans up final and temporary files")
+    } else {
+        print("[FAIL] atomic write cleans up final and temporary files")
+    }
+    if (runParity(binary, "atomic write fails closed when filesystem capabilities are dropped", sys.join(stDir, "atomicWriteDenied.nva"), "[PASS] atomicWriteDenied", ["NEVAARIZE_CAPABILITY_MASK=0"])) {
+        passed = passed + 1
+    }
+
+    fixtures = [
+        "syncPrimitives.nva", "cryptoAead.nva", "cryptoStandards.nva",
+        "jsonPatch.nva", "jsonProperties.nva", "timeIso8601.nva",
+        "atomicWrite.nva", "atomicWriteDenied.nva"
+    ]
+    gOk: bool = true
+    fi: int = 0
+    while (fi < len(fixtures)) {
+        g = sys.runProcess(binary, ["-grammar", sys.join(stDir, str(fixtures[fi]))], "", 30000)
+        gOut: string = str(g["stdout"])
+        if (int(g["exitCode"]) != 0 || s.contains(gOut, "0 errors") == 0 || s.contains(gOut + str(g["stderr"]), "error [") == 1) {
+            print("[FAIL] grammar:", fixtures[fi])
+            gOk = false
+        }
+        fi = fi + 1
+    }
+    if (gOk) {
+        passed = passed + 1
+        print("[PASS] grammar validator accepts expanded stdlib fixtures")
+    }
+
+    lockDocPath: string = sys.join(root, "docs/stdlib/lock.md")
+    if (sys.fileExists(lockDocPath) != 1) {
+        lockDocPath = sys.join(root, "docs/stdlib/sync.md")
+    }
+    lockDoc: string = io.ReadFile(lockDocPath)
+    cryptoDoc: string = io.ReadFile(sys.join(root, "docs/stdlib/crypto.md"))
+    jsonDoc: string = io.ReadFile(sys.join(root, "docs/stdlib/json.md"))
+    ioDoc: string = io.ReadFile(sys.join(root, "docs/stdlib/io.md"))
+    timeDoc: string = io.ReadFile(sys.join(root, "docs/stdlib/time.md"))
+    readme: string = io.ReadFile(sys.join(root, "README.md"))
+    docsOk: bool = false
+    if (s.contains(lockDoc, "rwlockCreate") == 1 && s.contains(lockDoc, "waitGroupCreate") == 1 && s.contains(cryptoDoc, "ChaCha20Poly1305Encrypt") == 1 && s.contains(cryptoDoc, "ChaCha20Poly1305Decrypt") == 1 && s.contains(cryptoDoc, "SHA512Hex") == 1 && s.contains(cryptoDoc, "HKDFSHA256") == 1 && s.contains(cryptoDoc, "Base64UrlEncode") == 1 && s.contains(jsonDoc, "PointerGet") == 1 && s.contains(jsonDoc, "MergePatch") == 1 && s.contains(timeDoc, "parseIso8601") == 1 && s.contains(timeDoc, "formatIso8601") == 1 && s.contains(ioDoc, "WriteFileAtomic") == 1 && s.contains(readme, "WriteFileAtomic") == 1 && s.contains(readme, "PointerGet") == 1 && s.contains(readme, "MergePatch") == 1) {
+        docsOk = true
+    }
+    if (docsOk) {
+        passed = passed + 1
+        print("[PASS] canonical stdlib docs and README document new methods")
+    } else {
+        print("[FAIL] canonical stdlib docs and README document new methods")
+    }
+
+    print("Summary:", str(passed) + "/" + str(total), "stdlib expansion checks passed")
+    if (passed == total) {
+        print("[PASS] stdlib expansion suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()
