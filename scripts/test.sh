@@ -368,7 +368,7 @@ case "$MODE" in
         ;;
 
     docs)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/docs/run_docs_tests.py --bin ./bin/nevaarize && ./bin/nevaarize tests/docs/runLanguageHygiene.nva"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && ./bin/nevaarize tests/docs/runDocsTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/docs/runLanguageHygiene.nva"
         echo "[OK] Terminal documentation verification passed."
         ;;
 
@@ -579,7 +579,7 @@ case "$MODE" in
             python3 tests/runner.py --bin ./bin/nevaarize-stress-gc --suite golden --suite negative --suite torture
             python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite negative --suite torture
             python3 tests/runner.py --bin ./bin/nevaarize-ubsan --suite golden --suite negative --suite torture
-            python3 tests/docs/run_docs_tests.py --bin ./bin/nevaarize
+            ./bin/nevaarize tests/docs/runDocsTests.nva --bin ./bin/nevaarize
             ./bin/nevaarize tests/docs/runLanguageHygiene.nva
             python3 tests/goals/audit_goals.py
             python3 tests/goals/test_audit_goals.py

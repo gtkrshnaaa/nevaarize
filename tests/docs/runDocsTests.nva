@@ -1,0 +1,226 @@
+// Deterministic verification for the terminal docs command and module references.
+
+import stdlib io as io
+import stdlib json as j
+import stdlib string as s
+import stdlib system as sys
+
+function checkOutputHygiene(text: string): string {
+    emDash: string = s.fromCodePoint(8212)
+    if (s.contains(text, emDash) == 1) {
+        return "output contains forbidden em dash character"
+    }
+    if (len(text) > 0 && s.endsWith(text, "\n") == 0) {
+        return "output does not end with newline"
+    }
+    return ""
+}
+
+function runDocs(bin: string, args: any) {
+    return sys.runProcess(bin, args, "", 20000)
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    bin: string = sys.join(root, "bin/nevaarize")
+    cliArgs = sys.args()
+    if (len(cliArgs) >= 2 && cliArgs[0] == "--bin") {
+        bin = cliArgs[1]
+    }
+    if (sys.fileExists(bin) != 1) {
+        print("[x] Binary not found:", bin)
+        sys.exit(1)
+    }
+
+    expectedTopics = [
+        "overview", "getting-started", "cli", "language", "types",
+        "stdlib", "security", "environment", "testing", "internals",
+        "aot", "development", "examples", "troubleshooting"
+    ]
+    topicMarkers = [
+        "NEVAARIZE OVERVIEW", "GETTING STARTED", "COMMAND-LINE INTERFACE",
+        "LANGUAGE REFERENCE", "TYPE SYSTEM AND MEMORY MODEL", "STANDARD LIBRARY",
+        "SECURITY AND SAFETY MODEL", "ENVIRONMENT AND RESOURCE POLICY",
+        "TESTING AND VERIFICATION", "INTERNALS AND ARCHITECTURE",
+        "AOT ELF64 COMPILER", "DEVELOPMENT WORKFLOW",
+        "EXAMPLES AND SAMPLES", "TROUBLESHOOTING AND DIAGNOSTICS"
+    ]
+    expectedModules = [
+        "ai", "baremetal", "buffer", "claw", "crypto", "csv", "harness",
+        "http", "io", "json", "lock", "math", "net", "orchestrator",
+        "regex", "simd", "string", "system", "task", "time", "websocket"
+    ]
+
+    passed: int = 0
+    failed: int = 0
+    total: int = 0
+
+    // 1. docs index
+    res = runDocs(bin, ["docs"])
+    total = total + 1
+    hyg: string = checkOutputHygiene(res["stdout"] + res["stderr"])
+    if (int(res["exitCode"]) == 0 && len(hyg) == 0) {
+        passed = passed + 1
+        print("[PASS] docs index exit and hygiene")
+    } else {
+        failed = failed + 1
+        print("[FAIL] docs index exit and hygiene:", hyg)
+    }
+
+    // 2. docs index lists all 14 topics and 21 modules
+    total = total + 1
+    indexOut: string = res["stdout"]
+    missingItems = []
+    i: int = 0
+    while (i < len(expectedTopics)) {
+        if (s.contains(indexOut, expectedTopics[i]) == 0) {
+            missingItems.push(expectedTopics[i])
+        }
+        i = i + 1
+    }
+    i = 0
+    while (i < len(expectedModules)) {
+        if (s.contains(indexOut, expectedModules[i]) == 0) {
+            missingItems.push(expectedModules[i])
+        }
+        i = i + 1
+    }
+    if (len(missingItems) == 0 && s.contains(indexOut, "nevaarize docs module <name>") == 1) {
+        passed = passed + 1
+        print("[PASS] docs index lists all 14 topics, 21 modules, and commands")
+    } else {
+        failed = failed + 1
+        print("[FAIL] docs index missing items:", s.join(missingItems, ", "))
+    }
+
+    // 3. docs list matches index
+    listRes = runDocs(bin, ["docs", "list"])
+    total = total + 1
+    if (int(listRes["exitCode"]) == 0 && listRes["stdout"] == indexOut) {
+        passed = passed + 1
+        print("[PASS] docs list matches index output")
+    } else {
+        failed = failed + 1
+        print("[FAIL] docs list matches index output")
+    }
+
+    // 4. docs --json valid JSON
+    jsonRes = runDocs(bin, ["docs", "--json"])
+    total = total + 1
+    if (int(jsonRes["exitCode"]) == 0 && j.IsValid(jsonRes["stdout"]) == 1) {
+        passed = passed + 1
+        print("[PASS] docs --json emits valid JSON")
+    } else {
+        failed = failed + 1
+        print("[FAIL] docs --json emits valid JSON")
+    }
+
+    // 5. All 14 topics exit 0 and contain expected marker
+    i = 0
+    while (i < len(expectedTopics)) {
+        tName: string = expectedTopics[i]
+        tMark: string = topicMarkers[i]
+        tr = runDocs(bin, ["docs", tName])
+        total = total + 1
+        thyg: string = checkOutputHygiene(tr["stdout"] + tr["stderr"])
+        if (int(tr["exitCode"]) == 0 && len(thyg) == 0 && s.contains(tr["stdout"], tMark) == 1) {
+            passed = passed + 1
+        } else {
+            failed = failed + 1
+            print("[FAIL] docs topic:", tName, thyg)
+        }
+        i = i + 1
+    }
+    print("[PASS] verified", len(expectedTopics), "topic guides")
+
+    // 6. All 21 stdlib modules have canonical docs/stdlib/<m>.md and respond to docs module <m>
+    i = 0
+    modFail: int = 0
+    while (i < len(expectedModules)) {
+        mName: string = expectedModules[i]
+        mdPath: string = sys.join(root, "docs/stdlib/" + mName + ".md")
+        total = total + 1
+        mr = runDocs(bin, ["docs", "module", mName])
+        mhyg: string = checkOutputHygiene(mr["stdout"] + mr["stderr"])
+        if (sys.fileExists(mdPath) == 1 && int(mr["exitCode"]) == 0 && len(mhyg) == 0 && len(mr["stdout"]) > 40) {
+            passed = passed + 1
+        } else {
+            failed = failed + 1
+            modFail = modFail + 1
+            print("[FAIL] docs module:", mName, "exists=", sys.fileExists(mdPath), "rc=", mr["exitCode"], mhyg)
+        }
+        i = i + 1
+    }
+    if (modFail == 0) {
+        print("[PASS] canonical docs/stdlib pages and docs module lookup pass for all 21 modules")
+    }
+
+    // 7. docs search returns valid JSON
+    sr = runDocs(bin, ["docs", "search", "websocket", "--json"])
+    total = total + 1
+    if (int(sr["exitCode"]) == 0 && j.IsValid(sr["stdout"]) == 1 && s.contains(sr["stdout"], "websocket") == 1) {
+        passed = passed + 1
+        print("[PASS] docs search websocket --json valid and matched")
+    } else {
+        failed = failed + 1
+        print("[FAIL] docs search websocket --json")
+    }
+
+    // 8. docs all prints complete manual
+    ar = runDocs(bin, ["docs", "all"])
+    total = total + 1
+    if (int(ar["exitCode"]) == 0 && len(ar["stdout"]) > 50000) {
+        passed = passed + 1
+        print("[PASS] docs all prints complete embedded manual: bytes=" + str(len(ar["stdout"])))
+    } else {
+        failed = failed + 1
+        print("[FAIL] docs all incomplete")
+    }
+
+    // 9. docs module without name exits 1 and lists 21 modules
+    nr = runDocs(bin, ["docs", "module"])
+    total = total + 1
+    if (int(nr["exitCode"]) == 1 && s.contains(nr["stdout"], "Standard library modules (21):") == 1) {
+        passed = passed + 1
+        print("[PASS] docs module without name lists 21 modules and exits 1")
+    } else {
+        failed = failed + 1
+        print("[FAIL] docs module without name")
+    }
+
+    // 10. sitemap and data-code-copy check for HTML pages
+    sitemap: string = io.ReadFile(sys.join(root, "docs/sitemap.xml"))
+    htmlPages = sys.glob("docs/pages/*.html")
+    total = total + 1
+    pageIssues = []
+    i = 0
+    while (i < len(htmlPages)) {
+        hp: string = htmlPages[i]
+        bn: string = sys.basename(hp)
+        if (s.contains(sitemap, "pages/" + bn) == 0) {
+            pageIssues.push(hp + ": missing from docs/sitemap.xml")
+        }
+        hText: string = io.ReadFile(sys.join(root, hp))
+        if (s.contains(hText, "<pre") == 1 && s.contains(hText, "data-code-copy") == 0) {
+            pageIssues.push(hp + ": missing data-code-copy")
+        }
+        i = i + 1
+    }
+    if (len(pageIssues) == 0) {
+        passed = passed + 1
+        print("[PASS] all docs/pages/*.html listed in sitemap and include data-code-copy")
+    } else {
+        failed = failed + 1
+        print("[FAIL] docs HTML checks:", s.join(pageIssues, "; "))
+    }
+
+    print("Summary:", str(passed) + "/" + str(total), "docs checks passed")
+    if (failed == 0) {
+        print("[PASS] docs test suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()
