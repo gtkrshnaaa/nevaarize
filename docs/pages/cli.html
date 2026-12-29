@@ -177,6 +177,8 @@ nevaarize dap</code></pre>
 <tr><td><code>-h</code>, <code>--help</code></td><td>Print the short CLI usage summary and exit <code>0</code>.</td></tr>
 <tr><td><code>-v</code>, <code>--version</code></td><td>Print compiler version and build identity and exit <code>0</code>.</td></tr>
 <tr><td><code>-i</code>, <code>--interactive</code>, <code>--repl</code>, <code>-repl</code></td><td>Start the native JIT interactive REPL.</td></tr>
+<tr><td><code>-e</code>, <code>--eval</code>, <code>-c &lt;code&gt; [args...]</code></td><td>Execute an inline Nevaarize source string directly (no temp file needed). Brace-delimited blocks make single-line shell scripts safe; trailing arguments are forwarded to <code>system.args()</code>.</td></tr>
+<tr><td><code>- [args...]</code></td><td>Read and execute Nevaarize source code from stdin (pipe or heredoc <code>nevaarize - &lt;&lt; 'NVA'</code>). Skips top-level JIT cache files.</td></tr>
 <tr><td><code>-grammar &lt;path&gt; [path...]</code></td><td>Run the static validator on files or directories. Directories are walked recursively for <code>.nva</code> files. Prints diagnostics and summary counts; exits <code>1</code> when any error is found.</td></tr>
 <tr><td><code>--jit-no-opt</code></td><td>Execute with JIT specializations disabled as a conservative baseline.</td></tr>
 <tr><td><code>--eval-oracle</code></td><td>Execute with the native C++26 reference AST evaluator instead of the JIT.</td></tr>

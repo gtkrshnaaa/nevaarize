@@ -82,6 +82,20 @@ Script arguments after the script path are forwarded to the program:
 
 Inside the script, `system.args()` and `system.argv()` return the arguments after the script path.
 
+## Inline One-Liners and Stdin (Shell Automation)
+
+Because Nevaarize uses braces `{ ... }` instead of significant indentation, single-line scripts run safely with `-e`, `--eval`, or `-c` (no temp file required), and multi-line scripts run directly from stdin with `-`:
+
+```bash
+./bin/nevaarize -e 's = 0; i = 0; while (i < 10) { s = s + i; i = i + 1 }; print(s)'
+./bin/nevaarize -c 'import stdlib system as sys; print(sys.args())' foo bar
+printf 'print("ok:", 6 * 7)\n' | ./bin/nevaarize -
+./bin/nevaarize - << 'NVA'
+import stdlib json as j
+print(j.Stringify({"ok": true}))
+NVA
+```
+
 ## Interactive REPL
 
 ```bash

@@ -308,6 +308,24 @@ OPTIONS
   -i, --interactive, --repl, -repl
       Start the native JIT interactive REPL.
 
+  -e, --eval, -c <code> [args...]
+      Execute an inline Nevaarize source string directly without creating a
+      temporary file. Because Nevaarize blocks are brace-delimited (not
+      indentation-sensitive), single-line automation scripts with semicolons
+      and braces run safely from bash:
+        nevaarize -e 's = 0; i = 0; while (i < 10) { s = s + i; i = i + 1 }; print(s)'
+        nevaarize -c 'import stdlib system as sys; print(sys.args())' foo bar
+      Trailing arguments are forwarded to system.args().
+
+  - [args...]
+      Read and execute Nevaarize source code from stdin (pipe or heredoc):
+        printf 'print("ok:", 6 * 7)\n' | nevaarize -
+        nevaarize - << 'NVA'
+        import stdlib json as j
+        print(j.Stringify({"ok": true}))
+        NVA
+      Inline (<eval>) and stdin (<stdin>) runs skip top-level JIT cache files.
+
   -grammar <path> [path...]
       Run the static validator on files or directories. Directories are walked
       recursively for .nva files. Prints diagnostics plus summary counts and
