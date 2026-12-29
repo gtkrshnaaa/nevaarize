@@ -206,7 +206,8 @@ NEVAARIZE_HOT_CODE int runScript(const std::string& scriptPath, bool disableOpt 
         }
         jit.setSourceDir(scriptDir);
         auto compiledFn = jit.compile(*ast);
-        if (!disableOpt && !useEvalOracle && !runIrOpt) {
+        if (!disableOpt && !useEvalOracle && !runIrOpt &&
+            scriptPath != "<eval>" && scriptPath != "<stdin>" && scriptPath != "<embedded>") {
             jit.saveTopLevelCache(scriptPath);
         }
         jit.execute(compiledFn);
@@ -526,6 +527,8 @@ __attribute__((noinline)) void printUsage(const char* program) {
     nevaarize::console::out << "  -h, --help        Show this help message" << nevaarize::console::endl;
     nevaarize::console::out << "  -v, --version     Show version information" << nevaarize::console::endl;
     nevaarize::console::out << "  -i, --interactive Start interactive REPL session" << nevaarize::console::endl;
+    nevaarize::console::out << "  -e, --eval, -c C  Execute inline Nevaarize source string C" << nevaarize::console::endl;
+    nevaarize::console::out << "  -                 Read and execute Nevaarize source from stdin" << nevaarize::console::endl;
     nevaarize::console::out << "  fmt [--check] <file...> Format source files deterministically" << nevaarize::console::endl;
     nevaarize::console::out << "  build <file.nva> -o <out> Compile standalone Linux x86-64 ELF64 binary (-to alias, --aot-pure|--aot-bundle)" << nevaarize::console::endl;
     nevaarize::console::out << "  release <sign|public-key|verify> Ed25519 signed release operations" << nevaarize::console::endl;
@@ -691,6 +694,33 @@ NEVAARIZE_HOT_CODE int main(int argc, char* argv[]) {
             std::vector<std::string> releaseArgs;
             for (int j = i + 1; j < argc; ++j) releaseArgs.emplace_back(argv[j]);
             return runReleaseCli(releaseArgs, argv[0]);
+        }
+        if (scriptPath.empty() && (arg == "-e" || arg == "--eval" || arg == "-c")) {
+            if (i + 1 >= argc) {
+                nevaarize::console::err << "Error: " << arg << " requires a source code argument" << nevaarize::console::endl;
+                return 1;
+            }
+            g_embeddedPayloadSource = argv[++i];
+            scriptPath = "<eval>";
+            continue;
+        }
+        if (scriptPath.empty() && arg == "-") {
+            std::string stdinSrc;
+            char buf[8192];
+            for (;;) {
+                ssize_t n = ::read(STDIN_FILENO, buf, sizeof(buf));
+                if (n > 0) {
+                    stdinSrc.append(buf, static_cast<size_t>(n));
+                } else if (n == 0) {
+                    break;
+                } else if (errno != EINTR) {
+                    nevaarize::console::err << "Error: failed reading script from stdin" << nevaarize::console::endl;
+                    return 1;
+                }
+            }
+            g_embeddedPayloadSource = std::move(stdinSrc);
+            scriptPath = "<stdin>";
+            continue;
         }
         if (scriptPath.empty() && arg == "dap") {
             if (i + 1 != argc) {
