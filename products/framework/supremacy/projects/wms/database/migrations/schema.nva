@@ -1,4 +1,42 @@
-// WMS collection schema definitions.
+// Declarative WMS table blueprints powered by engine/schema.nva.
+
+import "../../engine/schema.nva" as s
+
+function itemsBlueprint(): any {
+    t: any = s.blueprint("items")
+    t = s.id(t)
+    t = s.stringCol(t, "sku")
+    t = s.unique(t)
+    t = s.stringCol(t, "name")
+    t = s.stringCol(t, "category")
+    t = s.stringCol(t, "warehouse")
+    t = s.stringCol(t, "bin")
+    t = s.integerCol(t, "qty", 0)
+    t = s.integerCol(t, "minQty", 10)
+    return s.timestamps(t)
+}
+
+function warehousesBlueprint(): any {
+    t: any = s.blueprint("warehouses")
+    t = s.id(t)
+    t = s.stringCol(t, "code")
+    t = s.unique(t)
+    t = s.stringCol(t, "name")
+    t = s.stringCol(t, "location")
+    t = s.integerCol(t, "capacity", 5000)
+    return s.timestamps(t)
+}
+
+function movementsBlueprint(): any {
+    t: any = s.blueprint("movements")
+    t = s.id(t)
+    t = s.stringCol(t, "sku")
+    t = s.stringCol(t, "direction")
+    t = s.integerCol(t, "qty", 0)
+    t = s.stringCol(t, "warehouse")
+    t = s.textCol(t, "note")
+    return s.integerCol(t, "timestamp", 0)
+}
 
 function migrationNames(): array<string> {
     return ["001_items", "002_warehouses", "003_movements"]
@@ -6,4 +44,12 @@ function migrationNames(): array<string> {
 
 function migrationTables(): array<string> {
     return ["items", "warehouses", "movements"]
+}
+
+function allMigrations(): any {
+    return [
+        s.migration("001_items", itemsBlueprint()),
+        s.migration("002_warehouses", warehousesBlueprint()),
+        s.migration("003_movements", movementsBlueprint())
+    ]
 }

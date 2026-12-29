@@ -1,3 +1,87 @@
+// Declarative Supremacy table blueprints powered by engine/schema.nva.
+// Defines typed columns, constraints, and up/down SQL DDL for every collection.
+
+import "../../engine/schema.nva" as s
+
+function productsBlueprint(): any {
+    t: any = s.blueprint("products")
+    t = s.id(t)
+    t = s.stringCol(t, "name")
+    t = s.stringCol(t, "tier")
+    t = s.stringCol(t, "price")
+    t = s.textCol(t, "summary")
+    return s.timestamps(t)
+}
+
+function servicesBlueprint(): any {
+    t: any = s.blueprint("services")
+    t = s.id(t)
+    t = s.stringCol(t, "name")
+    t = s.stringCol(t, "leadTime")
+    t = s.textCol(t, "summary")
+    return s.timestamps(t)
+}
+
+function articlesBlueprint(): any {
+    t: any = s.blueprint("articles")
+    t = s.id(t)
+    t = s.stringCol(t, "title")
+    t = s.stringCol(t, "category")
+    t = s.stringCol(t, "author")
+    t = s.stringCol(t, "publishedAt")
+    t = s.textCol(t, "summary")
+    t = s.stringCol(t, "tags")
+    t = s.textCol(t, "body")
+    return s.timestamps(t)
+}
+
+function usersBlueprint(): any {
+    t: any = s.blueprint("users")
+    t = s.id(t)
+    t = s.stringCol(t, "username")
+    t = s.unique(t)
+    t = s.stringCol(t, "role")
+    t = s.stringCol(t, "salt")
+    t = s.stringCol(t, "passwordHash")
+    return s.timestamps(t)
+}
+
+function jobsBlueprint(): any {
+    t: any = s.blueprint("jobs")
+    t = s.id(t)
+    t = s.stringCol(t, "type")
+    t = s.textCol(t, "payload")
+    t = s.stringCol(t, "status")
+    t = s.integerCol(t, "attempts", 0)
+    return s.timestamps(t)
+}
+
+function eventsBlueprint(): any {
+    t: any = s.blueprint("events")
+    t = s.id(t)
+    t = s.stringCol(t, "event")
+    t = s.stringCol(t, "actor")
+    t = s.textCol(t, "detail")
+    return s.integerCol(t, "timestamp", 0)
+}
+
+function throttleBlueprint(): any {
+    t: any = s.blueprint("throttle")
+    t = s.id(t)
+    t = s.integerCol(t, "attempts", 0)
+    return s.integerCol(t, "windowStart", 0)
+}
+
+function schedulesBlueprint(): any {
+    t: any = s.blueprint("schedules")
+    t = s.id(t)
+    t = s.integerCol(t, "intervalSec", 60)
+    t = s.integerCol(t, "lastRunSec", 0)
+    t = s.stringCol(t, "jobType")
+    return s.textCol(t, "payload")
+}
+
+// Ordered list of migration IDs consumed by engine/migrate.nva.
 function migrationNames(): array<string> {
     return [
         "001_products",
@@ -11,6 +95,7 @@ function migrationNames(): array<string> {
     ]
 }
 
+// Ordered list of collection names paired with migrationNames().
 function migrationTables(): array<string> {
     return [
         "products",
@@ -21,5 +106,19 @@ function migrationTables(): array<string> {
         "events",
         "throttle",
         "schedules"
+    ]
+}
+
+// Full structured migration descriptors with generated up/down SQL DDL.
+function allMigrations(): any {
+    return [
+        s.migration("001_products", productsBlueprint()),
+        s.migration("002_services", servicesBlueprint()),
+        s.migration("003_articles", articlesBlueprint()),
+        s.migration("004_users", usersBlueprint()),
+        s.migration("005_jobs", jobsBlueprint()),
+        s.migration("006_events", eventsBlueprint()),
+        s.migration("007_throttle", throttleBlueprint()),
+        s.migration("008_schedules", schedulesBlueprint())
     ]
 }

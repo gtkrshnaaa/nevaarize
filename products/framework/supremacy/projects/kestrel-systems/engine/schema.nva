@@ -1,0 +1,137 @@
+// Declarative Schema Builder DSL for Supremacy migrations.
+// Defines typed table blueprints with column constraints, timestamps,
+// SQL DDL generation (CREATE / DROP), and migration descriptors.
+
+// Starts a new empty table blueprint.
+function blueprint(tableName: string): any {
+    return {
+        "table": tableName,
+        "columns": []
+    }
+}
+
+// Appends a column definition map to a table blueprint.
+function addColumn(bp: any, colName: string, colType: string, nullable: bool, unique: bool, defaultVal: string): any {
+    cols: any = bp["columns"]
+    cols.push({
+        "name": colName,
+        "type": colType,
+        "nullable": nullable,
+        "unique": unique,
+        "defaultVal": defaultVal
+    })
+    return {
+        "table": bp["table"],
+        "columns": cols
+    }
+}
+
+// Primary identifier column (slug/id string key).
+function id(bp: any): any {
+    return addColumn(bp, "slug", "TEXT", false, true, "")
+}
+
+// Standard typed column builders.
+function stringCol(bp: any, colName: string): any {
+    return addColumn(bp, colName, "TEXT", false, false, "")
+}
+
+function textCol(bp: any, colName: string): any {
+    return addColumn(bp, colName, "TEXT", true, false, "")
+}
+
+function integerCol(bp: any, colName: string, defaultNum: int): any {
+    return addColumn(bp, colName, "INTEGER", false, false, str(defaultNum))
+}
+
+function boolCol(bp: any, colName: string, defaultFlag: bool): any {
+    defStr: string = "0"
+    if (defaultFlag) {
+        defStr = "1"
+    }
+    return addColumn(bp, colName, "INTEGER", false, false, defStr)
+}
+
+// Marks the most recently added column as nullable.
+function nullable(bp: any): any {
+    cols: any = bp["columns"]
+    if (len(cols) == 0) {
+        return bp
+    }
+    idx: int = len(cols) - 1
+    last: any = cols[idx]
+    cols[idx] = {
+        "name": last["name"],
+        "type": last["type"],
+        "nullable": true,
+        "unique": last["unique"],
+        "defaultVal": last["defaultVal"]
+    }
+    return {"table": bp["table"], "columns": cols}
+}
+
+// Marks the most recently added column as UNIQUE.
+function unique(bp: any): any {
+    cols: any = bp["columns"]
+    if (len(cols) == 0) {
+        return bp
+    }
+    idx: int = len(cols) - 1
+    last: any = cols[idx]
+    cols[idx] = {
+        "name": last["name"],
+        "type": last["type"],
+        "nullable": last["nullable"],
+        "unique": true,
+        "defaultVal": last["defaultVal"]
+    }
+    return {"table": bp["table"], "columns": cols}
+}
+
+// Adds createdAt and updatedAt integer epoch columns.
+function timestamps(bp: any): any {
+    next: any = integerCol(bp, "createdAt", 0)
+    return integerCol(next, "updatedAt", 0)
+}
+
+// Renders a SQL CREATE TABLE IF NOT EXISTS statement from a blueprint.
+function toSql(bp: any): string {
+    cols: any = bp["columns"]
+    sql: string = "CREATE TABLE IF NOT EXISTS " + str(bp["table"]) + " ("
+    i: int = 0
+    while (i < len(cols)) {
+        if (i > 0) {
+            sql = sql + ", "
+        }
+        col: any = cols[i]
+        sql = sql + str(col["name"]) + " " + str(col["type"])
+        if (!col["nullable"]) {
+            sql = sql + " NOT NULL"
+        }
+        if (col["unique"]) {
+            sql = sql + " UNIQUE"
+        }
+        defVal: string = str(col["defaultVal"])
+        if (len(defVal) > 0) {
+            sql = sql + " DEFAULT " + defVal
+        }
+        i = i + 1
+    }
+    return sql + ");"
+}
+
+// Renders a SQL DROP TABLE IF EXISTS statement for rollback support.
+function dropSql(tableName: string): string {
+    return "DROP TABLE IF EXISTS " + tableName + ";"
+}
+
+// Wraps a migration ID and its table blueprint into a structured descriptor.
+function migration(migId: string, bp: any): any {
+    return {
+        "id": migId,
+        "table": bp["table"],
+        "up": toSql(bp),
+        "down": dropSql(str(bp["table"])),
+        "blueprint": bp
+    }
+}
