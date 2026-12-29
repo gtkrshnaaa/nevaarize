@@ -118,6 +118,129 @@
                 if (!resolvedFunc.empty()) {
                     return compileUserCall(ast, idx, resolvedFunc, deferUserSafepoint);
                 }
+
+                // Indirect call through a local or visible global variable holding a function pointer (type 8)
+                if (variables.count(funcName) || isVisibleGlobal(funcName)) {
+                    CodeBuffer& buf = codegen.getCode();
+                    JITValue fnVal = compileExpr(ast, node.left);
+                    int32_t fnValSlot = allocateStackSlot();
+                    int32_t fnTypeSlot = fnValSlot + 8;
+                    emitStoreDisp32(buf, X64Reg::RBP, fnValSlot, fnVal.valueReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, fnTypeSlot, fnVal.typeReg);
+                    freeReg(fnVal.valueReg);
+                    freeReg(fnVal.typeReg);
+
+                    if (!compilingStandaloneFn) {
+                        knownIntVars.clear();
+                        knownNonNegVars.clear();
+                        knownPositiveVars.clear();
+                        knownFloatVars.clear();
+                        knownStringVars.clear();
+                        knownStructVars.clear();
+                    }
+
+                    size_t argCount = node.children.size();
+                    int32_t argsBaseOffset = 0;
+                    if (argCount > 0) {
+                        for (size_t i = 0; i < argCount; ++i) {
+                            argsBaseOffset = allocateStackSlot();
+                        }
+                        for (size_t i = 0; i < argCount; ++i) {
+                            JITValue argVal = compileExpr(ast, node.children[i]);
+                            int32_t elemValOff = argsBaseOffset + static_cast<int32_t>(i * 16);
+                            int32_t elemTypeOff = elemValOff + 8;
+                            emitStoreDisp32(buf, X64Reg::RBP, elemValOff, argVal.valueReg);
+                            emitStoreDisp32(buf, X64Reg::RBP, elemTypeOff, argVal.typeReg);
+                            freeReg(argVal.valueReg);
+                            freeReg(argVal.typeReg);
+                        }
+                    }
+
+                    int32_t retSlot = allocateStackSlot();
+                    int32_t retTypeSlot = retSlot + 8;
+                    emitActivePinnedSync();
+
+                    struct SavedReg { X64Reg reg; uint8_t pushLow; uint8_t popLow; bool rex; };
+                    static constexpr SavedReg callerSaved[] = {
+                        {X64Reg::RAX, 0x50, 0x58, false},
+                        {X64Reg::RCX, 0x51, 0x59, false},
+                        {X64Reg::RDX, 0x52, 0x5A, false},
+                        {X64Reg::RSI, 0x56, 0x5E, false},
+                        {X64Reg::RDI, 0x57, 0x5F, false},
+                        {X64Reg::R8,  0x50, 0x58, true},
+                        {X64Reg::R9,  0x51, 0x59, true},
+                        {X64Reg::R10, 0x52, 0x5A, true},
+                        {X64Reg::R11, 0x53, 0x5B, true},
+                    };
+                    std::vector<SavedReg> savedRegs;
+                    for (const SavedReg& candidate : callerSaved) {
+                        int ridx = static_cast<int>(candidate.reg);
+                        if (regInUse[ridx] && !regPinned[ridx]) {
+                            savedRegs.push_back(candidate);
+                        }
+                    }
+                    for (const SavedReg& saved : savedRegs) {
+                        if (saved.rex) buf.emit8(0x41);
+                        buf.emit8(saved.pushLow);
+                    }
+                    const bool needsPadding = (savedRegs.size() % 2) == 0;
+                    if (needsPadding) {
+                        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x08);
+                    }
+
+                    // Validate type tag == 8 (compiled function pointer)
+                    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+                    buf.emit32(static_cast<uint32_t>(fnTypeSlot));
+                    buf.emit8(0x08);
+                    buf.emit8(0x74); // je ok
+                    size_t jeOkPatch = buf.getOffset();
+                    buf.emit8(0);
+                    static const char kNotCallableMsg[] = "Call target is not a function";
+                    emitMovImm64(buf, X64Reg::RDI, reinterpret_cast<uint64_t>(kNotCallableMsg));
+                    emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_raise_runtime_error));
+                    buf.patch8(jeOkPatch, static_cast<int8_t>(buf.getOffset() - (jeOkPatch + 1)));
+
+                    // Load target function pointer into rax, args into rdi/rsi
+                    buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x85);
+                    buf.emit32(static_cast<uint32_t>(fnValSlot));
+                    if (argCount > 0) {
+                        buf.emit8(0x48); buf.emit8(0x8D); buf.emit8(0xBD);
+                        buf.emit32(static_cast<uint32_t>(argsBaseOffset));
+                        emitMovImm64(buf, X64Reg::RSI, static_cast<int64_t>(argCount));
+                    } else {
+                        buf.emit8(0x31); buf.emit8(0xFF); // xor edi, edi
+                        buf.emit8(0x31); buf.emit8(0xF6); // xor esi, esi
+                    }
+                    buf.emit8(0xFF); buf.emit8(0xD0); // call rax
+
+                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
+                    buf.emit32(static_cast<uint32_t>(retSlot));
+                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x95);
+                    buf.emit32(static_cast<uint32_t>(retTypeSlot));
+
+                    if (needsPadding) {
+                        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x08);
+                    }
+                    for (auto rit = savedRegs.rbegin(); rit != savedRegs.rend(); ++rit) {
+                        if (rit->rex) buf.emit8(0x41);
+                        buf.emit8(rit->popLow);
+                    }
+
+                    JITValue finalRes;
+                    finalRes.valueReg = allocateReg();
+                    finalRes.typeReg = allocateReg();
+                    bool resValHigh = static_cast<uint8_t>(finalRes.valueReg) >= 8;
+                    buf.emit8(0x48 | (resValHigh ? 0x04 : 0));
+                    buf.emit8(0x8B);
+                    buf.emit8(0x85 | ((static_cast<uint8_t>(finalRes.valueReg) & 0x7) << 3));
+                    buf.emit32(static_cast<uint32_t>(retSlot));
+                    bool resTypeHigh = static_cast<uint8_t>(finalRes.typeReg) >= 8;
+                    buf.emit8(0x48 | (resTypeHigh ? 0x04 : 0));
+                    buf.emit8(0x8B);
+                    buf.emit8(0x85 | ((static_cast<uint8_t>(finalRes.typeReg) & 0x7) << 3));
+                    buf.emit32(static_cast<uint32_t>(retTypeSlot));
+                    return finalRes;
+                }
             } else if (callee.type == NodeType::MEMBER_ACCESS) {
                 const std::string& memberName = callee.name;
                 
