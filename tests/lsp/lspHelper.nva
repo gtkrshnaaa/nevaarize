@@ -1,0 +1,77 @@
+// Shared JSON-RPC Content-Length framing helpers for Nevaarize LSP test suites.
+
+import stdlib json as json
+import stdlib string as s
+
+function frame(obj: any): string {
+    body: string = json.Stringify(obj)
+    return "Content-Length: " + str(len(body)) + "\r\n\r\n" + body
+}
+
+function parseFrames(raw: string) {
+    out = []
+    pos: int = 0
+    total: int = len(raw)
+    while (pos < total) {
+        rest: string = s.substring(raw, pos, total - pos)
+        sep: int = s.indexOf(rest, "\r\n\r\n")
+        if (sep < 0) {
+            break
+        }
+        header: string = s.substring(rest, 0, sep)
+        lines = s.split(header, "\r\n")
+        clen: int = 0
+        li: int = 0
+        while (li < len(lines)) {
+            line: string = str(lines[li])
+            low: string = s.toLowerCase(line)
+            if (s.startsWith(low, "content-length:") == 1) {
+                clen = int(s.trim(s.substring(line, 15, len(line) - 15)))
+            }
+            li = li + 1
+        }
+        bodyStart: int = pos + sep + 4
+        bodyEnd: int = bodyStart + clen
+        if (bodyEnd > total || clen <= 0) {
+            break
+        }
+        body: string = s.substring(raw, bodyStart, clen)
+        parsed = json.ParseJSONString(body)
+        if (int(type(parsed)) != 3) {
+            out.push(parsed)
+        }
+        pos = bodyEnd
+    }
+    return out
+}
+
+function findById(msgs: any, targetId: int): any {
+    i: int = 0
+    while (i < len(msgs)) {
+        m = msgs[i]
+        if (m.has("id") && int(type(m["id"])) == 0 && int(m["id"]) == targetId) {
+            return m
+        }
+        i = i + 1
+    }
+    return {}
+}
+
+function findDiagForUri(msgs: any, targetUri: string, pickLast: bool): any {
+    found: any = {}
+    i: int = 0
+    while (i < len(msgs)) {
+        m = msgs[i]
+        if (m.has("method") && str(m["method"]) == "textDocument/publishDiagnostics") {
+            params = m["params"]
+            if (int(type(params)) == 6 && str(params["uri"]) == targetUri) {
+                found = m
+                if (!pickLast) {
+                    return found
+                }
+            }
+        }
+        i = i + 1
+    }
+    return found
+}

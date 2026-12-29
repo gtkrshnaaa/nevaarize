@@ -1,0 +1,191 @@
+// Verify workspace indexing, cross-file LSP features, links, formatting, and limits.
+
+import stdlib io as io
+import stdlib json as json
+import stdlib string as s
+import stdlib system as sys
+import "lspHelper.nva" as lsp
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    args = sys.args()
+    if (len(args) >= 2 && args[0] == "--bin") {
+        binary = str(args[1])
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    ws: string = sys.join(sys.tempDir(), "nva_lsp_prod_" + str(sys.pid()))
+    sys.removeAll(ws)
+    sys.mkdirAll(ws)
+    libPath: string = sys.join(ws, "lib.nva")
+    mainPath: string = sys.join(ws, "main.nva")
+    messyPath: string = sys.join(ws, "messy.nva")
+    libUri: string = "file://" + libPath
+    mainUri: string = "file://" + mainPath
+    messyUri: string = "file://" + messyPath
+    wsUri: string = "file://" + ws
+
+    io.WriteFile(libPath, "function greet(name) {\n    return name\n}\n")
+    mainSrc: string = "import \"lib.nva\" as lib\nvalue = greet(\"x\")\nprint(value)\n"
+    io.WriteFile(mainPath, mainSrc)
+    messySrc: string = "function messy(){\nx=1+2\nreturn x\n}\n"
+    io.WriteFile(messyPath, messySrc)
+
+    nullVal: any = json.ParseJSONString("null")
+    wire: string = ""
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"processId": nullVal, "rootUri": wsUri, "capabilities": {}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 2, "method": "workspace/symbol", "params": {"query": "greet"}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": mainUri, "languageId": "nevaarize", "version": 1, "text": mainSrc}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 3, "method": "textDocument/references", "params": {"textDocument": {"uri": mainUri}, "position": {"line": 1, "character": 9}, "context": {"includeDeclaration": true}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 4, "method": "textDocument/definition", "params": {"textDocument": {"uri": mainUri}, "position": {"line": 1, "character": 9}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 5, "method": "textDocument/rename", "params": {"textDocument": {"uri": mainUri}, "position": {"line": 1, "character": 9}, "newName": "welcome"}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 6, "method": "textDocument/documentLink", "params": {"textDocument": {"uri": mainUri}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": messyUri, "languageId": "nevaarize", "version": 1, "text": messySrc}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 7, "method": "textDocument/formatting", "params": {"textDocument": {"uri": messyUri}, "options": {"tabSize": 4, "insertSpaces": true}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 8, "method": "textDocument/rangeFormatting", "params": {"textDocument": {"uri": messyUri}, "range": {"start": {"line": 0, "character": 0}, "end": {"line": 3, "character": 0}}, "options": {"tabSize": 4, "insertSpaces": true}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 9, "method": "textDocument/rangeFormatting", "params": {"textDocument": {"uri": messyUri}, "range": {"start": {"line": 99, "character": 0}, "end": {"line": 120, "character": 0}}, "options": {"tabSize": 4, "insertSpaces": true}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 10, "method": "textDocument/codeAction", "params": {"textDocument": {"uri": messyUri}, "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 1}}, "context": {"diagnostics": []}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 11, "method": "shutdown", "params": {}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "exit", "params": {}})
+
+    r = sys.runProcess(binary, ["lsp"], wire, 15000)
+    msgs = lsp.parseFrames(str(r["stdout"]))
+    passed: int = 0
+    total: int = 13
+
+    initStr: string = s.replace(json.Stringify(lsp.findById(msgs, 1)), ": ", ":")
+    if (s.contains(initStr, "\"documentFormattingProvider\":true") == 1 && s.contains(initStr, "\"documentRangeFormattingProvider\":true") == 1 && s.contains(initStr, "\"documentLinkProvider\"") == 1 && s.contains(initStr, "\"workspaceFolders\"") == 1) {
+        passed = passed + 1
+        print("[PASS] initialize advertises formatting, document links, and workspace folders")
+    } else {
+        print("[FAIL] initialize prod caps")
+    }
+
+    symStr: string = s.replace(json.Stringify(lsp.findById(msgs, 2)), ": ", ":")
+    if (s.contains(symStr, "\"name\":\"greet\"") == 1 && s.contains(symStr, libUri) == 1) {
+        passed = passed + 1
+        print("[PASS] workspace symbol index finds symbols in unopened workspace files")
+    } else {
+        print("[FAIL] workspace symbol unopened")
+    }
+
+    if (len(lsp.findDiagForUri(msgs, mainUri, false)) > 0) {
+        passed = passed + 1
+        print("[PASS] workspace main document opens and publishes diagnostics")
+    } else {
+        print("[FAIL] main didOpen diag")
+    }
+
+    refMsg = lsp.findById(msgs, 3)
+    refStr: string = json.Stringify(refMsg)
+    if (len(refMsg) > 0 && len(refMsg["result"]) >= 2 && s.contains(refStr, mainUri) == 1 && s.contains(refStr, libUri) == 1) {
+        passed = passed + 1
+        print("[PASS] references index declarations and uses across workspace files")
+    } else {
+        print("[FAIL] cross-file references")
+    }
+
+    defMsg = lsp.findById(msgs, 4)
+    if (len(defMsg) > 0 && len(defMsg["result"]) > 0 && str(defMsg["result"][0]["uri"]) == libUri && int(defMsg["result"][0]["range"]["start"]["line"]) == 0) {
+        passed = passed + 1
+        print("[PASS] definition resolves cross-file function declaration")
+    } else {
+        print("[FAIL] cross-file definition")
+    }
+
+    renMsg = lsp.findById(msgs, 5)
+    renStr: string = s.replace(json.Stringify(renMsg), ": ", ":")
+    if (len(renMsg) > 0 && s.contains(renStr, mainUri) == 1 && s.contains(renStr, libUri) == 1 && s.contains(renStr, "\"newText\":\"welcome\"") == 1) {
+        passed = passed + 1
+        print("[PASS] rename produces bounded cross-file workspace edits")
+    } else {
+        print("[FAIL] cross-file rename")
+    }
+
+    lnkMsg = lsp.findById(msgs, 6)
+    if (len(lnkMsg) > 0 && len(lnkMsg["result"]) == 1 && str(lnkMsg["result"][0]["target"]) == libUri && int(lnkMsg["result"][0]["range"]["start"]["line"]) == 0) {
+        passed = passed + 1
+        print("[PASS] document links resolve local import paths")
+    } else {
+        print("[FAIL] document links")
+    }
+
+    fmtMsg = lsp.findById(msgs, 7)
+    if (len(fmtMsg) > 0 && len(fmtMsg["result"]) == 1 && s.contains(str(fmtMsg["result"][0]["newText"]), "    x=1+2") == 1) {
+        passed = passed + 1
+        print("[PASS] document formatting returns canonical full-document edit")
+    } else {
+        print("[FAIL] document formatting")
+    }
+
+    rfmtMsg = lsp.findById(msgs, 8)
+    if (len(rfmtMsg) > 0 && len(rfmtMsg["result"]) == 1 && s.contains(str(rfmtMsg["result"][0]["newText"]), "    x=1+2") == 1) {
+        passed = passed + 1
+        print("[PASS] range formatting validates range and returns canonical edit")
+    } else {
+        print("[FAIL] range formatting")
+    }
+
+    badRange = lsp.findById(msgs, 9)
+    if (len(badRange) > 0 && badRange.has("error") && int(badRange["error"]["code"]) == -32602) {
+        passed = passed + 1
+        print("[PASS] invalid formatting range is rejected with InvalidParams")
+    } else {
+        print("[FAIL] invalid formatting range")
+    }
+
+    actStr: string = json.Stringify(lsp.findById(msgs, 10))
+    if (s.contains(actStr, "\"source.format\"") == 1 && s.contains(actStr, "Format document") == 1) {
+        passed = passed + 1
+        print("[PASS] code actions include format-document source action for unformatted input")
+    } else {
+        print("[FAIL] format code action")
+    }
+
+    // Bounded workspace indexing with >256 files.
+    bi: int = 0
+    while (bi < 280) {
+        io.WriteFile(sys.join(ws, "bulk" + str(bi) + ".nva"), "struct Bulk" + str(bi) + " { value }\n")
+        bi = bi + 1
+    }
+    wire2: string = ""
+    wire2 = wire2 + lsp.frame({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"processId": nullVal, "rootUri": wsUri, "capabilities": {}}})
+    wire2 = wire2 + lsp.frame({"jsonrpc": "2.0", "id": 2, "method": "workspace/symbol", "params": {"query": "Bulk"}})
+    wire2 = wire2 + lsp.frame({"jsonrpc": "2.0", "id": 3, "method": "shutdown", "params": {}})
+    wire2 = wire2 + lsp.frame({"jsonrpc": "2.0", "method": "exit", "params": {}})
+    r2 = sys.runProcess(binary, ["lsp"], wire2, 15000)
+    msgs2 = lsp.parseFrames(str(r2["stdout"]))
+    bulkMsg = lsp.findById(msgs2, 2)
+    if (len(bulkMsg) > 0 && len(bulkMsg["result"]) <= 256) {
+        passed = passed + 1
+        print("[PASS] large workspace indexing stays bounded at documented caps")
+    } else {
+        print("[FAIL] bounded workspace indexing")
+    }
+
+    if (int(r2["exitCode"]) == 0) {
+        passed = passed + 1
+        print("[PASS] production LSP server exits cleanly after shutdown")
+    } else {
+        print("[FAIL] prod LSP exit rc=", r2["exitCode"])
+    }
+
+    sys.removeAll(ws)
+    print("Summary:", str(passed) + "/" + str(total), "production LSP checks passed")
+    if (passed == total) {
+        print("[PASS] production LSP suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

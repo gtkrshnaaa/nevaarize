@@ -1,0 +1,173 @@
+// Verify extended LSP navigation, editing, symbols, signatures, tokens, and actions.
+
+import stdlib json as json
+import stdlib string as s
+import stdlib system as sys
+import "lspHelper.nva" as lsp
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    args = sys.args()
+    if (len(args) >= 2 && args[0] == "--bin") {
+        binary = str(args[1])
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    src: string = "function add(a, b) {\n    result = a + b\n    return result\n}\nstruct Point {\n    x,\n    y\n}\nvalue = add(1, 2)\nprint(value)\n"
+    uri: string = "file:///tmp/nevaarize-lsp-extended.nva"
+    typoUri: string = "file:///tmp/nevaarize-lsp-typo.nva"
+
+    nullVal: any = json.ParseJSONString("null")
+    wire: string = ""
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"processId": nullVal, "rootUri": nullVal, "capabilities": {}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": uri, "languageId": "nevaarize", "version": 1, "text": src}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 2, "method": "textDocument/definition", "params": {"textDocument": {"uri": uri}, "position": {"line": 8, "character": 8}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 3, "method": "textDocument/references", "params": {"textDocument": {"uri": uri}, "position": {"line": 0, "character": 10}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 4, "method": "textDocument/rename", "params": {"textDocument": {"uri": uri}, "position": {"line": 8, "character": 8}, "newName": "sum"}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 5, "method": "textDocument/documentSymbol", "params": {"textDocument": {"uri": uri}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 6, "method": "workspace/symbol", "params": {"query": "add"}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 7, "method": "textDocument/signatureHelp", "params": {"textDocument": {"uri": uri}, "position": {"line": 8, "character": 14}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 8, "method": "textDocument/semanticTokens/full", "params": {"textDocument": {"uri": uri}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 9, "method": "textDocument/codeAction", "params": {"textDocument": {"uri": uri}, "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 1}}, "context": {"diagnostics": []}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": typoUri, "languageId": "nevaarize", "version": 1, "text": "functiontion add(a) {\n    return a\n}\n"}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 10, "method": "textDocument/codeAction", "params": {"textDocument": {"uri": typoUri}, "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 4}}, "context": {"diagnostics": []}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "textDocument/didChange", "params": {"textDocument": {"uri": uri, "version": 2}, "contentChanges": [{"range": {"start": {"line": 8, "character": 8}, "end": {"line": 8, "character": 11}}, "text": "sum"}]}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 11, "method": "textDocument/references", "params": {"textDocument": {"uri": uri}, "position": {"line": 8, "character": 8}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 12, "method": "textDocument/notARealMethod", "params": {}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 13, "method": "shutdown", "params": {}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "exit", "params": {}})
+
+    r = sys.runProcess(binary, ["lsp"], wire, 15000)
+    msgs = lsp.parseFrames(str(r["stdout"]))
+    passed: int = 0
+    total: int = 14
+
+    initStr: string = s.replace(json.Stringify(lsp.findById(msgs, 1)), ": ", ":")
+    if (s.contains(initStr, "\"definitionProvider\":true") == 1 && s.contains(initStr, "\"referencesProvider\":true") == 1 && s.contains(initStr, "\"renameProvider\":true") == 1 && s.contains(initStr, "\"documentSymbolProvider\":true") == 1 && s.contains(initStr, "\"workspaceSymbolProvider\":true") == 1 && s.contains(initStr, "\"signatureHelpProvider\"") == 1 && s.contains(initStr, "\"semanticTokensProvider\"") == 1 && s.contains(initStr, "\"codeActionProvider\":true") == 1) {
+        passed = passed + 1
+        print("[PASS] initialize advertises extended LSP capabilities")
+    } else {
+        print("[FAIL] initialize extended caps")
+    }
+
+    diag = lsp.findDiagForUri(msgs, uri, false)
+    if (len(diag) > 0 && len(diag["params"]["diagnostics"]) == 0) {
+        passed = passed + 1
+        print("[PASS] extended fixture opens with clean diagnostics")
+    } else {
+        print("[FAIL] extended fixture diagnostics")
+    }
+
+    defMsg = lsp.findById(msgs, 2)
+    if (len(defMsg) > 0 && len(defMsg["result"]) > 0 && str(defMsg["result"][0]["uri"]) == uri && int(defMsg["result"][0]["range"]["start"]["line"]) == 0) {
+        passed = passed + 1
+        print("[PASS] go-to-definition resolves function declaration")
+    } else {
+        print("[FAIL] go-to-definition")
+    }
+
+    refMsg = lsp.findById(msgs, 3)
+    if (len(refMsg) > 0 && len(refMsg["result"]) >= 2) {
+        passed = passed + 1
+        print("[PASS] references returns declaration and call occurrences")
+    } else {
+        print("[FAIL] references")
+    }
+
+    renMsg = lsp.findById(msgs, 4)
+    if (len(renMsg) > 0 && len(renMsg["result"]["changes"][uri]) >= 2 && s.contains(s.replace(json.Stringify(renMsg), ": ", ":"), "\"newText\":\"sum\"") == 1) {
+        passed = passed + 1
+        print("[PASS] rename produces WorkspaceEdit for all occurrences")
+    } else {
+        print("[FAIL] rename")
+    }
+
+    symStr: string = s.replace(json.Stringify(lsp.findById(msgs, 5)), ": ", ":")
+    if (s.contains(symStr, "\"name\":\"add\"") == 1 && s.contains(symStr, "\"name\":\"Point\"") == 1) {
+        passed = passed + 1
+        print("[PASS] document symbols include functions and structs")
+    } else {
+        print("[FAIL] document symbols")
+    }
+
+    wsStr: string = s.replace(json.Stringify(lsp.findById(msgs, 6)), ": ", ":")
+    if (s.contains(wsStr, "\"name\":\"add\"") == 1) {
+        passed = passed + 1
+        print("[PASS] workspace symbols filter open documents")
+    } else {
+        print("[FAIL] workspace symbols")
+    }
+
+    sigMsg = lsp.findById(msgs, 7)
+    if (len(sigMsg) > 0 && len(sigMsg["result"]["signatures"]) > 0 && len(sigMsg["result"]["signatures"][0]["parameters"]) == 2) {
+        passed = passed + 1
+        print("[PASS] signature help returns function parameters")
+    } else {
+        print("[FAIL] signature help")
+    }
+
+    tokMsg = lsp.findById(msgs, 8)
+    if (len(tokMsg) > 0 && len(tokMsg["result"]["data"]) > 0 && len(tokMsg["result"]["data"]) % 5 == 0) {
+        passed = passed + 1
+        print("[PASS] semantic tokens returns delta-encoded token stream")
+    } else {
+        print("[FAIL] semantic tokens")
+    }
+
+    okAct = lsp.findById(msgs, 9)
+    if (len(okAct) > 0 && len(okAct["result"]) == 0) {
+        passed = passed + 1
+        print("[PASS] code actions return empty list for clean source")
+    } else {
+        print("[FAIL] healthy code actions")
+    }
+
+    typoAct = lsp.findById(msgs, 10)
+    if (len(typoAct) > 0 && len(typoAct["result"]) > 0 && str(typoAct["result"][0]["kind"]) == "quickfix") {
+        passed = passed + 1
+        print("[PASS] code actions offer quickfix for typo declaration")
+    } else {
+        print("[FAIL] typo code actions")
+    }
+
+    afterRef = lsp.findById(msgs, 11)
+    if (len(afterRef) > 0 && len(afterRef["result"]) == 1) {
+        passed = passed + 1
+        print("[PASS] incremental didChange applies ranged edit before next query")
+    } else {
+        print("[FAIL] incremental didChange")
+    }
+
+    unkMsg = lsp.findById(msgs, 12)
+    if (len(unkMsg) > 0 && unkMsg.has("error") && int(unkMsg["error"]["code"]) == -32601) {
+        passed = passed + 1
+        print("[PASS] unknown request still returns MethodNotFound")
+    } else {
+        print("[FAIL] unknown request")
+    }
+
+    if (int(r["exitCode"]) == 0) {
+        passed = passed + 1
+        print("[PASS] extended LSP shuts down cleanly")
+    } else {
+        print("[FAIL] extended LSP exit rc=", r["exitCode"])
+    }
+
+    print("Summary:", str(passed) + "/" + str(total), "extended LSP checks passed")
+    if (passed == total) {
+        print("[PASS] extended LSP suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

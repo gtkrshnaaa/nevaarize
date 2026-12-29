@@ -192,7 +192,7 @@ check(proc["exitCode"] == 0 and len(proc["stdout"]) == 700000 and proc["stderr"]
 worker = hm.runWorker("tests/orchestrator/fixtures/worker_writer.nva", "", 5000)
 check(worker["exitCode"] == 0 and len(worker["stdout"]) == 740000 and worker["stderr"] == "", "core-runworker-fast-writer")
 
-a = orch.create("python3", ["tests/orchestrator/fixtures/starve_writer.py"])
+a = orch.create("./bin/nevaarize", ["tests/orchestrator/fixtures/starveWriter.nva"])
 b = orch.create("/bin/sh", ["-c", "sleep 1"])
 orch.start(a)
 orch.start(b)

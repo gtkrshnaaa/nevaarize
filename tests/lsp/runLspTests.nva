@@ -1,0 +1,168 @@
+// Deterministic Language Server Protocol verification for Nevaarize.
+
+import stdlib io as io
+import stdlib json as json
+import stdlib string as s
+import stdlib system as sys
+import "lspHelper.nva" as lsp
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    args = sys.args()
+    if (len(args) >= 2 && args[0] == "--bin") {
+        binary = str(args[1])
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    passed: int = 0
+    total: int = 11
+
+    hr = sys.runProcess(binary, ["--help"], "", 15000)
+    if (int(hr["exitCode"]) == 0 && s.contains(s.toLowerCase(str(hr["stdout"])), "lsp") == 1) {
+        passed = passed + 1
+        print("[PASS] CLI help advertises the lsp server command")
+    } else {
+        print("[FAIL] CLI help advertises the lsp server command")
+    }
+
+    tmp: string = sys.join(sys.tempDir(), "nva_lsp_imports_" + str(sys.pid()))
+    sys.removeAll(tmp)
+    sys.mkdirAll(tmp)
+    io.WriteFile(sys.join(tmp, "imported.nva"), "function configuredValue() {\n    return 41\n}\n")
+    localUri: string = "file://" + sys.join(tmp, "main.nva")
+
+    validUri: string = "file:///tmp/nevaarize-lsp-valid.nva"
+    invalidUri: string = "file:///tmp/nevaarize-lsp-invalid.nva"
+    hoverUri: string = "file:///tmp/nevaarize-lsp-hover.nva"
+    compUri: string = "file:///tmp/nevaarize-lsp-completion.nva"
+
+    nullVal: any = json.ParseJSONString("null")
+    wire: string = ""
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"processId": nullVal, "rootUri": nullVal, "capabilities": {}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": validUri, "languageId": "nevaarize", "version": 1, "text": "value = 1\nprint(value)\n"}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": invalidUri, "languageId": "nevaarize", "version": 1, "text": "value = \"unterminated\n"}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "textDocument/didChange", "params": {"textDocument": {"uri": invalidUri, "version": 2}, "contentChanges": [{"text": "value = 2\nprint(value)\n"}]}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": hoverUri, "languageId": "nevaarize", "version": 1, "text": "import stdlib math as m\nprint(m.Sqrt(4))\n"}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 2, "method": "textDocument/hover", "params": {"textDocument": {"uri": hoverUri}, "position": {"line": 0, "character": 15}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": compUri, "languageId": "nevaarize", "version": 1, "text": "import stdlib json as j\nj.ParseJSONString(\"{}\")\n"}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 3, "method": "textDocument/completion", "params": {"textDocument": {"uri": compUri}, "position": {"line": 1, "character": 2}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": localUri, "languageId": "nevaarize", "version": 1, "text": "import \"imported.nva\" as localMod\nprint(localMod.configuredValue())\n"}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "textDocument/didClose", "params": {"textDocument": {"uri": invalidUri}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 4, "method": "textDocument/hover", "params": {"textDocument": {"uri": invalidUri}, "position": {"line": 0, "character": 0}}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 5, "method": "workspace/unknown", "params": {}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "id": 6, "method": "shutdown", "params": {}})
+    wire = wire + lsp.frame({"jsonrpc": "2.0", "method": "exit", "params": {}})
+
+    r = sys.runProcess(binary, ["lsp"], wire, 15000)
+    msgs = lsp.parseFrames(str(r["stdout"]))
+
+    initMsg = lsp.findById(msgs, 1)
+    initStr: string = s.replace(json.Stringify(initMsg), ": ", ":")
+    if (len(initMsg) > 0 && s.contains(initStr, "\"openClose\":true") == 1 && s.contains(initStr, "\"change\":2") == 1 && s.contains(initStr, "\"hoverProvider\":true") == 1 && s.contains(initStr, "\"completionProvider\"") == 1 && s.contains(initStr, "\"name\":\"nevaarize\"") == 1) {
+        passed = passed + 1
+        print("[PASS] initialize advertises sync, completion, hover, and server info")
+    } else {
+        print("[FAIL] initialize capabilities")
+    }
+
+    validDiag = lsp.findDiagForUri(msgs, validUri, false)
+    if (len(validDiag) > 0 && len(validDiag["params"]["diagnostics"]) == 0) {
+        passed = passed + 1
+        print("[PASS] didOpen with valid source publishes empty diagnostics")
+    } else {
+        print("[FAIL] didOpen valid diagnostics")
+    }
+
+    invFirst = lsp.findDiagForUri(msgs, invalidUri, false)
+    esc: string = s.fromCodePoint(27)
+    invOk: bool = false
+    if (len(invFirst) > 0) {
+        ds = invFirst["params"]["diagnostics"]
+        if (len(ds) > 0 && str(ds[0]["source"]) == "nevaarize" && len(str(ds[0]["message"])) > 0 && s.contains(str(ds[0]["message"]), esc) == 0) {
+            invOk = true
+        }
+    }
+    if (invOk) {
+        passed = passed + 1
+        print("[PASS] didOpen with invalid source publishes cleaned error diagnostics with ranges")
+    } else {
+        print("[FAIL] didOpen invalid diagnostics")
+    }
+
+    invLast = lsp.findDiagForUri(msgs, invalidUri, true)
+    if (len(invLast) > 0 && len(invLast["params"]["diagnostics"]) == 0) {
+        passed = passed + 1
+        print("[PASS] didChange clears diagnostics after fixing the document")
+    } else {
+        print("[FAIL] didChange clears diagnostics")
+    }
+
+    hoverMsg = lsp.findById(msgs, 2)
+    hStr: string = s.replace(json.Stringify(hoverMsg), ": ", ":")
+    if (len(hoverMsg) > 0 && s.contains(hStr, "\"kind\":\"markdown\"") == 1 && s.contains(hStr, "standard library module") == 1 && s.contains(hStr, "math") == 1) {
+        passed = passed + 1
+        print("[PASS] hover returns markdown help and range for stdlib module names")
+    } else {
+        print("[FAIL] hover stdlib module")
+    }
+
+    compMsg = lsp.findById(msgs, 3)
+    cStr: string = json.Stringify(compMsg)
+    if (len(compMsg) > 0 && s.contains(cStr, "\"pointerget\"") == 1 && s.contains(cStr, "\"mergepatch\"") == 1 && s.contains(cStr, "\"parsejsonstring\"") == 1) {
+        passed = passed + 1
+        print("[PASS] completion resolves module alias methods after dot")
+    } else {
+        print("[FAIL] completion alias methods")
+    }
+
+    localDiag = lsp.findDiagForUri(msgs, localUri, false)
+    if (len(localDiag) > 0 && len(localDiag["params"]["diagnostics"]) == 0) {
+        passed = passed + 1
+        print("[PASS] didOpen resolves relative local imports from file URIs")
+    } else {
+        print("[FAIL] local import diagnostics")
+    }
+
+    closedHover = lsp.findById(msgs, 4)
+    if (len(closedHover) > 0 && int(type(closedHover["result"])) == 3 && len(invLast) > 0) {
+        passed = passed + 1
+        print("[PASS] didClose publishes empty diagnostics and removes the document")
+    } else {
+        print("[FAIL] didClose removes document")
+    }
+
+    unkMsg = lsp.findById(msgs, 5)
+    if (len(unkMsg) > 0 && unkMsg.has("error") && int(unkMsg["error"]["code"]) == -32601) {
+        passed = passed + 1
+        print("[PASS] unknown request returns JSON-RPC method-not-found error")
+    } else {
+        print("[FAIL] unknown request error")
+    }
+
+    shutMsg = lsp.findById(msgs, 6)
+    if (len(shutMsg) > 0 && int(type(shutMsg["result"])) == 3 && int(r["exitCode"]) == 0) {
+        passed = passed + 1
+        print("[PASS] shutdown returns null result and exit notification exits cleanly")
+    } else {
+        print("[FAIL] shutdown exit rc=", r["exitCode"])
+    }
+
+    sys.removeAll(tmp)
+    print("Summary:", str(passed) + "/" + str(total), "LSP checks passed")
+    if (passed == total) {
+        print("[PASS] LSP suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()
