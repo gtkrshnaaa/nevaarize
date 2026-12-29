@@ -1,0 +1,114 @@
+// Verify durable WAL cache, queue, session store, recovery, and fault handling.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+import stdlib time as tm
+
+function runScript(binary: string, tmp: string, name: string, source: string) {
+    fp: string = sys.join(tmp, name + ".nva")
+    io.WriteFile(fp, source)
+    return sys.runProcess(binary, [fp], "", 20000)
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    args = sys.args()
+    if (len(args) >= 2 && args[0] == "--bin") {
+        binary = str(args[1])
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    tmp: string = sys.join(sys.tempDir(), "nva_store_" + str(sys.pid()))
+    sys.removeAll(tmp)
+    sys.mkdirAll(tmp)
+    passed: int = 0
+    total: int = 6
+
+    storeDir: string = sys.join(tmp, "store")
+    r1 = runScript(binary, tmp, "lifecycle", "import stdlib harness as h\nimport stdlib system as sys\ns = h.StoreOpen(\"" + storeDir + "\")\nif (s <= 0) { print(\"OPENERR:\" + h.StoreLastError()); sys.exit(1) }\nprint(\"setcache=\" + h.CacheSet(s, \"k\", \"v1\", 0))\nprint(\"setsession=\" + h.SessionSet(s, \"sid\", \"alice\"))\nid1 = h.QueuePush(s, \"q\", \"one\")\nid2 = h.QueuePush(s, \"q\", \"two\")\nprint(\"ids=\" + id1 + \":\" + id2)\nprint(\"cache=\" + h.CacheGet(s, \"k\"))\nprint(\"session=\" + h.SessionGet(s, \"sid\"))\np1 = h.QueueClaim(s, \"q\", 1000)\nidc1 = h.QueueLastClaimId(s)\nprint(\"claim1=\" + p1 + \":\" + idc1)\nprint(\"again=\" + h.QueueClaim(s, \"q\", 50) + \":\" + h.QueueLastClaimId(s))\nprint(\"nack=\" + h.QueueNack(s, idc1))\nprint(\"claimAfterNack=\" + h.QueueClaim(s, \"q\", 1000))\nprint(\"ack=\" + h.QueueAck(s, h.QueueLastClaimId(s)))\nprint(\"compact=\" + h.StoreCompact(s))\nprint(\"stats=\" + h.StoreStats(s))\nprint(\"sync=\" + h.StoreSync(s))\nprint(\"close=\" + h.StoreClose(s))\n")
+    o1: string = str(r1["stdout"])
+    if (int(r1["exitCode"]) == 0 && s.contains(o1, "setcache=1") == 1 && s.contains(o1, "setsession=1") == 1 && s.contains(o1, "ids=1:2") == 1 && s.contains(o1, "cache=v1") == 1 && s.contains(o1, "session=alice") == 1 && s.contains(o1, "claim1=one:1") == 1 && s.contains(o1, "again=two:2") == 1 && s.contains(o1, "nack=1") == 1 && s.contains(o1, "claimAfterNack=one") == 1 && s.contains(o1, "ack=1") == 1 && s.contains(o1, "compact=1") == 1 && s.contains(o1, "close=1") == 1 && s.contains(o1, "\"queue\":1") == 1 && s.contains(o1, "\"sessions\":1") == 1 && s.contains(o1, "\"cache\":1") == 1 && s.contains(o1, "\"compactions\":1") == 1) {
+        passed = passed + 1
+        print("[PASS] WAL cache, session, queue visibility, ack/nack, sync, and compaction")
+    } else {
+        print("[FAIL] WAL lifecycle:", o1, str(r1["stderr"]))
+    }
+
+    tm.sleep(150)
+    r2 = runScript(binary, tmp, "restart", "import stdlib harness as h\nimport stdlib system as sys\ns = h.StoreOpen(\"" + storeDir + "\")\nif (s <= 0) { print(\"OPENERR:\" + h.StoreLastError()); sys.exit(1) }\nprint(\"cache=\" + h.CacheGet(s, \"k\"))\nprint(\"session=\" + h.SessionGet(s, \"sid\"))\nmsg = h.QueueClaim(s, \"q\", 1000)\nprint(\"queue=\" + msg + \":\" + h.QueueLastClaimId(s))\nprint(\"ack=\" + h.QueueAck(s, h.QueueLastClaimId(s)))\nprint(\"empty=\" + h.QueueClaim(s, \"q\", 1000))\nprint(\"deleteCache=\" + h.CacheDelete(s, \"k\"))\nprint(\"deleteSession=\" + h.SessionDelete(s, \"sid\"))\nprint(\"stats=\" + h.StoreStats(s))\nh.StoreClose(s)\n")
+    o2: string = str(r2["stdout"])
+    if (int(r2["exitCode"]) == 0 && s.contains(o2, "cache=v1") == 1 && s.contains(o2, "session=alice") == 1 && s.contains(o2, "queue=two:2") == 1 && s.contains(o2, "ack=1") == 1 && s.contains(o2, "empty=\n") == 1 && s.contains(o2, "deleteCache=1") == 1 && s.contains(o2, "deleteSession=1") == 1 && s.contains(o2, "\"queue\":0") == 1) {
+        passed = passed + 1
+        print("[PASS] WAL restart recovers durable cache, session, and pending queue state")
+    } else {
+        print("[FAIL] WAL restart:", o2, str(r2["stderr"]))
+    }
+
+    ttlDir: string = sys.join(tmp, "ttl")
+    r3 = runScript(binary, tmp, "ttl", "import stdlib harness as h\nimport stdlib time as tm\ns = h.StoreOpen(\"" + ttlDir + "\")\nprint(\"set=\" + h.CacheSet(s, \"temp\", \"value\", 40))\nprint(\"fresh=\" + h.CacheGet(s, \"temp\"))\ntm.sleep(100)\nprint(\"expired=\" + h.CacheGet(s, \"temp\"))\nprint(\"stats=\" + h.StoreStats(s))\nh.StoreClose(s)\n")
+    o3: string = str(r3["stdout"])
+    if (int(r3["exitCode"]) == 0 && s.contains(o3, "set=1") == 1 && s.contains(o3, "fresh=value") == 1 && s.contains(o3, "expired=\n") == 1 && s.contains(o3, "\"cache\":0") == 1) {
+        passed = passed + 1
+        print("[PASS] cache TTL expires bounded entries deterministically")
+    } else {
+        print("[FAIL] cache TTL:", o3, str(r3["stderr"]))
+    }
+
+    tornDir: string = sys.join(tmp, "torn")
+    r4a = runScript(binary, tmp, "torn_seed", "import stdlib harness as h\ns = h.StoreOpen(\"" + tornDir + "\")\nprint(h.CacheSet(s, \"keep\", \"safe\", 0))\nprint(h.SessionSet(s, \"auth\", \"ok\"))\nh.StoreClose(s)\n")
+    walPath: string = sys.join(tornDir, "wal.log")
+    origSize: int = sys.fileSize(walPath)
+    wf = sys.fileOpen(walPath, 2)
+    sys.fileWrite(wf, "NVAW" + s.fromCodePoint(1) + s.fromCodePoint(0) + s.fromCodePoint(0))
+    sys.fileClose(wf)
+    r4b = runScript(binary, tmp, "torn_reopen", "import stdlib harness as h\ns = h.StoreOpen(\"" + tornDir + "\")\nprint(\"cache=\" + h.CacheGet(s, \"keep\"))\nprint(\"session=\" + h.SessionGet(s, \"auth\"))\nprint(\"stats=\" + h.StoreStats(s))\nh.StoreClose(s)\n")
+    o4: string = str(r4b["stdout"])
+    if (int(r4a["exitCode"]) == 0 && int(r4b["exitCode"]) == 0 && s.contains(o4, "cache=safe") == 1 && s.contains(o4, "session=ok") == 1 && s.contains(o4, "\"tornTail\":1") == 1 && sys.fileSize(walPath) == origSize) {
+        passed = passed + 1
+        print("[PASS] WAL rejects and truncates torn tail while retaining committed records")
+    } else {
+        print("[FAIL] WAL torn tail:", o4, "orig=", origSize, "now=", sys.fileSize(walPath))
+    }
+
+    corruptDir: string = sys.join(tmp, "corrupt")
+    runScript(binary, tmp, "corrupt_seed", "import stdlib harness as h\ns = h.StoreOpen(\"" + corruptDir + "\")\nprint(h.SessionSet(s, \"k\", \"value\"))\nh.StoreClose(s)\n")
+    cwalPath: string = sys.join(corruptDir, "wal.log")
+    sys.runProcess("/bin/sh", ["-c", "printf '\\377' | dd of=" + cwalPath + " bs=1 seek=33 count=1 conv=notrunc 2>/dev/null"], "", 10000)
+    r5 = runScript(binary, tmp, "corrupt_open", "import stdlib harness as h\ns = h.StoreOpen(\"" + corruptDir + "\")\nprint(\"handle=\" + s)\nprint(\"err=\" + h.StoreLastError())\n")
+    o5: string = str(r5["stdout"])
+    if (int(r5["exitCode"]) == 0 && s.contains(o5, "handle=-1") == 1 && (s.contains(o5, "WAL checksum") == 1 || s.contains(o5, "WAL record") == 1)) {
+        passed = passed + 1
+        print("[PASS] WAL rejects corrupted complete records fail-closed")
+    } else {
+        print("[FAIL] WAL corrupt:", o5, str(r5["stderr"]))
+    }
+
+    deniedDir: string = sys.join(tmp, "denied")
+    r6 = runScript(binary, tmp, "denied", "import stdlib harness as h\nh.SetCapabilities(0)\ns = h.StoreOpen(\"" + deniedDir + "\")\nprint(\"handle=\" + s)\n")
+    c6: string = str(r6["stdout"]) + str(r6["stderr"])
+    if (int(r6["exitCode"]) != 0 && s.contains(c6, "Filesystem capability denied") == 1) {
+        passed = passed + 1
+        print("[PASS] WAL open fails closed without filesystem capabilities")
+    } else {
+        print("[FAIL] WAL denied:", r6["exitCode"], c6)
+    }
+
+    sys.removeAll(tmp)
+    print("Summary:", str(passed) + "/" + str(total), "store checks passed")
+    if (passed == total) {
+        print("[PASS] store suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

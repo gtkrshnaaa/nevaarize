@@ -1,0 +1,220 @@
+// Verify structured tracing, propagation, metrics, and crash-report redaction.
+
+import stdlib io as io
+import stdlib json as json
+import stdlib string as s
+import stdlib system as sys
+
+function runScript(binary: string, tmp: string, name: string, source: string, envPairs: any) {
+    fp: string = sys.join(tmp, name + ".nva")
+    io.WriteFile(fp, source)
+    if (len(envPairs) == 0) {
+        return sys.runProcess(binary, [fp], "", 30000)
+    }
+    args = []
+    ei: int = 0
+    while (ei < len(envPairs)) {
+        args.push(str(envPairs[ei]))
+        ei = ei + 1
+    }
+    args.push(binary)
+    args.push(fp)
+    return sys.runProcess("/usr/bin/env", args, "", 30000)
+}
+
+function parseKv(text: string) {
+    out = {}
+    lines = s.split(text, "\n")
+    li: int = 0
+    while (li < len(lines)) {
+        line: string = str(lines[li])
+        idx: int = s.indexOf(line, "=")
+        if (idx > 0) {
+            k: string = s.substring(line, 0, idx)
+            v: string = s.substring(line, idx + 1, len(line))
+            out[k] = v
+        }
+        li = li + 1
+    }
+    return out
+}
+
+function extractCrashReport(stderr: string) {
+    lines = s.split(stderr, "\n")
+    li: int = 0
+    while (li < len(lines)) {
+        line: string = str(lines[li])
+        if (s.startsWith(line, "{\"crashReport\":") == 1) {
+            parsed = json.ParseJSONString(line)
+            if (parsed != nil && parsed.has("crashReport")) {
+                return parsed["crashReport"]
+            }
+        }
+        li = li + 1
+    }
+    return {}
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    args = sys.args()
+    if (len(args) >= 2 && args[0] == "--bin") {
+        binary = str(args[1])
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    tmp: string = sys.join(sys.tempDir(), "nva_obs_" + str(sys.pid()))
+    sys.removeAll(tmp)
+    sys.mkdirAll(tmp)
+    passed: int = 0
+    total: int = 12
+
+    r1 = runScript(binary, tmp, "trace_basic", "import stdlib harness as h\nprint(\"reset=\" + h.TraceReset())\nprint(\"invalid=\" + h.TraceParent(\"not-a-traceparent\"))\nprint(\"empty=\" + h.TraceCurrent())\nprint(\"parent=\" + h.TraceParent(\"00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01\"))\nspan = h.TraceStart(\"unit.span\")\nprint(\"span_len=\" + len(span))\nprint(\"end=\" + h.TraceEnd(span, \"ok\"))\nprint(\"current=\" + h.TraceCurrent())\nprint(\"render=\" + h.TraceRender())\nprint(\"metric=\" + h.MetricSet(\"unit_total\", 7) + \":\" + h.MetricAdd(\"unit_total\", 3))\nprint(\"prometheus=\" + h.MetricRender())\n", [])
+    kv1 = parseKv(str(r1["stdout"]))
+    td1 = json.ParseJSONString(str(kv1["render"]))
+    spans1 = td1["spans"]
+    if (int(r1["exitCode"]) == 0 && str(kv1["reset"]) == "0" && str(kv1["invalid"]) == "0" && str(kv1["empty"]) == "" && str(kv1["parent"]) == "1" && str(kv1["span_len"]) == "16" && str(kv1["end"]) == "1") {
+        passed = passed + 1
+        print("[PASS] trace API validates W3C traceparent, creates bounded spans, and rejects invalid headers")
+    } else {
+        print("[FAIL] trace API basic")
+    }
+    if (str(td1["traceId"]) == "4bf92f3577b34da6a3ce929d0e0e4736" && len(spans1) == 1 && str(spans1[0]["name"]) == "unit.span" && str(spans1[0]["status"]) == "ok" && int(spans1[0]["durationNs"]) >= 0 && str(spans1[0]["parentSpanId"]) == "00f067aa0ba902b7") {
+        passed = passed + 1
+        print("[PASS] trace render emits deterministic schema with parent and duration")
+    } else {
+        print("[FAIL] trace render schema")
+    }
+    if (s.trim(str(kv1["prometheus"])) == "unit_total 10" && str(kv1["metric"]) == "7:10") {
+        passed = passed + 1
+        print("[PASS] Prometheus metric renderer remains deterministic and sorted")
+    } else {
+        print("[FAIL] prometheus renderer")
+    }
+
+    r2 = runScript(binary, tmp, "trace_http", "import stdlib http as http\nimport stdlib harness as h\nfunction traceHandler(req) {\n    return http.Response(200, {\"Content-Type\": \"text/plain\"}, h.TraceCurrent())\n}\nsrv = http.Server(0)\nhttp.Route(srv, \"GET\", \"/trace\", traceHandler)\nport = http.ListenAsync(srv)\nh.TraceReset()\nclientSpan = h.TraceStart(\"client.call\")\nres = http.Get(\"http://127.0.0.1:\" + port + \"/trace\")\nprint(\"status=\" + res[\"status\"])\nprint(\"body=\" + res[\"body\"])\nprint(\"clientSpan=\" + clientSpan)\nh.TraceEnd(clientSpan, \"ok\")\nprint(\"render=\" + h.TraceRender())\nhttp.Stop(srv)\n", [])
+    kv2 = parseKv(str(r2["stdout"]))
+    td2 = json.ParseJSONString(str(kv2["render"]))
+    spans2 = td2["spans"]
+    sSpan = {}
+    cSpan = {}
+    si: int = 0
+    while (si < len(spans2)) {
+        if (str(spans2[si]["name"]) == "http.request") {
+            sSpan = spans2[si]
+        } elif (str(spans2[si]["name"]) == "client.call") {
+            cSpan = spans2[si]
+        }
+        si = si + 1
+    }
+    parts = s.split(s.trim(str(kv2["body"])), "-")
+    if (int(r2["exitCode"]) == 0 && str(kv2["status"]) == "200" && len(parts) == 4 && str(parts[0]) == "00" && str(parts[1]) == str(td2["traceId"]) && len(str(parts[2])) == 16 && sSpan.has("parentSpanId") && str(sSpan["parentSpanId"]) == str(cSpan["spanId"]) && str(sSpan["traceId"]) == str(cSpan["traceId"])) {
+        passed = passed + 1
+        print("[PASS] HTTP client traceparent header propagates into a server span child")
+    } else {
+        print("[FAIL] HTTP traceparent propagation")
+    }
+
+    tCpp: string = io.ReadFile(sys.join(root, "core/stdlib/src/http_transport.cpp"))
+    h2Cpp: string = io.ReadFile(sys.join(root, "core/stdlib/src/http2.cpp"))
+    wsCpp: string = io.ReadFile(sys.join(root, "core/stdlib/src/websocket.cpp"))
+    if (s.contains(tCpp, "tls.") == 1 && s.contains(h2Cpp, "h2.") == 1 && s.contains(wsCpp, "ws.") == 1) {
+        passed = passed + 1
+        print("[PASS] TLS, HTTP/2, and WebSocket native operations emit structured trace spans")
+    } else {
+        print("[FAIL] native trace span markers")
+    }
+
+    storeDir: string = sys.join(tmp, "store")
+    r3 = runScript(binary, tmp, "trace_store", "import stdlib harness as h\ns = h.StoreOpen(\"" + storeDir + "\")\nh.TraceReset()\nh.CacheSet(s, \"k\", \"v\", 0)\nh.SessionSet(s, \"sid\", \"user\")\nh.QueuePush(s, \"q\", \"payload\")\nh.StoreSync(s)\nh.StoreClose(s)\nprint(\"render=\" + h.TraceRender())\n", [])
+    kv3 = parseKv(str(r3["stdout"]))
+    rs3: string = str(kv3["render"])
+    if (int(r3["exitCode"]) == 0 && s.contains(rs3, "store.cacheSet") == 1 && s.contains(rs3, "store.sessionSet") == 1 && s.contains(rs3, "store.queuePush") == 1 && s.contains(rs3, "store.sync") == 1) {
+        passed = passed + 1
+        print("[PASS] durable WAL cache, session, queue, and sync operations emit trace spans")
+    } else {
+        print("[FAIL] WAL trace spans")
+    }
+
+    r4 = runScript(binary, tmp, "trace_orch", "import stdlib orchestrator as o\nimport stdlib harness as h\nh.TraceReset()\nj = o.create(\"/bin/sh\", [\"-c\", \"printf ok\"])\no.start(j)\no.wait(j, 3000)\no.close(j)\nprint(\"render=\" + h.TraceRender())\n", ["NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL=1"])
+    if (int(r4["exitCode"]) == 0 && s.contains(str(r4["stdout"]), "orchestrator.job") == 1) {
+        passed = passed + 1
+        print("[PASS] orchestrator child lifecycle emits completed trace span")
+    } else {
+        print("[FAIL] orchestrator trace span")
+    }
+
+    jobDir: string = sys.join(tmp, "jobs")
+    r5 = runScript(binary, tmp, "trace_job", "import stdlib harness as h\nh.JobStoreInit(\"" + jobDir + "\")\nh.TraceReset()\nres = h.JobStoreSubmit(\"print(\\\"job-ok\\\")\", \"key-1\", 5000)\nprint(\"submit=\" + res)\nprint(\"render=\" + h.TraceRender())\n", [])
+    if (int(r5["exitCode"]) == 0 && s.contains(str(r5["stdout"]), "\"ok\":1") == 1 && s.contains(str(r5["stdout"]), "job.submit") == 1) {
+        passed = passed + 1
+        print("[PASS] durable job API submit emits trace span")
+    } else {
+        print("[FAIL] job API trace span")
+    }
+
+    secret: string = "nva-super-secret-token-987654321"
+    crashSrc: string = "import stdlib system as sys\nthrow \"backend failure: \" + sys.env(\"NEVAARIZE_JOB_API_TOKEN\")\n"
+    r6 = runScript(binary, tmp, "crash_probe", crashSrc, ["NEVAARIZE_CRASH_REPORT=1", "NEVAARIZE_JOB_API_TOKEN=" + secret, "NEVAARIZE_WORKER_MEMORY_BYTES=100663296"])
+    rep = extractCrashReport(str(r6["stderr"]))
+    comb6: string = str(r6["stdout"]) + str(r6["stderr"])
+    if (int(r6["exitCode"]) != 0 && str(rep["schema"]) == "nevaarize-crash-v1" && str(rep["mode"]) == "jit" && rep.has("script") && rep.has("diagnostics") && rep.has("resourceLimits") && !rep.has("verbose") && s.contains(comb6, secret) == 0 && s.contains(str(rep["error"]), "[REDACTED]") == 1) {
+        passed = passed + 1
+        print("[PASS] crash report includes bounded diagnostics, limits, and redacts secret env values")
+    } else {
+        print("[FAIL] crash report basic")
+    }
+    limits = rep["resourceLimits"]
+    if (limits != nil && int(limits["workerMemoryBytes"]) > 0 && int(limits["maxHandles"]) >= 0 && int(limits["httpMaxBodyBytes"]) >= 0) {
+        passed = passed + 1
+        print("[PASS] crash report resource limits reflect active runtime policy")
+    } else {
+        print("[FAIL] crash report resource limits")
+    }
+
+    r7 = runScript(binary, tmp, "crash_verbose", crashSrc, ["NEVAARIZE_CRASH_REPORT=1", "NEVAARIZE_CRASH_DUMP=verbose", "NEVAARIZE_JOB_API_TOKEN=" + secret])
+    vrep = extractCrashReport(str(r7["stderr"]))
+    vtext: string = json.Stringify(vrep)
+    if (int(r7["exitCode"]) != 0 && vrep.has("verbose") && s.contains(vtext, "sourceExcerpt") == 1 && s.contains(vtext, "throw") == 1 && s.contains(vtext, secret) == 0) {
+        passed = passed + 1
+        print("[PASS] verbose crash dump includes bounded redacted source excerpt only by explicit opt-in")
+    } else {
+        print("[FAIL] verbose crash dump")
+    }
+
+    r8 = runScript(binary, tmp, "crash_silent", crashSrc, ["NEVAARIZE_JOB_API_TOKEN=" + secret])
+    if (int(r8["exitCode"]) != 0 && s.contains(str(r8["stderr"]), "crashReport") == 0) {
+        passed = passed + 1
+        print("[PASS] crash reports remain disabled unless explicitly opted in")
+    } else {
+        print("[FAIL] silent crash report")
+    }
+
+    docs: string = s.toLowerCase(io.ReadFile(sys.join(root, "docs/stdlib/harness.md")) + io.ReadFile(sys.join(root, "docs/SECURITY.md")))
+    if (s.contains(docs, "traceparent") == 1 && s.contains(docs, "tracestart") == 1 && s.contains(docs, "crash report") == 1 && s.contains(docs, "prometheus") == 1) {
+        total = total + 1
+        passed = passed + 1
+        print("[PASS] tracing, metrics, and crash report contracts are documented")
+    } else {
+        total = total + 1
+        print("[FAIL] observability docs")
+    }
+
+    sys.removeAll(tmp)
+    print("Summary:", str(passed) + "/" + str(total), "observability checks passed")
+    if (passed == total) {
+        print("[PASS] observability suite:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()

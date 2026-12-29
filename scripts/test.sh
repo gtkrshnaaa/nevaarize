@@ -357,7 +357,7 @@ case "$MODE" in
         ;;
 
     platform)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/platform/run_crypto_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_tls_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_transport_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_store_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_observability_tests.py --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/platform/run_crypto_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_tls_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_transport_tests.py --bin ./bin/nevaarize && ./bin/nevaarize tests/platform/runStoreTests.nva --bin ./bin/nevaarize && ./bin/nevaarize tests/platform/runObservabilityTests.nva --bin ./bin/nevaarize"
         SANDBOX_PRIVILEGED_NAMESPACES=1 run_sandbox bash -c "python3 tests/platform/run_sandbox_linux_tests.py --bin ./bin/nevaarize"
         echo "[OK] Platform transport, storage, and sandbox tests passed."
         ;;
@@ -453,7 +453,7 @@ case "$MODE" in
         ;;
 
     failure-injection)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release stress-gc asan && python3 tests/adversarial/run_failure_injection.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc && python3 tests/adversarial/run_failure_injection.py --bin ./bin/nevaarize-asan"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release stress-gc asan && ./bin/nevaarize tests/adversarial/runFailureInjection.nva --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc && ./bin/nevaarize tests/adversarial/runFailureInjection.nva --bin ./bin/nevaarize-asan"
         echo "[OK] Low-memory failure injection tests passed."
         ;;
 
@@ -606,8 +606,8 @@ case "$MODE" in
             python3 tests/platform/run_crypto_tests.py --bin ./bin/nevaarize
             python3 tests/platform/run_tls_tests.py --bin ./bin/nevaarize
             python3 tests/platform/run_transport_tests.py --bin ./bin/nevaarize
-            python3 tests/platform/run_store_tests.py --bin ./bin/nevaarize
-            python3 tests/platform/run_observability_tests.py --bin ./bin/nevaarize
+            ./bin/nevaarize tests/platform/runStoreTests.nva --bin ./bin/nevaarize
+            ./bin/nevaarize tests/platform/runObservabilityTests.nva --bin ./bin/nevaarize
             python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize
             python3 tests/lsp/run_lsp_extended_tests.py --bin ./bin/nevaarize
             python3 tests/lsp/run_lsp_production_tests.py --bin ./bin/nevaarize
@@ -624,8 +624,8 @@ case "$MODE" in
             done
             NEVAARIZE_GC_VERIFY=1 python3 tests/adversarial/run_adversarial.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit
             python3 tests/adversarial/run_resolver.py --bin ./bin/nevaarize
-            python3 tests/adversarial/run_failure_injection.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc
-            python3 tests/adversarial/run_failure_injection.py --bin ./bin/nevaarize-asan
+            ./bin/nevaarize tests/adversarial/runFailureInjection.nva --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc
+            ./bin/nevaarize tests/adversarial/runFailureInjection.nva --bin ./bin/nevaarize-asan
             ASAN_OPTIONS=quarantine_size_mb=16:detect_leaks=1 python3 tests/stability/run_stability.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --asan-bin ./bin/nevaarize-asan --ubsan-bin ./bin/nevaarize-ubsan
             python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize
             python3 tests/backend/run_http_extensions_tests.py --bin ./bin/nevaarize

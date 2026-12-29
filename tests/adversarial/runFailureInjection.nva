@@ -1,0 +1,141 @@
+// Failure injection and low-memory behavior checks for Nevaarize runtime gates.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+
+function runCase(binary: string, tmp: string, name: string, source: string, envPairs: any, timeoutMs: int, rlimitMb: int) {
+    script: string = sys.join(tmp, name + ".nva")
+    io.WriteFile(script, source)
+    if (rlimitMb > 0) {
+        kb: int = rlimitMb * 1024
+        cmd: string = "ulimit -v " + str(kb) + " && exec " + binary + " " + script
+        return sys.runProcess("/bin/sh", ["-c", cmd], "", timeoutMs)
+    }
+    args = []
+    ei: int = 0
+    while (ei < len(envPairs)) {
+        args.push(str(envPairs[ei]))
+        ei = ei + 1
+    }
+    args.push(binary)
+    args.push(script)
+    return sys.runProcess("/usr/bin/env", args, "", timeoutMs)
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binaries = []
+    args = sys.args()
+    ai: int = 0
+    primary: string = sys.join(root, "bin/nevaarize")
+    stress: string = ""
+    while (ai < len(args)) {
+        arg: string = str(args[ai])
+        if (arg == "--bin" && ai + 1 < len(args)) {
+            primary = str(args[ai + 1])
+            ai = ai + 2
+        } elif (arg == "--stress-bin" && ai + 1 < len(args)) {
+            stress = str(args[ai + 1])
+            ai = ai + 2
+        } else {
+            ai = ai + 1
+        }
+    }
+    if (s.startsWith(primary, "/") == 0) {
+        primary = sys.normalize(sys.join(root, primary))
+    }
+    binaries.push(primary)
+    if (len(stress) > 0) {
+        if (s.startsWith(stress, "/") == 0) {
+            stress = sys.normalize(sys.join(root, stress))
+        }
+        binaries.push(stress)
+    }
+
+    bi: int = 0
+    while (bi < len(binaries)) {
+        if (sys.fileExists(str(binaries[bi])) != 1) {
+            print("[x] Binary not found:", binaries[bi])
+            sys.exit(1)
+        }
+        bi = bi + 1
+    }
+
+    livenessSrc: string = "import stdlib string as s\ni = 0\nwhile (i < 40) {\n    s.repeat(\"0123456789\", 4000)\n    s.repeat(\"0123456789\", 4000)\n    s.repeat(\"0123456789\", 4000)\n    s.repeat(\"0123456789\", 4000)\n    s.repeat(\"0123456789\", 4000)\n    s.repeat(\"0123456789\", 4000)\n    s.repeat(\"0123456789\", 4000)\n    s.repeat(\"0123456789\", 4000)\n    i = i + 1\n}\nprint(\"TEMP_OK\", i)\n"
+    oomSrc: string = "import stdlib string as s\nimport stdlib json as json\nimport stdlib ai as ai\nfunction fRepeat() {\n    try { x = s.repeat(\"x\", 5000000) } catch (e) { return 1 }\n    return 0\n}\nfunction fAi() {\n    try { z = ai.Zeros(100, 100000) } catch (e) { return 1 }\n    return 0\n}\nfunction fSplit() {\n    large = s.repeat(\"a,\", 100000)\n    try { parts = s.split(large, \",\") } catch (e) { return 1 }\n    return 0\n}\nfunction fJson() {\n    jsonText = \"[\" + s.repeat(\"1,\", 100000) + \"1]\"\n    try { obj = json.ParseJSONString(jsonText) } catch (e) { return 1 }\n    return 0\n}\nprint(\"OOM\", fRepeat(), fAi(), fSplit(), fJson())\n"
+    mapSrc: string = "import stdlib string as s\nfunction fMap() {\n    m = {}\n    i = 0\n    try {\n        while (i < 200000) {\n            m[\"key\" + i] = i\n            i = i + 1\n        }\n    } catch (e) { return 1 }\n    return 0\n}\nprint(\"MAP\", fMap())\n"
+    mmapSrc: string = "import stdlib string as s\ncaught = 0\ntry { huge = s.repeat(\"x\", 200000000) } catch (e) { caught = 1 }\nprint(\"MMAP\", caught)\n"
+    depthSrc: string = "function descend(n) {\n    if (n <= 0) { return 0 }\n    return 1 + descend(n - 1)\n}\ncaught = 0\ntry { v = descend(1000) } catch (e) { caught = 1 }\nprint(\"DEPTH\", caught)\n"
+
+    tmp: string = sys.join(sys.tempDir(), "nva_failure_" + str(sys.pid()))
+    sys.removeAll(tmp)
+    sys.mkdirAll(tmp)
+
+    passed: int = 0
+    total: int = 0
+    bi = 0
+    while (bi < len(binaries)) {
+        bin: string = str(binaries[bi])
+        label: string = sys.basename(bin)
+
+        total = total + 1
+        r1 = runCase(bin, tmp, label + "-liveness", livenessSrc, ["NEVAARIZE_MAX_MEMORY_BYTES=262144"], 45000, 0)
+        if (int(r1["exitCode"]) == 0 && s.trim(str(r1["stdout"])) == "TEMP_OK 40") {
+            passed = passed + 1
+            print("[PASS] failure-injection:", label + ": dead temp slot liveness under 256KB budget")
+        } else {
+            print("[FAIL] failure-injection:", label + ": liveness rc=", r1["exitCode"])
+        }
+
+        total = total + 1
+        r2 = runCase(bin, tmp, label + "-oom", oomSrc, ["NEVAARIZE_MAX_MEMORY_BYTES=786432"], 45000, 0)
+        if (int(r2["exitCode"]) == 0 && s.trim(str(r2["stdout"])) == "OOM 1 1 1 1") {
+            passed = passed + 1
+            print("[PASS] failure-injection:", label + ": helper OOM caught cleanly")
+        } else {
+            print("[FAIL] failure-injection:", label + ": oom rc=", r2["exitCode"])
+        }
+
+        total = total + 1
+        r3 = runCase(bin, tmp, label + "-map", mapSrc, ["NEVAARIZE_MAX_MEMORY_BYTES=524288"], 45000, 0)
+        if (int(r3["exitCode"]) == 0 && s.trim(str(r3["stdout"])) == "MAP 1") {
+            passed = passed + 1
+            print("[PASS] failure-injection:", label + ": map growth OOM caught cleanly")
+        } else {
+            print("[FAIL] failure-injection:", label + ": map rc=", r3["exitCode"])
+        }
+
+        if (s.contains(label, "asan") == 0) {
+            total = total + 1
+            r4 = runCase(bin, tmp, label + "-mmap", mmapSrc, [], 45000, 128)
+            if (int(r4["exitCode"]) == 0 && s.trim(str(r4["stdout"])) == "MMAP 1") {
+                passed = passed + 1
+                print("[PASS] failure-injection:", label + ": mmap failure caught cleanly under RLIMIT_AS")
+            } else {
+                print("[FAIL] failure-injection:", label + ": mmap rc=", r4["exitCode"])
+            }
+        }
+
+        total = total + 1
+        r5 = runCase(bin, tmp, label + "-depth", depthSrc, ["NEVAARIZE_MAX_CALL_DEPTH=16"], 45000, 0)
+        if (int(r5["exitCode"]) == 0 && s.trim(str(r5["stdout"])) == "DEPTH 1") {
+            passed = passed + 1
+            print("[PASS] failure-injection:", label + ": call-depth boundary caught cleanly")
+        } else {
+            print("[FAIL] failure-injection:", label + ": depth rc=", r5["exitCode"])
+        }
+
+        bi = bi + 1
+    }
+
+    sys.removeAll(tmp)
+    if (passed == total) {
+        print("[PASS] failure injection:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()
