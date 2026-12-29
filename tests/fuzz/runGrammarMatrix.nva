@@ -1,0 +1,201 @@
+// Deterministic full-grammar feature matrix across Nevaarize execution modes.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+
+function hasEngineMarker(combined: string): string {
+    markers = [
+        "AddressSanitizer", "LeakSanitizer", "UndefinedBehaviorSanitizer",
+        "ThreadSanitizer", "[Nevaarize Core Panic]", "Fatal Runtime Error",
+        "Fatal hardware trap", "Segmentation fault", "GC invariant violation",
+        "JIT verifier", "terminate called"
+    ]
+    mi: int = 0
+    while (mi < len(markers)) {
+        m: string = str(markers[mi])
+        if (s.contains(combined, m) == 1) {
+            return m
+        }
+        mi = mi + 1
+    }
+    return ""
+}
+
+function coreProgram(): string {
+    return "import stdlib string as s\nimport stdlib json as j\n\nstruct Pair { left, right }\nfunction helper(a, b) {\n    return (a + b) * 2\n}\nasync function asyncDouble(x) {\n    return x * 2\n}\n\np = Pair(3, 4)\np.left = 5\nif (p.left + p.right != 9) { print(\"[FAIL] core-struct\") }\nif (helper(2, 3) != 10) { print(\"[FAIL] core-function\") }\nif (s.toUpperCase(\"ok\") != \"OK\") { print(\"[FAIL] core-string\") }\n\narr = [1, 2, 3]\narr[0] = 7\nmp = {\"a\": 1, \"b\": 2}\nmp[\"c\"] = 3\nif (arr[0] != 7 or mp.has(\"c\") != 1) { print(\"[FAIL] core-containers\") }\n\nsum = 0\nfor (i in Range(0, 5)) {\n    if (i == 1) { continue }\n    if (i == 4) { break }\n    sum = sum + i\n}\nk = 0\nwhile (k < 3) {\n    k = k + 1\n}\nfor (value in arr) {\n    sum = sum + value\n}\nif (sum != 17) { print(\"[FAIL] core-loops\", sum) }\n\narith = ((7 + 3) * 2 - 4) / 4\nmod = 9 % 4\nbits = ((1 & 3) | 4) ^ 2\nshift = (1 << 3) >> 1\nlogic = 1 && 2\norLogic = 0 || 3\nneg = -arith\nnotZero = !0\ninv = ~5\ncmp = (arith == 4) && (mod != 0) && (bits >= 0) && (shift > 0)\nif (arith != 4 or mod != 1 or bits != 7 or shift != 4 or logic != 1 or orLogic != 1) {\n    print(\"[FAIL] core-ops\")\n}\nif (neg != -4 or notZero != 1 or inv != -6 or cmp != 1) { print(\"[FAIL] core-unary\") }\n\ncaught = 0\ntry {\n    if (arr.size() > 0) { throw \"matrixThrow\" }\n} catch (err) {\n    caught = 1\n} finally {\n    caught = caught + 1\n}\nif (caught != 2) { print(\"[FAIL] core-try\") }\n\ntask = asyncDouble(21)\nawaited = await task\nparsed = j.ParseJSONString(\"{\\\"x\\\": 1}\")\nif (awaited != 42 or type(parsed) != 6) { print(\"[FAIL] core-async-json\") }\n\nfloats = [1.0, 2.0]\nmixed = [1.0, 2]\nif (floats.sum() != 3.0 or mixed.sum() != 3.0) { print(\"[FAIL] core-array-numeric\") }\nif (floats.mean() != 1.5 or mixed.mean() != 1.5) { print(\"[FAIL] core-array-mean\") }\n\nemptyArr = []\nemptyMap = {}\nif (emptyArr.size() != 0 or emptyMap.size() != 0) { print(\"[FAIL] core-empty\") } else { emptyChecked = 1 }\nprint(\"[PASS] matrix-core\")\n"
+}
+
+function stdlibPureProgram(): string {
+    return "import stdlib string as s\nimport stdlib math as m\nimport stdlib crypto as c\nimport stdlib buffer as b\nimport stdlib json as j\nimport stdlib lock as syn\nimport stdlib harness as h\n\nbuf = b.create(8)\nb.append(buf, \"ab\")\nb.appendInt(buf, 42)\nbufText = b.toString(buf)\nb.free(buf)\nif (s.byteLength(bufText) != 4) { print(\"[FAIL] buffer\") }\n\njoined = s.join([\"alpha\", \"beta\"], \"|\")\nif (joined != \"alpha|beta\" or s.trim(\"  x  \") != \"x\") { print(\"[FAIL] string\") }\nparts = s.split(\"a,b,,c\", \",\")\nif (parts.size() != 4 or s.replace(\"a-b\", \"-\", \"::\") != \"a::b\") { print(\"[FAIL] split\") }\n\nif (m.Sqrt(16.0) != 4.0 or m.Abs(-3) != 3) { print(\"[FAIL] math\") }\nif (c.HexEncode(\"hi\") != \"6869\" or c.SHA256Hex(\"abc\") == \"\") { print(\"[FAIL] crypto\") }\nif (c.Base64Encode(\"hi\") != \"aGk=\") { print(\"[FAIL] crypto-b64\") }\n\ndoc = j.ParseJSONString(\"{\\\"b\\\": 2, \\\"a\\\": [true, null, 1.5]}\")\nif (j.IsValid(j.Stringify(doc)) != 1 or j.Tokenize(\"{\\\"a\\\": 1}\").size() < 5) { print(\"[FAIL] json\") }\nstream = j.StreamCreate()\nj.StreamFeed(stream, \"{\\\"x\\\": 1}\")\nj.StreamFinish(stream)\nif (j.StreamValue(stream)[\"x\"] != 1) { print(\"[FAIL] json-stream\") }\nj.StreamFree(stream)\n\nmutex = syn.mutexCreate()\nsyn.mutexLock(mutex)\nif (syn.mutexIsLocked(mutex) != 1) { print(\"[FAIL] sync\") }\nsyn.mutexUnlock(mutex)\nsyn.mutexFree(mutex)\n\nh.metricSet(\"matrix_metric\", 5)\nif (h.metricGet(\"matrix_metric\") != 5) { print(\"[FAIL] harness\") }\nh.metricReset()\nprint(\"[PASS] matrix-stdlib-pure\")\n"
+}
+
+function stdlibSystemProgram(): string {
+    return "import stdlib system as sys\nimport stdlib time as t\nimport stdlib simd as simd\n\nif (len(sys.args()) < 0) { print(\"[FAIL] system\") }\nif (t.millis() <= 0 or t.nanos() < 0) { print(\"[FAIL] time\") }\nif (len(simd.detect()) == 0) { print(\"[FAIL] simd\") }\ndoubles = [1.0, 2.0, 3.5]\nif (doubles.sum() != 6.5) { print(\"[FAIL] simd-sum\") }\nprint(\"[PASS] matrix-stdlib-system\")\n"
+}
+
+function stdlibJitModulesProgram(): string {
+    return "import stdlib csv as csv\nimport stdlib claw as claw\nimport stdlib http as http\n\nrows = csv.ParseCSVString(\"a,b\\n\\\"x\\ny\\\",2\\n\")\nif (len(rows) != 2 or rows[1][0] != \"x\\ny\" or rows[1][1] != \"2\") { print(\"[FAIL] csv\") }\n\ndom = claw.CrawlString(\"<html><body><div class='item'>A</div><div class='item'>B</div></body></html>\")\nitems = claw.Select(dom, \".item\")\nif (len(items) != 2) { print(\"[FAIL] claw\", len(items)) }\n\nparsed = http.Parse(\"{\\\"k\\\": 1}\")\nif (type(parsed) != 6 or parsed[\"k\"] != 1) { print(\"[FAIL] http-parse\") }\nprint(\"[PASS] matrix-stdlib-jit-modules\")\n"
+}
+
+function netProgram(): string {
+    return "import stdlib net as net\n\nlistener = net.tcpListen(\"127.0.0.1\", 0)\nport = net.localPort(listener)\nclient = net.tcpConnect(\"127.0.0.1\", port)\naccepted = net.tcpAccept(listener)\nif (listener < 0 or client < 0 or accepted < 0) { print(\"[FAIL] net-open\") }\nsent = net.send(client, \"ping\")\nif (sent != 4) { print(\"[FAIL] net-send\") }\nreceived = net.recv(accepted, 4)\nif (received != \"ping\") { print(\"[FAIL] net-recv\") }\nnet.close(client)\nnet.close(accepted)\nnet.close(listener)\nprint(\"[PASS] matrix-net\")\n"
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    modesArg: string = "jit,no-opt,eval"
+    args = sys.args()
+    ai: int = 0
+    while (ai < len(args)) {
+        arg: string = str(args[ai])
+        if (arg == "--bin" && ai + 1 < len(args)) {
+            binary = str(args[ai + 1])
+            ai = ai + 2
+        } elif (arg == "--modes" && ai + 1 < len(args)) {
+            modesArg = str(args[ai + 1])
+            ai = ai + 2
+        } else {
+            ai = ai + 1
+        }
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[x] Binary not found:", binary)
+        sys.exit(1)
+    }
+
+    allowed = {}
+    parts = s.split(modesArg, ",")
+    pi: int = 0
+    while (pi < len(parts)) {
+        m: string = s.trim(str(parts[pi]))
+        if (len(m) > 0) {
+            if (m != "jit" && m != "no-opt" && m != "eval") {
+                print("[x] Invalid mode:", m)
+                sys.exit(1)
+            }
+            allowed[m] = true
+        }
+        pi = pi + 1
+    }
+
+    tmp: string = sys.join(sys.tempDir(), "nva_grammar_matrix_" + str(sys.pid()))
+    sys.removeAll(tmp)
+    sys.mkdirAll(tmp)
+
+    helperSrc: string = "function addScaled(a, b) {\n    return (a + b) * 2\n}\n"
+    importSrc: string = "import \"helper.nva\" as helper\n\nif (helper.addScaled(4, 5) != 18) { print(\"[FAIL] import-file\") }\nprint(\"[PASS] matrix-import-file\")\n"
+    io.WriteFile(sys.join(tmp, "helper.nva"), helperSrc)
+
+    cases = [
+        ["core", coreProgram(), ["jit", "no-opt", "eval"]],
+        ["stdlib-pure", stdlibPureProgram(), ["jit", "no-opt", "eval"]],
+        ["stdlib-system", stdlibSystemProgram(), ["jit", "no-opt", "eval"]],
+        ["stdlib-jit-modules", stdlibJitModulesProgram(), ["jit", "no-opt"]],
+        ["net", netProgram(), ["jit", "no-opt", "eval"]],
+        ["import-file", importSrc, ["jit", "no-opt", "eval"]]
+    ]
+
+    total: int = 0
+    passed: int = 0
+    failures = []
+    combinedSrc: string = ""
+
+    ci: int = 0
+    while (ci < len(cases)) {
+        item = cases[ci]
+        name: string = str(item[0])
+        src: string = str(item[1])
+        caseModes = item[2]
+        combinedSrc = combinedSrc + "\n" + src
+        script: string = sys.join(tmp, name + ".nva")
+        io.WriteFile(script, src)
+        marker: string = "[PASS] matrix-" + name
+        outputs = []
+        modeCount: int = 0
+        mi: int = 0
+        while (mi < len(caseModes)) {
+            mode: string = str(caseModes[mi])
+            if (allowed.has(mode)) {
+                modeCount = modeCount + 1
+                total = total + 1
+                cmdArgs = [script]
+                if (mode == "no-opt") {
+                    cmdArgs = ["--jit-no-opt", script]
+                } elif (mode == "eval") {
+                    cmdArgs = ["--eval-oracle", script]
+                }
+                r = sys.runProcess(binary, cmdArgs, "", 30000)
+                out: string = str(r["stdout"])
+                comb: string = out + "\n" + str(r["stderr"])
+                fault: string = hasEngineMarker(comb)
+                if (int(r["exitCode"]) == 0 && s.contains(out, marker) == 1 && s.contains(comb, "[FAIL]") == 0 && len(fault) == 0) {
+                    passed = passed + 1
+                } else {
+                    failures.push(name + " [" + mode + "] rc=" + str(r["exitCode"]) + " fault=" + fault)
+                }
+                outputs.push(out)
+            }
+            mi = mi + 1
+        }
+        if (modeCount > 0 && len(outputs) == modeCount) {
+            total = total + 1
+            same: bool = true
+            oi: int = 1
+            while (oi < len(outputs)) {
+                if (str(outputs[oi]) != str(outputs[0])) {
+                    same = false
+                }
+                oi = oi + 1
+            }
+            if (same) {
+                passed = passed + 1
+            } else {
+                failures.push(name + ": output diverged across modes")
+            }
+        }
+        ci = ci + 1
+    }
+
+    fragments = [
+        "struct ", "function ", "async function ", "import stdlib ", "import \"",
+        "return ", "if (", "else", "for (", "while (", "break", "continue",
+        "try {", "catch (", "finally {", "throw ", "await ",
+        "[]", "{}", "[PASS]",
+        "+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=",
+        "&&", "||", "&", "|", "^", "<<", ">>", "!", "~"
+    ]
+    missing = []
+    fi: int = 0
+    while (fi < len(fragments)) {
+        frag: string = str(fragments[fi])
+        if (s.contains(combinedSrc, frag) == 0) {
+            missing.push(frag)
+        }
+        fi = fi + 1
+    }
+    total = total + 1
+    if (len(missing) == 0) {
+        passed = passed + 1
+    } else {
+        failures.push("grammar matrix missing fragments: " + s.join(missing, ", "))
+    }
+
+    sys.removeAll(tmp)
+    if (len(failures) > 0) {
+        xi: int = 0
+        while (xi < len(failures)) {
+            print("[FAIL] grammar matrix:", failures[xi])
+            xi = xi + 1
+        }
+        sys.exit(1)
+    }
+    print("[PASS] grammar matrix:", str(passed) + "/" + str(total), "checks passed across", len(cases), "features")
+    return 0
+}
+
+main()

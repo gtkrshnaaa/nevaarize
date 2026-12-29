@@ -1,0 +1,502 @@
+// Deterministic property-based conformance checks for JSON RFC 6901 & RFC 7396.
+
+import stdlib io as io
+import stdlib json as json
+import stdlib string as s
+import stdlib system as sys
+
+rngState: int = 20261218
+
+function rngNext(): int {
+    // 64-bit LCG (safe signed positive range via mask)
+    rngState = (rngState * 1103515245 + 12345) & 2147483647
+    return rngState
+}
+
+function rngRange(lo: int, hi: int): int {
+    span: int = hi - lo
+    if (span <= 0) {
+        return lo
+    }
+    return lo + (rngNext() % span)
+}
+
+function rngFloat(): float {
+    return float(rngNext()) / 2147483648.0
+}
+
+function keyPool() {
+    return ["", "a", "b", "a/b", "m~n", "~1", " ", "k\"q", "i\\j", "nested", "items", "flag", "name", "count"]
+}
+
+function strPool() {
+    return ["", "alpha", "a/b", "m~n", "line\nbreak", "quote\"here", "back\\slash", "tab\there", "null", "true", "42", "space value"]
+}
+
+function randomScalar(): any {
+    c: int = rngRange(0, 5)
+    if (c == 0) {
+        return nil
+    }
+    if (c == 1) {
+        if (rngRange(0, 2) == 0) {
+            return true
+        }
+        return false
+    }
+    if (c == 2) {
+        return rngRange(-1000, 1001)
+    }
+    sp = strPool()
+    return sp[rngRange(0, len(sp))]
+}
+
+function randomValue(depth: int): any {
+    if (depth <= 0 || rngFloat() < 0.32) {
+        return randomScalar()
+    }
+    if (rngFloat() < 0.55) {
+        res = {}
+        kp = keyPool()
+        n: int = rngRange(0, 5)
+        i: int = 0
+        while (i < n) {
+            k: string = str(kp[rngRange(0, len(kp))])
+            res[k] = randomValue(depth - 1)
+            i = i + 1
+        }
+        return res
+    }
+    arr = []
+    n2: int = rngRange(0, 5)
+    j: int = 0
+    while (j < n2) {
+        arr.push(randomValue(depth - 1))
+        j = j + 1
+    }
+    return arr
+}
+
+function encodePointer(tokens: any): string {
+    if (len(tokens) == 0) {
+        return ""
+    }
+    parts = []
+    i: int = 0
+    while (i < len(tokens)) {
+        t: string = str(tokens[i])
+        t = s.replace(t, "~", "~0")
+        t = s.replace(t, "/", "~1")
+        parts.push(t)
+        i = i + 1
+    }
+    return "/" + s.join(parts, "/")
+}
+
+function isCanonicalIndex(token: string): bool {
+    if (len(token) == 0) {
+        return false
+    }
+    if (len(token) > 1 && s.startsWith(token, "0") == 1) {
+        return false
+    }
+    i: int = 0
+    while (i < len(token)) {
+        ch: string = s.substring(token, i, i + 1)
+        if (s.contains("0123456789", ch) == 0) {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+function resolvePath(value: any, tokens: any) {
+    cur: any = value
+    i: int = 0
+    while (i < len(tokens)) {
+        tok: string = str(tokens[i])
+        t: any = type(cur)
+        if (int(t) == 6) {
+            if (!cur.has(tok)) {
+                return [false, nil]
+            }
+            cur = cur[tok]
+        } elif (int(t) == 5) {
+            if (!isCanonicalIndex(tok)) {
+                return [false, nil]
+            }
+            idx: int = int(tok)
+            if (idx >= len(cur)) {
+                return [false, nil]
+            }
+            cur = cur[idx]
+        } else {
+            return [false, nil]
+        }
+        i = i + 1
+    }
+    return [true, cur]
+}
+
+function collectPaths(value: any, tokens: any, output: any, limit: int): void {
+    if (len(output) >= limit) {
+        return
+    }
+    copyTok = []
+    ci: int = 0
+    while (ci < len(tokens)) {
+        copyTok.push(tokens[ci])
+        ci = ci + 1
+    }
+    output.push(copyTok)
+    t: any = type(value)
+    if (int(t) == 6) {
+        keys = value.keys()
+        ki: int = 0
+        while (ki < len(keys)) {
+            k: string = str(keys[ki])
+            nextTok = []
+            ti: int = 0
+            while (ti < len(copyTok)) {
+                nextTok.push(copyTok[ti])
+                ti = ti + 1
+            }
+            nextTok.push(k)
+            collectPaths(value[k], nextTok, output, limit)
+            ki = ki + 1
+        }
+    } elif (int(t) == 5) {
+        idx: int = 0
+        while (idx < len(value)) {
+            nextTok2 = []
+            ti2: int = 0
+            while (ti2 < len(copyTok)) {
+                nextTok2.push(copyTok[ti2])
+                ti2 = ti2 + 1
+            }
+            nextTok2.push(str(idx))
+            collectPaths(value[idx], nextTok2, output, limit)
+            idx = idx + 1
+        }
+    }
+}
+
+function cloneJson(v: any): any {
+    return json.ParseJSONString(json.Stringify(v))
+}
+
+function mergePatchOracle(target: any, patch: any): any {
+    if (type(patch) != 6) {
+        return cloneJson(patch)
+    }
+    res: any = {}
+    if (type(target) == 6) {
+        res = cloneJson(target)
+    }
+    keys = patch.keys()
+    ki: int = 0
+    while (ki < len(keys)) {
+        k: string = str(keys[ki])
+        pv: any = patch[k]
+        if (int(type(pv)) == 3) {
+            if (res.has(k)) {
+                res.remove(k)
+            }
+        } elif (type(pv) == 6) {
+            tv: any = nil
+            if (res.has(k)) {
+                tv = res[k]
+            }
+            res[k] = mergePatchOracle(tv, pv)
+        } else {
+            res[k] = cloneJson(pv)
+        }
+        ki = ki + 1
+    }
+    return res
+}
+
+function makePatch(target: any, depth: int): any {
+    if (depth <= 0 || rngFloat() < 0.25) {
+        return randomValue(depth)
+    }
+    if (type(target) != 6 || rngFloat() < 0.35) {
+        return randomValue(depth)
+    }
+    patch = {}
+    keys = target.keys()
+    limit: int = len(keys)
+    if (limit > 4) {
+        limit = 4
+    }
+    take: int = rngRange(0, limit + 1)
+    i: int = 0
+    while (i < take) {
+        k: string = str(keys[rngRange(0, len(keys))])
+        roll: float = rngFloat()
+        if (roll < 0.28) {
+            patch[k] = nil
+        } elif (roll < 0.62) {
+            patch[k] = makePatch(target[k], depth - 1)
+        } else {
+            patch[k] = randomValue(depth - 1)
+        }
+        i = i + 1
+    }
+    kp = keyPool()
+    extra: int = rngRange(0, 3)
+    j: int = 0
+    while (j < extra) {
+        ek: string = str(kp[rngRange(0, len(kp))])
+        patch[ek] = randomValue(depth - 1)
+        j = j + 1
+    }
+    return patch
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    args = sys.args()
+    if (len(args) >= 2 && args[0] == "--bin") {
+        binary = str(args[1])
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+
+    driver: string = sys.join(root, "tests/stdlib/jsonProperties.nva")
+    cases = []
+    ptrExpected = []
+    mergeExpected = []
+    ptrIdx = {}
+    mergeIdx = {}
+
+    fixed = {
+        "foo": ["bar", "baz"],
+        "": 0,
+        "a/b": 1,
+        "m~n": 8,
+        "~1": 42,
+        "items": [{"name": "x"}, {"name": "y"}],
+        "nested": {"flag": true, "count": 3}
+    }
+    fixedPaths = []
+    collectPaths(fixed, [], fixedPaths, 64)
+    pi: int = 0
+    while (pi < len(fixedPaths)) {
+        toks = fixedPaths[pi]
+        res = resolvePath(fixed, toks)
+        idx: int = len(cases)
+        cases.push({"kind": "pointer", "doc": json.Stringify(fixed), "pointer": encodePointer(toks)})
+        ptrIdx[str(idx)] = len(ptrExpected)
+        ptrExpected.push(["OK", json.Stringify(res[1])])
+        pi = pi + 1
+    }
+
+    badPtrs = [
+        "foo", "/a~2b", "/trailing~", "/foo/-", "/foo/01", "/foo/00",
+        "/foo/2", "/foo/999999999999999999999999", "/missing", "/foo/0/x",
+        "/foo/", "/nested/flag/x"
+    ]
+    bi: int = 0
+    while (bi < len(badPtrs)) {
+        idx2: int = len(cases)
+        cases.push({"kind": "pointer", "doc": json.Stringify(fixed), "pointer": str(badPtrs[bi])})
+        ptrIdx[str(idx2)] = len(ptrExpected)
+        ptrExpected.push(["ERR", ""])
+        bi = bi + 1
+    }
+
+    ri: int = 0
+    while (ri < 12) {
+        doc: any = randomValue(4)
+        paths = []
+        collectPaths(doc, [], paths, 32)
+        take: int = len(paths)
+        if (take > 8) {
+            take = 8
+        }
+        ti: int = 0
+        while (ti < take) {
+            toks2 = paths[ti]
+            enc: string = encodePointer(toks2)
+            res2 = resolvePath(doc, toks2)
+            id3: int = len(cases)
+            cases.push({"kind": "pointer", "doc": json.Stringify(doc), "pointer": enc})
+            ptrIdx[str(id3)] = len(ptrExpected)
+            ptrExpected.push(["OK", json.Stringify(res2[1])])
+            if (len(toks2) > 0) {
+                id4: int = len(cases)
+                cases.push({"kind": "pointer", "doc": json.Stringify(doc), "pointer": "/" + s.substring(enc, 1, len(enc)) + "/__missing__"})
+                ptrIdx[str(id4)] = len(ptrExpected)
+                ptrExpected.push(["ERR", ""])
+            }
+            ti = ti + 1
+        }
+        id5: int = len(cases)
+        cases.push({"kind": "pointer", "doc": json.Stringify(doc), "pointer": "/__missing__"})
+        ptrIdx[str(id5)] = len(ptrExpected)
+        ptrExpected.push(["ERR", ""])
+        id6: int = len(cases)
+        cases.push({"kind": "pointer", "doc": json.Stringify(doc), "pointer": "missing-leading-slash"})
+        ptrIdx[str(id6)] = len(ptrExpected)
+        ptrExpected.push(["ERR", ""])
+        ri = ri + 1
+    }
+
+    fixedMerges = [
+        [{"a": "b"}, {"a": "c"}],
+        [{"a": "b"}, {"b": "c"}],
+        [{"a": "b"}, {"a": nil}],
+        [{"a": "b", "b": "c"}, {"a": nil}],
+        [{"a": ["b"]}, {"a": "c"}],
+        [{"a": "c"}, {"a": ["b"]}],
+        [{"a": {"b": "c"}}, {"a": {"b": "d", "c": nil}}],
+        [{"a": [{"b": "c"}]}, {"a": [1]}],
+        [["a", "b"], ["c", "d"]],
+        [{"a": "b"}, ["c"]],
+        [{"a": "foo"}, nil],
+        [{"a": "foo"}, "bar"],
+        [{"e": nil}, {"a": 1}],
+        [[1, 2], {"a": "b", "c": nil}],
+        [{}, {"a": {"bb": {"ccc": nil}}}]
+    ]
+    mi: int = 0
+    while (mi < len(fixedMerges)) {
+        pair = fixedMerges[mi]
+        mid: int = len(cases)
+        cases.push({"kind": "merge", "target": json.Stringify(pair[0]), "patch": json.Stringify(pair[1])})
+        mergeIdx[str(mid)] = len(mergeExpected)
+        mergeExpected.push(json.Stringify(mergePatchOracle(pair[0], pair[1])))
+        mi = mi + 1
+    }
+
+    rm: int = 0
+    while (rm < 60) {
+        tgt: any = randomValue(4)
+        pch: any = makePatch(tgt, 3)
+        mid2: int = len(cases)
+        cases.push({"kind": "merge", "target": json.Stringify(tgt), "patch": json.Stringify(pch)})
+        mergeIdx[str(mid2)] = len(mergeExpected)
+        mergeExpected.push(json.Stringify(mergePatchOracle(tgt, pch)))
+        rm = rm + 1
+    }
+
+    tmp: string = sys.join(sys.tempDir(), "nva_json_props_" + str(sys.pid()))
+    sys.removeAll(tmp)
+    sys.mkdirAll(tmp)
+    casesPath: string = sys.join(tmp, "cases.json")
+    io.WriteFile(casesPath, json.Stringify(cases))
+
+    modes = [
+        ["jit", []],
+        ["no-opt", ["--jit-no-opt"]],
+        ["eval", ["--eval-oracle"]]
+    ]
+    ptrFails: int = 0
+    mergeFails: int = 0
+    ptrSeen: int = 0
+    mergeSeen: int = 0
+    moi: int = 0
+    while (moi < len(modes)) {
+        mode = modes[moi]
+        modeName: string = str(mode[0])
+        flags = mode[1]
+        runArgs = []
+        fi: int = 0
+        while (fi < len(flags)) {
+            runArgs.push(str(flags[fi]))
+            fi = fi + 1
+        }
+        runArgs.push(driver)
+        runArgs.push(casesPath)
+        r = sys.runProcess(binary, runArgs, "", 120000)
+        lines = s.split(s.trim(str(r["stdout"])), "\n")
+        if (int(r["exitCode"]) != 0 || len(lines) != len(cases) + 1 || str(lines[len(lines) - 1]) != "[PASS] jsonProperties") {
+            print("[FAIL]", modeName, "rc=", r["exitCode"], "lines=", len(lines), "expected=", len(cases) + 1)
+            ptrFails = ptrFails + 1
+            mergeFails = mergeFails + 1
+        } else {
+            ci: int = 0
+            while (ci < len(cases)) {
+                line: string = str(lines[ci])
+                ck: string = str(ci)
+                if (ptrIdx.has(ck)) {
+                    ptrSeen = ptrSeen + 1
+                    exp = ptrExpected[int(ptrIdx[ck])]
+                    if (str(exp[0]) == "ERR") {
+                        if (line != "ERR") {
+                            if (ptrFails < 3) {
+                                print("PTR ERR mismatch", ci, "got:", line, "ptr:", cases[ci]["pointer"])
+                            }
+                            ptrFails = ptrFails + 1
+                        }
+                    } else {
+                        if (s.startsWith(line, "OK\t") == 0) {
+                            if (ptrFails < 3) {
+                                print("PTR OK mismatch", ci, "got:", line, "exp:", exp[1], "ptr:", cases[ci]["pointer"])
+                            }
+                            ptrFails = ptrFails + 1
+                        } else {
+                            gotCanon: string = json.Stringify(json.ParseJSONString(s.substring(line, 3, len(line))))
+                            if (gotCanon != str(exp[1])) {
+                                if (ptrFails < 3) {
+                                    print("PTR VAL mismatch", ci, "got:", gotCanon, "exp:", exp[1], "ptr:", cases[ci]["pointer"])
+                                }
+                                ptrFails = ptrFails + 1
+                            }
+                        }
+                    }
+                } else {
+                    mergeSeen = mergeSeen + 1
+                    parts = s.split(line, "\t")
+                    if (len(parts) != 3 || str(parts[0]) != "OK" || str(parts[2]) != "1") {
+                        mergeFails = mergeFails + 1
+                    } else {
+                        gotCanon2: string = json.Stringify(json.ParseJSONString(str(parts[1])))
+                        expCanon2: string = str(mergeExpected[int(mergeIdx[ck])])
+                        if (gotCanon2 != expCanon2) {
+                            if (mergeFails < 3) {
+                                print("MERGE mismatch", ci, "got:", gotCanon2, "exp:", expCanon2)
+                            }
+                            mergeFails = mergeFails + 1
+                        }
+                    }
+                }
+                ci = ci + 1
+            }
+        }
+        moi = moi + 1
+    }
+
+    sys.removeAll(tmp)
+    passed: int = 0
+    if (ptrFails == 0 && ptrSeen == len(ptrExpected) * len(modes)) {
+        passed = passed + 1
+        print("[PASS] deterministic pointer property cases match RFC 6901 oracle across execution modes")
+    } else {
+        print("[FAIL] pointer property cases: fails=", ptrFails, "seen=", ptrSeen)
+    }
+    if (mergeFails == 0 && mergeSeen == len(mergeExpected) * len(modes)) {
+        passed = passed + 1
+        print("[PASS] deterministic merge property cases match RFC 7396 oracle across execution modes")
+    } else {
+        print("[FAIL] merge property cases: fails=", mergeFails, "seen=", mergeSeen)
+    }
+
+    print("Summary:", str(passed) + "/2 JSON property checks passed")
+    if (passed == 2) {
+        print("[PASS] JSON property suite:", len(ptrExpected), "pointer cases,", len(mergeExpected), "merge cases across 3 execution modes")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()
