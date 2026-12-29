@@ -117,7 +117,10 @@ if [ -z "$SOURCE_DIR" ]; then
     SOURCE_DIR="${EXTRACTED_ROOT}/products/framework/supremacy"
 fi
 
-ENTRY_FILE="${SOURCE_DIR}/engine/cli/sovereign.nva"
+ENTRY_FILE="${SOURCE_DIR}/template/engine/cli/sovereign.nva"
+if [ ! -f "$ENTRY_FILE" ] && [ -f "${SOURCE_DIR}/engine/cli/sovereign.nva" ]; then
+    ENTRY_FILE="${SOURCE_DIR}/engine/cli/sovereign.nva"
+fi
 [ -f "$ENTRY_FILE" ] || die "Entry script not found: $ENTRY_FILE"
 
 mkdir -p "$INSTALL_DIR"
