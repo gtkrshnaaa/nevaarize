@@ -1,0 +1,11 @@
+@section(title)Products@endsection
+@section(content)
+<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="bc-sep" aria-hidden="true">/</span><span class="bc-current">Products</span></nav>
+<div class="eyebrow">Catalog</div>
+<h1>Products</h1>
+<p class="lead">Compact, zero-dependency software engineered for predictable production latency.</p>
+<div class="banner-media">
+    <img src="/assets/product-edge.jpg" alt="Modular silver Linux networking edge hardware" loading="eager">
+</div>
+<div class="grid">{{{ itemsHtml }}}</div>
+@endsection

@@ -1,0 +1,23 @@
+@section(title)Sign In@endsection
+@section(content)
+<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="bc-sep" aria-hidden="true">/</span><span class="bc-current">Sign In</span></nav>
+<div class="eyebrow">CMS Access</div>
+<h1>Sign In to Kestrel CMS</h1>
+<p class="lead">Authenticated session required to manage articles, products, services, and AI drafts.</p>
+@if(hasError)
+<div class="notice">{{ error }}</div>
+@endif
+<form class="form-grid" method="POST" action="/admin/login">
+    <div>
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" autocomplete="username" required>
+    </div>
+    <div>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+    </div>
+    <div>
+        <button class="btn btn-primary" type="submit">Sign In</button>
+    </div>
+</form>
+@endsection

@@ -1,0 +1,7 @@
+@section(title)Operations@endsection
+@section(content)
+<div class="eyebrow">System</div>
+<h1>Queue, Scheduler &amp; Events</h1>
+<p class="lead">Monitor background job health, recurring tasks, and recorded audit events.</p>
+@include(admin/partials/opsPanel)
+@endsection

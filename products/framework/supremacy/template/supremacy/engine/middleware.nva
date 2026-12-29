@@ -1,0 +1,31 @@
+function defaultSecurityHeaders() {
+    return {
+        "Content-Type": "text/html; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'"
+    }
+}
+
+function jsonSecurityHeaders() {
+    return {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'"
+    }
+}
+
+function logAccess(req: any): void {
+    method: string = "-"
+    path: string = "-"
+    if (type(req["method"]) == 4) {
+        method = req["method"]
+    }
+    if (type(req["path"]) == 4) {
+        path = req["path"]
+    }
+    print("[http]", method, path)
+}

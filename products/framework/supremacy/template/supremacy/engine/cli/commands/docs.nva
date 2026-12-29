@@ -1,0 +1,68 @@
+import stdlib string as s
+import "./docsTopics.nva" as topics
+
+function jsonEsc(raw: string): string {
+    out: string = s.replace(raw, "\\", "\\\\")
+    out = s.replace(out, "\"", "\\\"")
+    return out
+}
+
+function docToJson(doc: any): string {
+    return "{\"topic\":\"" + jsonEsc(doc.topic) + "\",\"title\":\"" + jsonEsc(doc.title) + "\",\"module\":\"" + jsonEsc(doc.module) + "\",\"summary\":\"" + jsonEsc(doc.summary) + "\",\"import\":\"" + jsonEsc(doc.importLine) + "\",\"example\":\"" + jsonEsc(doc.example) + "\"}"
+}
+
+function printTopicHuman(doc: any): void {
+    print(doc.title)
+    print("  topic:  ", doc.topic)
+    print("  module: ", doc.module)
+    print("  summary:", doc.summary)
+    print("  import: ", doc.importLine)
+    print("  example:", doc.example)
+}
+
+function showDocs(args: any): void {
+    asJson: bool = false
+    selectedTopic: string = ""
+    i: int = 0
+    while (i < len(args)) {
+        a: string = args[i]
+        if (a == "--json") {
+            asJson = true
+        } elif (selectedTopic == "") {
+            selectedTopic = a
+        }
+        i = i + 1
+    }
+    if (selectedTopic != "") {
+        doc = topics.topicDoc(selectedTopic)
+        if (asJson) {
+            print(docToJson(doc))
+            return
+        }
+        printTopicHuman(doc)
+        return
+    }
+    names: array<string> = topics.allTopics()
+    if (asJson) {
+        out: string = "{\"framework\":\"supremacy\",\"version\":\"0.3.0\",\"importStyle\":\"native-nva-import\",\"topics\":["
+        k: int = 0
+        while (k < len(names)) {
+            if (k > 0) { out = out + "," }
+            out = out + docToJson(topics.topicDoc(names[k]))
+            k = k + 1
+        }
+        print(out + "]}")
+        return
+    }
+    print("Supremacy Sovereign Docs (use --json for machine-readable output)")
+    print("Import style: native .nva import syntax (zero custom DSL)")
+    print("")
+    m: int = 0
+    while (m < len(names)) {
+        d = topics.topicDoc(names[m])
+        print("  " + d.topic + " - " + d.title + " (" + d.module + ")")
+        m = m + 1
+    }
+    print("")
+    print("Usage: supremacy sovereign docs [topic] [--json]")
+}

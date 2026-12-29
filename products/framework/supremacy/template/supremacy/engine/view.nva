@@ -1,0 +1,49 @@
+import stdlib io as io
+import "./bone.nva" as bone
+import "./cache.nva" as cache
+
+struct ViewResult {
+    ok: bool,
+    html: string,
+    error: string
+}
+
+function makeViewResult(ok: bool, html: string, error: string): ViewResult {
+    return ViewResult(ok, html, error)
+}
+
+function loadTemplate(path: string): ViewResult {
+    if (io.FileExists(path) != 1) {
+        return ViewResult(false, "", "Template file not found: " + path)
+    }
+    raw: string = io.ReadFile(path)
+    return ViewResult(true, raw, "")
+}
+
+function loadCompiledTemplate(cacheDir: string, name: string, path: string): ViewResult {
+    loaded: ViewResult = loadTemplate(path)
+    if (!loaded.ok) {
+        return loaded
+    }
+    body: string = cache.loadOrCompile(cacheDir, name, loaded.html)
+    return ViewResult(true, body, "")
+}
+
+function renderWelcomePage(layoutPath: string, pagePath: string, title: string, message: string, features: array<string>, showFeatures: bool): ViewResult {
+    layout: ViewResult = loadTemplate(layoutPath)
+    if (!layout.ok) {
+        return layout
+    }
+    page: ViewResult = loadTemplate(pagePath)
+    if (!page.ok) {
+        return page
+    }
+    cleanPage: string = bone.stripComments(page.html)
+    out: string = bone.renderLayout(layout.html, cleanPage, "title")
+    out = bone.renderLayout(out, cleanPage, "content")
+    out = bone.renderIf(out, "showFeatures", showFeatures)
+    out = bone.renderFor(out, "item", features)
+    out = bone.renderVar(out, "title", title)
+    out = bone.renderVar(out, "message", message)
+    return ViewResult(true, out, "")
+}

@@ -1,0 +1,5 @@
+[
+  {"slug":"systems-audit","name":"Systems Architecture Audit","leadTime":"2 weeks","summary":"Deep latency, memory RSS, and failure-mode review for production Linux backends."},
+  {"slug":"native-migration","name":"Zero-Dependency Migration","leadTime":"6 weeks","summary":"Replace bloated runtime stacks with compact static binaries and clear operational contracts."},
+  {"slug":"cms-automation","name":"AI Publishing Automation","leadTime":"3 weeks","summary":"Design controlled editorial pipelines for draft generation, SEO metadata, and automated QA gates."}
+]

@@ -1,0 +1,12 @@
+@section(title){{ title }}@endsection
+@section(content)
+<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="bc-sep" aria-hidden="true">/</span><a href="/blog">Articles</a><span class="bc-sep" aria-hidden="true">/</span><span class="bc-current">{{ title }}</span></nav>
+<div class="eyebrow">{{ category }} | {{ publishedAt }} | {{ author }}</div>
+<h1>{{ title }}</h1>
+<p class="lead">{{ summary }}</p>
+<div class="article-body">
+    <p>{{ body }}</p>
+    <p class="meta">Tags: {{ tags }}</p>
+</div>
+<p style="margin-top:24px"><a class="btn" href="/blog">Back to Articles</a></p>
+@endsection

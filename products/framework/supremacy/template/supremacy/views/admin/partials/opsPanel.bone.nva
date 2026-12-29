@@ -1,0 +1,18 @@
+@if(isAdminUser)
+<section class="panel">
+    <div class="panel-head-row">
+        <div>
+            <h2>System Controls</h2>
+            <p>Manually trigger background workers, retry failed jobs, or enqueue due tasks.</p>
+        </div>
+        <div class="toolbar-actions">
+            <form method="POST" action="/admin/queue/work">@csrf<button class="btn btn-primary" type="submit">Run Queue Worker</button></form>
+            <form method="POST" action="/admin/queue/retry">@csrf<button class="btn" type="submit">Retry Failed</button></form>
+            <form method="POST" action="/admin/schedule/run">@csrf<button class="btn" type="submit">Run Scheduler</button></form>
+        </div>
+    </div>
+</section>
+<section class="panel-plain">
+    <div class="grid admin-ops-grid">{{{ opsSummaryHtml }}}</div>
+</section>
+@endif

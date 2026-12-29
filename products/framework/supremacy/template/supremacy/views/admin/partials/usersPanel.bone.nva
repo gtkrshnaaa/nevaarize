@@ -1,0 +1,22 @@
+@if(isAdminUser)
+<section class="panel">
+    <div class="panel-head">
+        <h2>Invite Team Member</h2>
+        <p>Create a new account with scoped RBAC permissions.</p>
+    </div>
+    <form class="admin-form-grid admin-form-3" method="POST" action="/admin/users">
+        @csrf
+        <div><label for="uName">Username</label><input id="uName" name="username" type="text" placeholder="editor-one" required></div>
+        <div><label for="uPass">Password</label><input id="uPass" name="password" type="password" placeholder="Min. 6 characters" required></div>
+        <div><label for="uRole">Role</label><select id="uRole" name="role"><option value="editor">editor</option><option value="viewer">viewer</option><option value="admin">admin</option></select></div>
+        <div class="form-span-full form-actions"><button class="btn btn-primary" type="submit">Create User</button></div>
+    </form>
+</section>
+<section class="panel-plain">
+    <div class="panel-head">
+        <h2>Team Accounts</h2>
+        <p>Manage assigned roles or remove inactive accounts. Self-delete and last-admin removal are blocked.</p>
+    </div>
+    <div class="user-list">{{{ usersHtml }}}</div>
+</section>
+@endif

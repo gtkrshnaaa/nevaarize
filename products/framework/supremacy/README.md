@@ -6,13 +6,24 @@ Pure Nevaarize full-stack web framework with MVC conventions, atomic `.bone.nva`
 
 ```text
 products/framework/supremacy/
-├── install.sh      # Compiles the Sovereign CLI into a static ELF64 binary
+├── install.sh                 # Compiles template/supremacy/engine/cli/sovereign.nva
 ├── README.md
 ├── ROADMAP.md
-├── template/       # Reusable framework template (engine/, app/, views/, routes/, database/, storage/, tests/)
-└── projects/       # Real-world applications built with Supremacy
+├── template/
+│   └── supremacy/             # Clean reusable framework template (installed via curl | bash)
+│       ├── app/
+│       ├── config/
+│       ├── database/
+│       ├── engine/
+│       ├── public/
+│       ├── routes/
+│       ├── skeleton/
+│       ├── storage/
+│       ├── tests/
+│       └── views/
+└── projects/                  # Standalone web apps built with Supremacy
     ├── README.md
-    └── kestrel-systems/
+    └── kestrel-systems/       # Complete independent showcase app
 ```
 
 ## Quick Commands
@@ -23,20 +34,13 @@ Install the standalone CLI:
 bash products/framework/supremacy/install.sh --source-dir "$PWD/products/framework/supremacy"
 ```
 
-Run framework tests:
+Run framework template tests:
 
 ```bash
-./bin/nevaarize products/framework/supremacy/template/tests/runSupremacyTests.nva
+./bin/nevaarize products/framework/supremacy/template/supremacy/tests/runSupremacyTests.nva
 ```
 
-Inspect framework developer docs (human or machine-readable JSON):
-
-```bash
-supremacy sovereign docs
-supremacy sovereign docs dsl --json
-```
-
-Run the Kestrel Systems sample project:
+Run the Kestrel Systems standalone project:
 
 ```bash
 bash products/framework/supremacy/projects/kestrel-systems/run.sh 19999

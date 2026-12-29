@@ -1,0 +1,52 @@
+// Opinionated HTTP response helpers for Supremacy controllers.
+// Provides concise JSON envelopes, HTML responses, redirects, and detailed error aborts.
+
+import stdlib http as srv
+import stdlib json as j
+import "./errors.nva" as errors
+import "./middleware.nva" as mw
+
+// Returns a 200 OK JSON response with default security headers.
+function ok(payload: any): any {
+    return srv.Response(200, mw.jsonSecurityHeaders(), j.Stringify(payload))
+}
+
+// Returns a 201 Created JSON response with default security headers.
+function created(payload: any): any {
+    return srv.Response(201, mw.jsonSecurityHeaders(), j.Stringify(payload))
+}
+
+// Returns a 204 No Content response.
+function noContent(): any {
+    return srv.Response(204, mw.jsonSecurityHeaders(), "")
+}
+
+// Returns a structured JSON error envelope with the given HTTP status code.
+function jsonError(status: int, message: string): any {
+    body: string = j.Stringify({"error": message, "status": status})
+    return srv.Response(status, mw.jsonSecurityHeaders(), body)
+}
+
+// Returns an HTML response with default CSP, DENY, and nosniff headers.
+function html(status: int, body: string): any {
+    return srv.Response(status, mw.defaultSecurityHeaders(), body)
+}
+
+// Returns an HTTP 302 redirect response with nosniff enabled.
+function redirect(location: string): any {
+    headers: map<string, string> = {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Location": location,
+        "X-Content-Type-Options": "nosniff"
+    }
+    return srv.Response(302, headers, "Redirecting to " + location)
+}
+
+// Aborts the current request with a detailed HTML or JSON error page.
+function abort(status: int, title: string, message: string, req: any, hint: string, mode: string): any {
+    resp: any = errors.formatErrorDetailed(status, title, message, req["method"], req["path"], hint, mode)
+    if (mode == "api") {
+        return srv.Response(resp.status, mw.jsonSecurityHeaders(), resp.body)
+    }
+    return srv.Response(resp.status, mw.defaultSecurityHeaders(), resp.body)
+}

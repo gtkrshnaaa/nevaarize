@@ -1,0 +1,38 @@
+@section(title)Settings@endsection
+@section(content)
+<div class="eyebrow">Account</div>
+<h1>Settings</h1>
+<p class="lead">Active session identity, access permissions, and workspace security defaults.</p>
+<div class="grid admin-ops-grid">
+    <section class="panel">
+        <div class="panel-head">
+            <h2>Active Session</h2>
+            <p>Current authenticated identity for this browser.</p>
+        </div>
+        <div class="kv-list">
+            <div class="kv-row"><span>Username</span><strong>{{ currentUser }}</strong></div>
+            <div class="kv-row"><span>Role</span><strong><span class="pill">{{ currentRole }}</span></strong></div>
+            <div class="kv-row"><span>Login Route</span><strong>/admin/login</strong></div>
+        </div>
+        <div class="form-actions" style="margin-top:20px">
+            <form method="POST" action="/logout">
+                @csrf
+                <button class="btn btn-danger-ghost" type="submit">Log out of {{ currentUser }}</button>
+            </form>
+        </div>
+    </section>
+    <section class="panel">
+        <div class="panel-head">
+            <h2>Security Posture</h2>
+            <p>Defaults enforced across every admin request.</p>
+        </div>
+        <div class="kv-list">
+            <div class="kv-row"><span>Password Hash</span><strong>PBKDF2-HMAC</strong></div>
+            <div class="kv-row"><span>Session Cookie</span><strong>HttpOnly, SameSite=Lax</strong></div>
+            <div class="kv-row"><span>CSRF Check</span><strong>Constant-time HMAC</strong></div>
+            <div class="kv-row"><span>Brute-Force Guard</span><strong>Rate-limited (429)</strong></div>
+            <div class="kv-row"><span>Headers</span><strong>CSP, DENY, nosniff</strong></div>
+        </div>
+    </section>
+</div>
+@endsection

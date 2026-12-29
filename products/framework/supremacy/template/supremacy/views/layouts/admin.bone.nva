@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>@yield(title) - Kestrel CMS</title>
+    <link rel="stylesheet" href="/assets/site.css">
+</head>
+<body class="admin-body">
+    <div class="admin-shell">
+        <aside class="admin-sidebar" aria-label="Admin navigation">
+            <a class="brand admin-brand" href="/admin">
+                <span class="brand-mark" aria-hidden="true">K</span>
+                <span>Kestrel CMS</span>
+            </a>
+            <nav class="sidebar-nav">
+                <div class="sidebar-group">Content</div>
+                <a class="{{ navOverview }}" href="/admin">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
+                    <span>Overview</span>
+                </a>
+                <a class="{{ navArticles }}" href="/admin/articles">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg>
+                    <span>Articles</span>
+                </a>
+                <a class="{{ navProducts }}" href="/admin/products">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>
+                    <span>Products</span>
+                </a>
+                <a class="{{ navServices }}" href="/admin/services">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg>
+                    <span>Services</span>
+                </a>
+                @if(isAdminUser)
+                <div class="sidebar-group">System</div>
+                <a class="{{ navOps }}" href="/admin/ops">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+                    <span>Operations</span>
+                </a>
+                <a class="{{ navUsers }}" href="/admin/users">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                    <span>Users &amp; Roles</span>
+                </a>
+                @endif
+                <div class="sidebar-group">Account</div>
+                <a class="{{ navSettings }}" href="/admin/settings">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                    <span>Settings</span>
+                </a>
+            </nav>
+            <div class="sidebar-footer">
+                <a href="/">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+                    <span>View Public Site</span>
+                </a>
+            </div>
+        </aside>
+        <div class="admin-main-col">
+            <header class="admin-topbar">
+                <div class="admin-topbar-left">
+                    <details class="admin-mobile-nav">
+                        <summary class="menu-toggle" aria-label="Toggle admin menu">
+                            <svg class="icon-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>
+                            <svg class="icon-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                        </summary>
+                        <div class="mobile-drawer admin-drawer">
+                            <a href="/admin">Overview</a>
+                            <a href="/admin/articles">Articles</a>
+                            <a href="/admin/products">Products</a>
+                            <a href="/admin/services">Services</a>
+                            @if(isAdminUser)
+                            <a href="/admin/ops">Operations</a>
+                            <a href="/admin/users">Users &amp; Roles</a>
+                            @endif
+                            <a href="/admin/settings">Settings</a>
+                            <a href="/">View Public Site</a>
+                        </div>
+                    </details>
+                    <nav class="breadcrumb admin-breadcrumb" aria-label="Breadcrumb">
+                        <a href="/admin">CMS</a>
+                        <span class="bc-sep" aria-hidden="true">/</span>
+                        <span class="bc-current">@yield(title)</span>
+                    </nav>
+                </div>
+                <details class="user-menu">
+                    <summary class="user-trigger" aria-label="User menu">
+                        <span class="user-avatar" aria-hidden="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"></path></svg>
+                        </span>
+                        <span class="user-name">{{ currentUser }}</span>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+                    </summary>
+                    <div class="user-dropdown">
+                        <div class="user-dropdown-head">
+                            <strong>{{ currentUser }}</strong>
+                            <span>{{ currentRole }}</span>
+                        </div>
+                        <a class="user-dropdown-item" href="/admin/settings">Settings</a>
+                        <form method="POST" action="/logout">
+                            @csrf
+                            <button class="user-dropdown-item user-dropdown-logout" type="submit">Log out</button>
+                        </form>
+                    </div>
+                </details>
+            </header>
+            <main class="admin-content">
+                @if(hasNotice)
+                <div class="notice">{{ notice }}</div>
+                @endif
+                @yield(content)
+            </main>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,88 @@
+// Public facade for the Bone template engine (.bone.nva).
+// Delegates rendering, escaping, control flow, components, and layout
+// operations to focused submodules under engine/bone/.
+
+import "./bone/escape.nva" as esc
+import "./bone/control.nva" as ctrl
+import "./bone/components.nva" as comp
+import "./bone/layout.nva" as lay
+
+// Escaping, comment stripping, variable interpolation, and CSRF helpers.
+function escapeHtml(raw: string): string {
+    return esc.escapeHtml(raw)
+}
+
+function escapeNvaString(raw: string): string {
+    return esc.escapeNvaString(raw)
+}
+
+function unescapeNvaString(raw: string): string {
+    return esc.unescapeNvaString(raw)
+}
+
+function stripComments(tpl: string): string {
+    return esc.stripComments(tpl)
+}
+
+function renderVar(tpl: string, key: string, value: string): string {
+    return esc.renderVar(tpl, key, value)
+}
+
+function renderRaw(tpl: string, key: string, value: string): string {
+    return esc.renderRaw(tpl, key, value)
+}
+
+function renderCsrf(tpl: string, token: string): string {
+    return esc.renderCsrf(tpl, token)
+}
+
+// Nested-safe conditional and loop directive processors.
+function findMatchingEndIf(afterOpen: string): int {
+    return ctrl.findMatchingEndIf(afterOpen)
+}
+
+function renderIf(tpl: string, flagName: string, condition: bool): string {
+    return ctrl.renderIf(tpl, flagName, condition)
+}
+
+function renderIfElseIf(tpl: string, flagA: string, condA: bool, flagB: string, condB: bool): string {
+    return ctrl.renderIfElseIf(tpl, flagA, condA, flagB, condB)
+}
+
+function findMatchingEndFor(afterOpen: string): int {
+    return ctrl.findMatchingEndFor(afterOpen)
+}
+
+function renderFor(tpl: string, itemName: string, items: array<string>): string {
+    return ctrl.renderFor(tpl, itemName, items)
+}
+
+function renderForNested(tpl: string, outerName: string, outerItems: array<string>, innerName: string, innerMatrix: any): string {
+    return ctrl.renderForNested(tpl, outerName, outerItems, innerName, innerMatrix)
+}
+
+// Component tag (<x-name /> and <x-name>slot</x-name>) renderers.
+function renderComponent(tpl: string, compName: string, compTpl: string, props: any): string {
+    return comp.renderComponent(tpl, compName, compTpl, props)
+}
+
+function renderComponentSlot(tpl: string, compName: string, compTpl: string, props: any): string {
+    return comp.renderComponentSlot(tpl, compName, compTpl, props)
+}
+
+// Layout composition, partial includes, and .nva function compilation.
+function extractSection(tpl: string, sectionName: string): string {
+    return lay.extractSection(tpl, sectionName)
+}
+
+function renderLayout(layoutTpl: string, pageTpl: string, sectionName: string): string {
+    return lay.renderLayout(layoutTpl, pageTpl, sectionName)
+}
+
+function renderInclude(tpl: string, partialName: string, partialBody: string): string {
+    return lay.renderInclude(tpl, partialName, partialBody)
+}
+
+function compileToNvaFunction(fnName: string, rawTpl: string): string {
+    return lay.compileToNvaFunction(fnName, rawTpl)
+}

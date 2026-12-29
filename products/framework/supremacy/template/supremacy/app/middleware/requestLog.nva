@@ -1,0 +1,16 @@
+import stdlib http as srv
+import stdlib io as io
+import stdlib time as t
+import "../../engine/middleware.nva" as mw
+
+function handle(req: any) {
+    mw.logAccess(req)
+    logPath: string = "../storage/logs/access.log"
+    line: string = str(t.millis() / 1000) + " " + str(req["method"]) + " " + str(req["path"]) + "\n"
+    prev: string = ""
+    if (io.FileExists(logPath) == 1) {
+        prev = io.ReadFile(logPath)
+    }
+    io.WriteFileAtomic(logPath, prev + line)
+    return srv.Next()
+}

@@ -1,0 +1,22 @@
+function defaultProducts() {
+    return [
+        {
+            "slug": "kestrel-edge-router",
+            "name": "Kestrel Edge Router",
+            "tier": "Infrastructure",
+            "price": "$290/mo",
+            "summary": "Low-latency Linux x86-64 reverse proxy and TLS 1.3 edge gateway."
+        }
+    ]
+}
+
+function defaultServices() {
+    return [
+        {
+            "slug": "systems-audit",
+            "name": "Systems Architecture Audit",
+            "leadTime": "2 weeks",
+            "summary": "Latency, memory RSS, and failure-mode review for production Linux backends."
+        }
+    ]
+}

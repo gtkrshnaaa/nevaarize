@@ -1,0 +1,15 @@
+<section class="panel-plain">
+    <div class="panel-head-row">
+        <div>
+            <h2>Published Articles</h2>
+            <p>Search, inspect, edit, or delete entries stored in the journal.</p>
+        </div>
+        <form class="toolbar-search" method="GET" action="/admin/articles">
+            <input name="q" type="text" value="{{ searchQuery }}" placeholder="Search by title...">
+            <button class="btn btn-primary" type="submit">Search</button>
+            <a class="btn" href="/admin/articles">Reset</a>
+        </form>
+    </div>
+    <div class="grid admin-card-grid">{{{ articlesHtml }}}</div>
+    {{{ articlesPaginationHtml }}}
+</section>

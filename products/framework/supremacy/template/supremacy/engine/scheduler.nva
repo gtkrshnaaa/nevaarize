@@ -1,0 +1,74 @@
+import "./store.nva" as store
+import "./queue.nva" as queue
+import "./events.nva" as events
+
+struct ScheduledTask {
+    name: string,
+    intervalSec: int,
+    lastRunSec: int
+}
+
+function makeTask(name: string, intervalSec: int, lastRunSec: int): ScheduledTask {
+    return ScheduledTask(name, intervalSec, lastRunSec)
+}
+
+function isDue(task: ScheduledTask, nowSec: int): bool {
+    if (task.intervalSec <= 0) {
+        return false
+    }
+    if ((nowSec - task.lastRunSec) >= task.intervalSec) {
+        return true
+    }
+    return false
+}
+
+function loadSchedules(path: string) {
+    return store.loadCollection(path)
+}
+
+function registerTask(path: string, name: string, intervalSec: int, jobType: string, payload: string) {
+    if (store.slugExists(path, name)) {
+        return store.makeStoreResult(true, "")
+    }
+    rec = {
+        "slug": name,
+        "intervalSec": intervalSec,
+        "lastRunSec": 0,
+        "jobType": jobType,
+        "payload": payload
+    }
+    return store.appendItem(path, rec)
+}
+
+function runDueTasks(schedulesPath: string, jobsPath: string, eventsPath: string, nowSec: int) {
+    tasks = store.loadCollection(schedulesPath)
+    updated = []
+    enqueued: int = 0
+    i: int = 0
+    while (i < len(tasks)) {
+        row = tasks[i]
+        tObj: ScheduledTask = ScheduledTask(str(row["slug"]), row["intervalSec"], row["lastRunSec"])
+        if (isDue(tObj, nowSec)) {
+            jobId: string = "sched-" + tObj.name + "-" + str(nowSec)
+            queue.enqueueJob(jobsPath, jobId, str(row["jobType"]), str(row["payload"]))
+            if (len(eventsPath) > 0) {
+                events.emitEvent(eventsPath, "scheduleEnqueued", "scheduler", tObj.name)
+            }
+            updated.push({
+                "slug": row["slug"],
+                "intervalSec": row["intervalSec"],
+                "lastRunSec": nowSec,
+                "jobType": row["jobType"],
+                "payload": row["payload"]
+            })
+            enqueued = enqueued + 1
+        } else {
+            updated.push(row)
+        }
+        i = i + 1
+    }
+    if (enqueued > 0) {
+        store.saveCollection(schedulesPath, updated)
+    }
+    return {"checked": len(tasks), "enqueued": enqueued}
+}

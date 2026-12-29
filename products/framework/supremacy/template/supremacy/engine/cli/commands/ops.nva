@@ -1,0 +1,87 @@
+import stdlib system as sys
+import stdlib time as t
+import "../../migrate.nva" as migrate
+import "../../cache.nva" as cache
+import "../../queue.nva" as queue
+import "../../scheduler.nva" as scheduler
+import "../../events.nva" as events
+
+function runMigrate(): void {
+    rep = migrate.runMigrations("../../storage/data")
+    if (!rep.ok) {
+        print("Error:", rep.error)
+        sys.exit(1)
+    }
+    print("Migrations ok: applied=" + str(rep.appliedCount) + " total=" + str(rep.totalCount))
+}
+
+function runMigrateRollback(): void {
+    rep = migrate.rollbackLast("../../storage/data")
+    if (!rep.ok) {
+        print("Error:", rep.error)
+        sys.exit(1)
+    }
+    print("Rollback ok: removed=" + str(rep.appliedCount) + " remaining=" + str(rep.totalCount))
+}
+
+function showMigrateStatus(): void {
+    applied = migrate.migrationStatus("../../storage/data")
+    print("Applied migrations:", len(applied))
+    i: int = 0
+    while (i < len(applied)) {
+        row = applied[i]
+        print("  -", row["slug"], "(" + row["table"] + ")")
+        i = i + 1
+    }
+}
+
+function runSeed(): void {
+    rep = migrate.seedAll("../../storage/data")
+    print("Seed ok: seeded=" + str(rep.appliedCount))
+}
+
+function showCacheStats(): void {
+    print("Cached template files:", cache.cacheCount("../../storage/cache"))
+}
+
+function runCacheClear(): void {
+    removed: int = cache.clearCache("../../storage/cache")
+    print("Cleared cache files:", removed)
+}
+
+function showQueueStatus(): void {
+    stats = queue.queueStats("../../storage/data/jobs.json")
+    print("Queued jobs: total=" + str(stats["total"]) + " pending=" + str(stats["pending"]) + " processing=" + str(stats["processing"]) + " done=" + str(stats["done"]) + " failed=" + str(stats["failed"]))
+}
+
+function runQueueWork(): void {
+    rep = queue.processPendingJobs("../../storage/data/jobs.json", 25, 3, "../../storage/data/events.json")
+    print("Queue work: processed=" + str(rep["processed"]) + " succeeded=" + str(rep["succeeded"]) + " requeued=" + str(rep["requeued"]) + " failed=" + str(rep["failed"]))
+}
+
+function runQueueRetry(): void {
+    count: int = queue.retryFailedJobs("../../storage/data/jobs.json")
+    print("Retried failed jobs:", count)
+}
+
+function showScheduleList(): void {
+    tasks = scheduler.loadSchedules("../../storage/data/schedules.json")
+    print("Scheduled tasks:", len(tasks))
+    i: int = 0
+    while (i < len(tasks)) {
+        row = tasks[i]
+        print("  -", row["slug"], "every", str(row["intervalSec"]) + "s", "->", row["jobType"])
+        i = i + 1
+    }
+}
+
+function runScheduleDue(): void {
+    nowSec: int = t.millis() / 1000
+    rep = scheduler.runDueTasks("../../storage/data/schedules.json", "../../storage/data/jobs.json", "../../storage/data/events.json", nowSec)
+    print("Schedule run: checked=" + str(rep["checked"]) + " enqueued=" + str(rep["enqueued"]))
+}
+
+function showEvents(): void {
+    items = events.listEvents("../../storage/data/events.json")
+    print("Audit events:", len(items))
+}

@@ -1,0 +1,35 @@
+import stdlib string as s
+import "./escape.nva" as esc
+
+function extractSection(tpl: string, sectionName: string): string {
+    openTag: string = "@section(" + sectionName + ")"
+    closeTag: string = "@endsection"
+    startIdx: int = s.indexOf(tpl, openTag)
+    if (startIdx < 0) {
+        return ""
+    }
+    bodyStart: int = startIdx + len(openTag)
+    afterOpen: string = s.substring(tpl, bodyStart, len(tpl) - bodyStart)
+    relEnd: int = s.indexOf(afterOpen, closeTag)
+    if (relEnd < 0) {
+        return ""
+    }
+    return s.substring(afterOpen, 0, relEnd)
+}
+
+function renderLayout(layoutTpl: string, pageTpl: string, sectionName: string): string {
+    yieldTag: string = "@yield(" + sectionName + ")"
+    content: string = extractSection(pageTpl, sectionName)
+    return s.replace(layoutTpl, yieldTag, content)
+}
+
+function renderInclude(tpl: string, partialName: string, partialBody: string): string {
+    tag: string = "@include(" + partialName + ")"
+    return s.replace(tpl, tag, partialBody)
+}
+
+function compileToNvaFunction(fnName: string, rawTpl: string): string {
+    cleaned: string = esc.stripComments(rawTpl)
+    escaped: string = esc.escapeNvaString(cleaned)
+    return "function " + fnName + "(): string {\n    return \"" + escaped + "\"\n}\n"
+}

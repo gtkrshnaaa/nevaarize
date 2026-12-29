@@ -1,0 +1,46 @@
+import stdlib string as s
+import "./escape.nva" as esc
+
+function applyComponentProps(compTpl: string, props: any, slotBody: string): string {
+    out: string = esc.renderRaw(compTpl, "slot", slotBody)
+    if (type(props) == 6) {
+        keys = props.keys()
+        i: int = 0
+        while (i < len(keys)) {
+            k: string = str(keys[i])
+            out = esc.renderVar(out, k, str(props[k]))
+            i = i + 1
+        }
+    }
+    return out
+}
+
+function renderComponent(tpl: string, compName: string, compTpl: string, props: any): string {
+    selfTag: string = "<x-" + compName + " />"
+    rendered: string = applyComponentProps(compTpl, props, "")
+    return s.replace(tpl, selfTag, rendered)
+}
+
+function renderComponentSlot(tpl: string, compName: string, compTpl: string, props: any): string {
+    openTag: string = "<x-" + compName + ">"
+    closeTag: string = "</x-" + compName + ">"
+    cur: string = tpl
+    while (true) {
+        startIdx: int = s.indexOf(cur, openTag)
+        if (startIdx < 0) {
+            return cur
+        }
+        bodyStart: int = startIdx + len(openTag)
+        afterOpen: string = s.substring(cur, bodyStart, len(cur) - bodyStart)
+        relEnd: int = s.indexOf(afterOpen, closeTag)
+        if (relEnd < 0) {
+            return cur
+        }
+        prefix: string = s.substring(cur, 0, startIdx)
+        slotBody: string = s.substring(afterOpen, 0, relEnd)
+        suffixStart: int = bodyStart + relEnd + len(closeTag)
+        suffix: string = s.substring(cur, suffixStart, len(cur) - suffixStart)
+        cur = prefix + applyComponentProps(compTpl, props, slotBody) + suffix
+    }
+    return cur
+}

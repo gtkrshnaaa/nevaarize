@@ -1,0 +1,71 @@
+import stdlib crypto as c
+import "../../engine/security.nva" as sec
+import "../../engine/store.nva" as store
+
+function usersPath(): string {
+    return "../storage/data/users.json"
+}
+
+function all() {
+    return store.loadCollection(usersPath())
+}
+
+function find(username: string) {
+    return store.findBySlug(all(), username)
+}
+
+function exists(username: string): bool {
+    return store.slugExists(usersPath(), username)
+}
+
+function isValidRole(role: string): bool {
+    if (role == "admin" || role == "editor" || role == "viewer") {
+        return true
+    }
+    return false
+}
+
+function adminCount(): int {
+    users = all()
+    count: int = 0
+    i: int = 0
+    while (i < len(users)) {
+        if (str(users[i]["role"]) == "admin") {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+function create(username: string, password: string, role: string) {
+    salt: string = c.HexEncode(c.RandomBytes(16))
+    digest: string = sec.hashPassword(password, salt)
+    user = {
+        "slug": username,
+        "username": username,
+        "role": role,
+        "salt": salt,
+        "passwordHash": digest
+    }
+    return store.appendItem(usersPath(), user)
+}
+
+function updateRole(username: string, newRole: string) {
+    existing = find(username)
+    if (type(existing) != 6 || len(existing) == 0) {
+        return store.makeStoreResult(false, "User not found: " + username)
+    }
+    updated = {
+        "slug": existing["slug"],
+        "username": existing["username"],
+        "role": newRole,
+        "salt": existing["salt"],
+        "passwordHash": existing["passwordHash"]
+    }
+    return store.updateBySlug(usersPath(), username, updated)
+}
+
+function remove(username: string) {
+    return store.deleteBySlug(usersPath(), username)
+}

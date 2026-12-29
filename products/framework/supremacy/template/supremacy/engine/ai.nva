@@ -1,0 +1,95 @@
+import stdlib http as srv
+import stdlib json as j
+import stdlib string as s
+import stdlib system as sys
+
+struct ArticleDraft {
+    title: string,
+    slug: string,
+    category: string,
+    summary: string,
+    seoDescription: string,
+    tags: string,
+    body: string,
+    source: string
+}
+
+function slugify(text: string): string {
+    out: string = s.toLowerCase(s.trim(text))
+    out = s.replace(out, " ", "-")
+    out = s.replace(out, "/", "-")
+    out = s.replace(out, "&", "and")
+    out = s.replace(out, "?", "")
+    out = s.replace(out, "!", "")
+    out = s.replace(out, ",", "")
+    out = s.replace(out, ".", "")
+    out = s.replace(out, ":", "")
+    out = s.replace(out, ";", "")
+    out = s.replace(out, "\"", "")
+    out = s.replace(out, "'", "")
+    out = s.replace(out, "--", "-")
+    if (len(out) == 0) {
+        return "untitled-article"
+    }
+    return out
+}
+
+function generateLocalDraft(topic: string, category: string, tone: string): ArticleDraft {
+    cleanTopic: string = s.trim(topic)
+    if (len(cleanTopic) == 0) {
+        cleanTopic = "Zero-Dependency Systems Architecture"
+    }
+    cleanCat: string = s.trim(category)
+    if (len(cleanCat) == 0) {
+        cleanCat = "Engineering"
+    }
+    cleanTone: string = s.trim(tone)
+    if (len(cleanTone) == 0) {
+        cleanTone = "technical"
+    }
+    title: string = cleanTopic + ": A Practical " + cleanCat + " Guide"
+    slug: string = slugify(cleanTopic)
+    summary: string = "Concise " + cleanTone + " briefing covering architecture trade-offs, operational guardrails, and rollout steps for " + cleanTopic + "."
+    seo: string = "Kestrel Systems explores " + cleanTopic + " with practical " + cleanCat + " patterns for reliable production teams."
+    tags: string = s.toLowerCase(cleanCat) + ", engineering, architecture, automation"
+    body: string = "In this " + cleanTone + " brief, the Kestrel Systems engineering team breaks down " + cleanTopic + ". Start with explicit latency and memory budgets, isolate external boundaries behind typed contracts, and verify every deployment with automated parity checks before promoting traffic."
+    return ArticleDraft(title, slug, cleanCat, summary, seo, tags, body, "local-deterministic")
+}
+
+function generateArticleDraft(topic: string, category: string, tone: string): ArticleDraft {
+    apiUrl: string = sys.env("AI_API_URL")
+    apiKey: string = sys.env("AI_API_KEY")
+    if (len(apiUrl) == 0 || len(apiKey) == 0) {
+        return generateLocalDraft(topic, category, tone)
+    }
+    payload: string = j.Stringify({
+        "topic": topic,
+        "category": category,
+        "tone": tone
+    })
+    res = srv.Request("POST", apiUrl, {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + apiKey
+    }, payload, 5000)
+    if (type(res) != 6 || res["status"] != 200) {
+        return generateLocalDraft(topic, category, tone)
+    }
+    parsed = j.ParseJSONString(res["body"])
+    if (len(j.LastError()) > 0 || type(parsed) != 6) {
+        return generateLocalDraft(topic, category, tone)
+    }
+    fallback: ArticleDraft = generateLocalDraft(topic, category, tone)
+    title: string = fallback.title
+    body: string = fallback.body
+    summary: string = fallback.summary
+    if (type(parsed["title"]) == 4 && len(parsed["title"]) > 0) {
+        title = parsed["title"]
+    }
+    if (type(parsed["body"]) == 4 && len(parsed["body"]) > 0) {
+        body = parsed["body"]
+    }
+    if (type(parsed["summary"]) == 4 && len(parsed["summary"]) > 0) {
+        summary = parsed["summary"]
+    }
+    return ArticleDraft(title, slugify(title), fallback.category, summary, fallback.seoDescription, fallback.tags, body, "external-api")
+}

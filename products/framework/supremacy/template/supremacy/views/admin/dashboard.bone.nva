@@ -1,0 +1,27 @@
+@section(title)CMS Admin@endsection
+@section(content)
+<div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap">
+    <div>
+        <div class="eyebrow">Content Management &amp; AI Automation | {{ currentUser }} ({{ currentRole }})</div>
+        <h1>Kestrel CMS Studio</h1>
+    </div>
+    <form method="POST" action="/logout">
+        @csrf
+        <button class="btn" type="submit">Sign Out</button>
+    </form>
+</div>
+<p class="lead">Generate structured article drafts automatically or manage articles, products, services, queues, and team roles stored atomically on disk.</p>
+@if(hasNotice)
+<div class="notice">{{ notice }}</div>
+@endif
+@include(admin/partials/editArticle)
+@include(admin/partials/editProduct)
+@include(admin/partials/editService)
+@include(admin/partials/aiDraftForm)
+@include(admin/partials/articleForm)
+@include(admin/partials/articlesList)
+@include(admin/partials/productSection)
+@include(admin/partials/serviceSection)
+@include(admin/partials/opsPanel)
+@include(admin/partials/usersPanel)
+@endsection

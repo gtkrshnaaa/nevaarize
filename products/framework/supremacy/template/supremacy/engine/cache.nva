@@ -1,0 +1,85 @@
+import stdlib crypto as c
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+import "./bone.nva" as bone
+
+function cacheKey(name: string, rawTpl: string): string {
+    return name + "_" + c.SHA256Hex(rawTpl) + ".nva"
+}
+
+function extractCompiledBody(compiledSrc: string): string {
+    marker: string = "    return \""
+    startIdx: int = s.indexOf(compiledSrc, marker)
+    if (startIdx < 0) {
+        return ""
+    }
+    bodyStart: int = startIdx + len(marker)
+    tail: string = s.substring(compiledSrc, bodyStart, len(compiledSrc) - bodyStart)
+    endMarker: string = "\"\n}"
+    endIdx: int = s.indexOf(tail, endMarker)
+    if (endIdx < 0) {
+        return ""
+    }
+    escaped: string = s.substring(tail, 0, endIdx)
+    return bone.unescapeNvaString(escaped)
+}
+
+function compileAndCache(cacheDir: string, fnName: string, rawTpl: string): string {
+    key: string = cacheKey(fnName, rawTpl)
+    target: string = cacheDir + "/" + key
+    if (io.FileExists(target) == 1) {
+        return target
+    }
+    compiled: string = bone.compileToNvaFunction(fnName, rawTpl)
+    io.WriteFileAtomic(target, compiled)
+    return target
+}
+
+function loadOrCompile(cacheDir: string, fnName: string, rawTpl: string): string {
+    target: string = compileAndCache(cacheDir, fnName, rawTpl)
+    if (io.FileExists(target) == 1) {
+        cachedSrc: string = io.ReadFile(target)
+        extracted: string = extractCompiledBody(cachedSrc)
+        if (len(extracted) > 0) {
+            return extracted
+        }
+    }
+    return bone.stripComments(rawTpl)
+}
+
+function cacheCount(cacheDir: string): int {
+    if (sys.isDir(cacheDir) != 1) {
+        return 0
+    }
+    entries = sys.listDir(cacheDir)
+    count: int = 0
+    i: int = 0
+    while (i < len(entries)) {
+        if (entries[i] != ".gitkeep") {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+function clearCache(cacheDir: string): int {
+    if (sys.isDir(cacheDir) != 1) {
+        return 0
+    }
+    entries = sys.listDir(cacheDir)
+    removed: int = 0
+    i: int = 0
+    while (i < len(entries)) {
+        name: string = entries[i]
+        if (name != ".gitkeep") {
+            full: string = sys.join(cacheDir, name)
+            if (sys.remove(full) == 1) {
+                removed = removed + 1
+            }
+        }
+        i = i + 1
+    }
+    return removed
+}

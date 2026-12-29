@@ -1,0 +1,20 @@
+<section class="panel">
+    <div class="panel-head">
+        <h2>Add Service</h2>
+        <p>Add an engineering advisory or delivery offering.</p>
+    </div>
+    <form class="admin-form-grid admin-form-2" method="POST" action="/admin/services">
+        @csrf
+        <div><label for="sName">Name</label><input id="sName" name="name" type="text" placeholder="Kernel Latency Audit" required></div>
+        <div><label for="sLead">Lead Time</label><input id="sLead" name="leadTime" type="text" value="2 weeks"></div>
+        <div class="form-span-full"><label for="sSummary">Summary</label><input id="sSummary" name="summary" type="text" placeholder="Scope and expected outcome" required></div>
+        <div class="form-span-full form-actions"><button class="btn btn-primary" type="submit">Add Service</button></div>
+    </form>
+</section>
+<section class="panel-plain">
+    <div class="panel-head">
+        <h2>Active Offerings</h2>
+        <p>Engineering services listed on the public site.</p>
+    </div>
+    <div class="grid admin-card-grid">{{{ servicesHtml }}}</div>
+</section>

@@ -1,0 +1,21 @@
+<section class="panel">
+    <div class="panel-head">
+        <h2>Add Product</h2>
+        <p>Create a new catalog product with tier, pricing, and technical summary.</p>
+    </div>
+    <form class="admin-form-grid admin-form-2" method="POST" action="/admin/products">
+        @csrf
+        <div><label for="pName">Name</label><input id="pName" name="name" type="text" placeholder="Kestrel Edge Proxy" required></div>
+        <div><label for="pTier">Tier</label><input id="pTier" name="tier" type="text" value="Infrastructure"></div>
+        <div><label for="pPrice">Price</label><input id="pPrice" name="price" type="text" value="$199/mo"></div>
+        <div><label for="pSummary">Summary</label><input id="pSummary" name="summary" type="text" placeholder="One-line value proposition" required></div>
+        <div class="form-span-full form-actions"><button class="btn btn-primary" type="submit">Add Product</button></div>
+    </form>
+</section>
+<section class="panel-plain">
+    <div class="panel-head">
+        <h2>Catalog Inventory</h2>
+        <p>Currently published products shown on the public site.</p>
+    </div>
+    <div class="grid admin-card-grid">{{{ productsHtml }}}</div>
+</section>

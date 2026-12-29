@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>@yield(title) - Kestrel Systems</title>
+    <link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+    <header class="site-header">
+        <div class="wrap nav">
+            <a class="brand" href="/">
+                <span class="brand-mark" aria-hidden="true">K</span>
+                <span>Kestrel Systems</span>
+            </a>
+            <nav class="nav-links" aria-label="Primary navigation">
+                <a href="/products">Products</a>
+                <a href="/services">Services</a>
+                <a href="/blog">Articles</a>
+                <a class="cta" href="/services">Get in touch</a>
+            </nav>
+            <details class="mobile-menu">
+                <summary class="menu-toggle" aria-label="Toggle navigation menu">
+                    <svg class="icon-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>
+                    <svg class="icon-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </summary>
+                <div class="mobile-drawer">
+                    <a href="/products">Products</a>
+                    <a href="/services">Services</a>
+                    <a href="/blog">Articles</a>
+                    <a class="cta" href="/services">Get in touch</a>
+                </div>
+            </details>
+        </div>
+    </header>
+    <main class="wrap page-main">
+        @yield(content)
+    </main>
+    <footer class="site-footer">
+        <div class="wrap">
+            <div class="footer-grid">
+                <div class="footer-brand">
+                    <a class="brand" href="/">
+                        <span class="brand-mark" aria-hidden="true">K</span>
+                        <span>Kestrel Systems</span>
+                    </a>
+                    <p>Deterministic Linux x86-64 software, resilient API infrastructure, and engineering advisory built for long-running production workloads.</p>
+                </div>
+                <div class="footer-col">
+                    <h4>Platform</h4>
+                    <a href="/products">Products</a>
+                    <a href="/services">Services</a>
+                    <a href="/api/health">System Status</a>
+                </div>
+                <div class="footer-col">
+                    <h4>Resources</h4>
+                    <a href="/blog">Articles</a>
+                    <a href="/api/articles/query?page=1&perPage=10">Public Feed</a>
+                </div>
+                <div class="footer-col">
+                    <h4>Company</h4>
+                    <a href="/">Overview</a>
+                    <a href="/services">Advisory</a>
+                    <a href="/products">Catalog</a>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <span>Kestrel Systems</span>
+                <span>Built on Supremacy and Nevaarize</span>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>

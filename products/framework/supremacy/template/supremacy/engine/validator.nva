@@ -1,0 +1,84 @@
+import stdlib string as s
+
+struct RuleResult {
+    ok: bool,
+    error: string
+}
+
+function isValidEmail(val: string): bool {
+    trimmed: string = s.trim(val)
+    atIdx: int = s.indexOf(trimmed, "@")
+    if (atIdx <= 0) {
+        return false
+    }
+    domainStart: int = atIdx + 1
+    domain: string = s.substring(trimmed, domainStart, len(trimmed) - domainStart)
+    dotIdx: int = s.indexOf(domain, ".")
+    if (dotIdx <= 0 || dotIdx >= len(domain) - 1) {
+        return false
+    }
+    return s.indexOf(trimmed, " ") < 0
+}
+
+function isValidSlug(val: string): bool {
+    if (len(val) == 0) {
+        return false
+    }
+    if (s.indexOf(val, " ") >= 0 || s.indexOf(val, "/") >= 0 || s.indexOf(val, "..") >= 0) {
+        return false
+    }
+    if (s.startsWith(val, "-") || s.endsWith(val, "-")) {
+        return false
+    }
+    return true
+}
+
+function inList(val: string, csvAllowed: string): bool {
+    parts = s.split(csvAllowed, ",")
+    i: int = 0
+    while (i < len(parts)) {
+        if (s.trim(parts[i]) == val) {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+function checkRule(fieldName: string, val: string, ruleSpec: string): RuleResult {
+    rules = s.split(ruleSpec, "|")
+    i: int = 0
+    while (i < len(rules)) {
+        rule: string = s.trim(rules[i])
+        if (rule == "required") {
+            if (len(s.trim(val)) == 0) {
+                return RuleResult(false, fieldName + " is required")
+            }
+        } elif (s.startsWith(rule, "min:")) {
+            n: int = int(s.substring(rule, 4, len(rule) - 4))
+            if (len(val) < n) {
+                return RuleResult(false, fieldName + " must be at least " + str(n) + " characters")
+            }
+        } elif (s.startsWith(rule, "max:")) {
+            n: int = int(s.substring(rule, 4, len(rule) - 4))
+            if (len(val) > n) {
+                return RuleResult(false, fieldName + " must be at most " + str(n) + " characters")
+            }
+        } elif (rule == "email") {
+            if (len(val) > 0 && !isValidEmail(val)) {
+                return RuleResult(false, fieldName + " must be a valid email address")
+            }
+        } elif (rule == "slug") {
+            if (len(val) > 0 && !isValidSlug(val)) {
+                return RuleResult(false, fieldName + " must be a valid URL slug")
+            }
+        } elif (s.startsWith(rule, "in:")) {
+            allowed: string = s.substring(rule, 3, len(rule) - 3)
+            if (len(val) > 0 && !inList(val, allowed)) {
+                return RuleResult(false, fieldName + " must be one of: " + allowed)
+            }
+        }
+        i = i + 1
+    }
+    return RuleResult(true, "")
+}

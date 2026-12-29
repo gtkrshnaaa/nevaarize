@@ -1,0 +1,7 @@
+@section(title)Users &amp; Roles@endsection
+@section(content)
+<div class="eyebrow">System</div>
+<h1>Users &amp; Roles</h1>
+<p class="lead">Create team accounts and manage RBAC permissions (admin, editor, viewer).</p>
+@include(admin/partials/usersPanel)
+@endsection

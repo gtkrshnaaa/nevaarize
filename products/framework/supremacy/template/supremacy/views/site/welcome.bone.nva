@@ -1,0 +1,15 @@
+{{-- Supremacy default welcome view --}}
+@section(title){{ title }}@endsection
+@section(content)
+<main>
+    <h1>{{ title }}</h1>
+    <p>{{ message }}</p>
+    @if(showFeatures)
+    <ul>
+        @for(item)<li>{{ item }}</li>@endfor
+    </ul>
+    @else
+    <p>Minimal API mode active.</p>
+    @endif
+</main>
+@endsection

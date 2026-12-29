@@ -1,0 +1,25 @@
+function migrationNames(): array<string> {
+    return [
+        "001_products",
+        "002_services",
+        "003_articles",
+        "004_users",
+        "005_jobs",
+        "006_events",
+        "007_throttle",
+        "008_schedules"
+    ]
+}
+
+function migrationTables(): array<string> {
+    return [
+        "products",
+        "services",
+        "articles",
+        "users",
+        "jobs",
+        "events",
+        "throttle",
+        "schedules"
+    ]
+}

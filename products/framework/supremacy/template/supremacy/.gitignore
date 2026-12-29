@@ -1,0 +1,8 @@
+storage/cache/*.nva
+storage/logs/*.log
+storage/data/events.json
+storage/data/jobs.json
+storage/data/migrations.json
+storage/data/schedules.json
+storage/data/throttle.json
+storage/data/users.json

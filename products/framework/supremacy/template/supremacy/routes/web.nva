@@ -1,0 +1,50 @@
+// Declarative web route registry powered by engine/routeDsl.nva.
+// Uses verb helpers and middleware-tagged prefix groups instead of raw HTTP strings.
+
+import "../engine/routeDsl.nva" as r
+
+// Returns all public, authentication, and admin studio web routes.
+function webRoutes(): array<map<string, string>> {
+    publicRoutes: array<map<string, string>> = [
+        r.named(r.get("/", "siteCtrl.home"), "home"),
+        r.named(r.get("/products", "siteCtrl.products"), "products.index"),
+        r.named(r.get("/services", "siteCtrl.services"), "services.index"),
+        r.named(r.get("/blog", "siteCtrl.blog"), "articles.index"),
+        r.named(r.get("/blog/:slug", "siteCtrl.showArticle"), "articles.show"),
+        r.get("/assets/*", "siteCtrl.asset")
+    ]
+
+    authRoutes: array<map<string, string>> = [
+        r.named(r.get("/admin/login", "authCtrl.showLogin"), "auth.login"),
+        r.post("/admin/login", "authCtrl.submitLogin"),
+        r.named(r.post("/logout", "authCtrl.logout"), "auth.logout")
+    ]
+
+    adminRoutes: array<map<string, string>> = r.group("/admin", "auth", [
+        r.named(r.get("", "adminDashboardController.dashboard"), "admin.overview"),
+        r.named(r.get("/articles", "adminDashboardController.articlesPage"), "admin.articles"),
+        r.named(r.get("/products", "adminDashboardController.productsPage"), "admin.products"),
+        r.named(r.get("/services", "adminDashboardController.servicesPage"), "admin.services"),
+        r.named(r.get("/ops", "adminDashboardController.opsPage"), "admin.ops"),
+        r.named(r.get("/users", "adminDashboardController.usersPage"), "admin.users"),
+        r.named(r.get("/settings", "adminDashboardController.settingsPage"), "admin.settings"),
+        r.post("/ai-draft", "adminManageArticleController.generateDraft"),
+        r.post("/articles", "adminManageArticleController.createArticle"),
+        r.post("/articles/update", "adminManageArticleController.updateArticle"),
+        r.post("/articles/delete", "adminManageArticleController.deleteArticle"),
+        r.post("/products", "adminManageCatalogController.createProduct"),
+        r.post("/products/update", "adminManageCatalogController.updateProduct"),
+        r.post("/products/delete", "adminManageCatalogController.deleteProduct"),
+        r.post("/services", "adminManageCatalogController.createService"),
+        r.post("/services/update", "adminManageCatalogController.updateService"),
+        r.post("/services/delete", "adminManageCatalogController.deleteService"),
+        r.post("/queue/work", "adminQueueController.runQueue"),
+        r.post("/queue/retry", "adminQueueController.retryQueue"),
+        r.post("/schedule/run", "adminQueueController.runSchedule"),
+        r.post("/users", "adminUserController.createUser"),
+        r.post("/users/role", "adminUserController.updateUserRole"),
+        r.post("/users/delete", "adminUserController.deleteUser")
+    ])
+
+    return r.merge(r.merge(publicRoutes, authRoutes), adminRoutes)
+}
