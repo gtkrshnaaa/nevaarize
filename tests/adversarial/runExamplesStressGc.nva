@@ -1,0 +1,98 @@
+// Run the complete example corpus under a selected Nevaarize binary.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+
+function needsOutput(fp: string): bool {
+    if (s.contains(fp, "/lib/") == 1 || s.contains(fp, "/models/") == 1 || s.contains(fp, "/utils/") == 1 || s.contains(fp, "/engine/") == 1) {
+        return false
+    }
+    raw: string = io.ReadFile(fp)
+    if (s.contains(raw, "print(") == 1 || s.contains(raw, "io.Write(") == 1 || s.contains(raw, "io.Println(") == 1) {
+        return true
+    }
+    return false
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize-stress-gc")
+    timeoutMs: int = 60000
+    limit: int = 0
+    cliArgs = sys.args()
+    ai: int = 0
+    while (ai + 1 < len(cliArgs)) {
+        k: string = cliArgs[ai]
+        v: string = cliArgs[ai + 1]
+        if (k == "--bin") {
+            binary = v
+        } elif (k == "--timeout") {
+            timeoutMs = int(v) * 1000
+        } elif (k == "--limit") {
+            limit = int(v)
+        }
+        ai = ai + 2
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[x] Binary not found:", binary)
+        sys.exit(1)
+    }
+
+    exDir: string = sys.join(root, "examples")
+    all = sys.walk(exDir)
+    files = []
+    i: int = 0
+    while (i < len(all)) {
+        if (sys.ext(all[i]) == ".nva") {
+            files.push(all[i])
+        }
+        i = i + 1
+    }
+    if (limit > 0 && limit < len(files)) {
+        trimmed = []
+        i = 0
+        while (i < limit) {
+            trimmed.push(files[i])
+            i = i + 1
+        }
+        files = trimmed
+    }
+
+    passed: int = 0
+    failures = []
+    i = 0
+    while (i < len(files)) {
+        fp: string = files[i]
+        r = sys.runProcess(binary, [fp], "", timeoutMs)
+        comb: string = s.trim(str(r["stdout"]) + str(r["stderr"]))
+        if (int(r["exitCode"]) != 0) {
+            failures.push(fp + ": exit=" + str(r["exitCode"]))
+        } elif (needsOutput(fp) && len(comb) == 0) {
+            failures.push(fp + ": expected non-empty output")
+        } else {
+            passed = passed + 1
+        }
+        if (((i + 1) % 100 == 0) || (i + 1 == len(files))) {
+            print("[*] examples progress:", str(i + 1) + "/" + str(len(files)), "(failures=" + str(len(failures)) + ")")
+        }
+        i = i + 1
+    }
+
+    if (len(failures) > 0) {
+        print("[FAIL] examples under", sys.basename(binary) + ":", str(passed) + "/" + str(len(files)), "passed")
+        fi: int = 0
+        while (fi < len(failures) && fi < 25) {
+            print("      ", failures[fi])
+            fi = fi + 1
+        }
+        sys.exit(1)
+    }
+    print("[PASS] examples under", sys.basename(binary) + ":", str(passed) + "/" + str(len(files)), "passed")
+    return 0
+}
+
+main()

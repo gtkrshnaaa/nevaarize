@@ -1,0 +1,124 @@
+// Bounded-memory mixed-lifetime soak checks across release and sanitizer builds.
+
+import stdlib regex as rx
+import stdlib string as s
+import stdlib system as sys
+
+function findFault(text: string): string {
+    markers = [
+        "AddressSanitizer", "LeakSanitizer", "UndefinedBehaviorSanitizer",
+        "ThreadSanitizer", "Fatal Runtime Error", "[Nevaarize Core Panic]",
+        "Segmentation fault", "terminate called", "GC invariant violation"
+    ]
+    i: int = 0
+    while (i < len(markers)) {
+        if (s.contains(text, markers[i]) == 1) {
+            return markers[i]
+        }
+        i = i + 1
+    }
+    return ""
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binPath: string = sys.join(root, "bin/nevaarize")
+    stressBin: string = sys.join(root, "bin/nevaarize-stress-gc")
+    asanBin: string = sys.join(root, "bin/nevaarize-asan")
+    maxRssKb: int = 98304
+    memBudget: string = "4194304"
+
+    cliArgs = sys.args()
+    ai: int = 0
+    while (ai + 1 < len(cliArgs)) {
+        k: string = cliArgs[ai]
+        v: string = cliArgs[ai + 1]
+        if (k == "--bin") {
+            binPath = v
+        } elif (k == "--stress-bin") {
+            stressBin = v
+        } elif (k == "--asan-bin") {
+            asanBin = v
+        } elif (k == "--max-rss-kb") {
+            maxRssKb = int(v)
+        } elif (k == "--memory-budget") {
+            memBudget = v
+        }
+        ai = ai + 2
+    }
+
+    soak: string = sys.join(root, "tests/stability/fixtures/soak/01-mixed-lifetime-soak.nva")
+    marker: string = "[PASS] stability-soak"
+    labels = ["release", "no-opt", "stress-gc", "asan"]
+    bins = [binPath, binPath, stressBin, asanBin]
+    missing = []
+    i: int = 0
+    while (i < len(bins)) {
+        if (sys.fileExists(bins[i]) != 1) {
+            missing.push(labels[i])
+        }
+        i = i + 1
+    }
+    if (len(missing) > 0) {
+        print("[x] Missing binaries:", s.join(missing, ", "))
+        sys.exit(1)
+    }
+
+    sys.setEnv("NEVAARIZE_MAX_MEMORY_BYTES", memBudget)
+    passed: int = 0
+    total: int = len(labels)
+    timeBin: string = sys.which("time")
+    i = 0
+    while (i < len(labels)) {
+        lbl: string = labels[i]
+        cmd: string = bins[i]
+        runArgs = [soak]
+        if (lbl == "no-opt") {
+            runArgs = ["--jit-no-opt", soak]
+        } elif (lbl == "stress-gc") {
+            sys.setEnv("NEVAARIZE_GC_VERIFY", "1")
+        } elif (lbl == "asan") {
+            sys.setEnv("ASAN_OPTIONS", "quarantine_size_mb=16:detect_leaks=1")
+        }
+        if (len(timeBin) > 0 && lbl == "no-opt") {
+            fullArgs = ["-f", "NEVAARIZE_MAXRSS_KB=%M", cmd, "--jit-no-opt", soak]
+            cmd = timeBin
+            runArgs = fullArgs
+        }
+        r = sys.runProcess(cmd, runArgs, "", 120000)
+        out: string = str(r["stdout"])
+        err: string = str(r["stderr"])
+        comb: string = out + "\n" + err
+        fault: string = findFault(comb)
+        ok: bool = false
+        if (len(fault) == 0 && int(r["exitCode"]) == 0 && s.contains(out, marker) == 1 && s.contains(comb, "[FAIL]") == 0) {
+            ok = true
+        }
+        if (lbl == "no-opt" && s.contains(err, "NEVAARIZE_MAXRSS_KB=") == 1) {
+            m = rx.Find("NEVAARIZE_MAXRSS_KB=[0-9]+", err)
+            if (len(m) > 20) {
+                rssKb: int = int(s.substring(m, 20, len(m) - 20))
+                if (rssKb > maxRssKb) {
+                    ok = false
+                    fault = "peak RSS " + str(rssKb) + " KB exceeds " + str(maxRssKb) + " KB"
+                }
+            }
+        }
+        if (ok) {
+            passed = passed + 1
+            print("[PASS] soak", lbl)
+        } else {
+            print("[FAIL] soak", lbl, fault)
+        }
+        i = i + 1
+    }
+
+    if (passed == total) {
+        print("[PASS] bounded memory soak:", str(passed) + "/" + str(total), "checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()
