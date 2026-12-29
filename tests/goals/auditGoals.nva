@@ -1,0 +1,309 @@
+// Audit persistent goals metadata, timelines, evidence, and INDEX parity.
+
+import stdlib io as io
+import stdlib regex as rx
+import stdlib string as s
+import stdlib system as sys
+
+function inArr(target: string, items: any): bool {
+    i: int = 0
+    while (i < len(items)) {
+        if (items[i] == target) {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+function isIsoTs(val: string): bool {
+    if (len(val) < 20) {
+        return false
+    }
+    return rx.IsMatch("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$", val) == 1
+}
+
+function sectionText(body: string, heading: string): string {
+    lines = s.split(body, "\n")
+    inSec: bool = false
+    out = []
+    i: int = 0
+    while (i < len(lines)) {
+        line: string = lines[i]
+        trimmed: string = s.trim(line)
+        if (inSec == false) {
+            if (trimmed == heading) {
+                inSec = true
+            }
+        } else {
+            if (s.startsWith(line, "## ") == 1) {
+                break
+            }
+            out.push(line)
+        }
+        i = i + 1
+    }
+    return s.join(out, "\n")
+}
+
+function parseFrontmatter(text: string) {
+    lines = s.split(text, "\n")
+    meta = {}
+    if (len(lines) == 0 || s.trim(lines[0]) != "---") {
+        return {"ok": false, "err": "missing opening frontmatter delimiter", "meta": meta, "body": ""}
+    }
+    endIdx: int = -1
+    i: int = 1
+    while (i < len(lines)) {
+        if (s.trim(lines[i]) == "---") {
+            endIdx = i
+            break
+        }
+        i = i + 1
+    }
+    if (endIdx < 0) {
+        return {"ok": false, "err": "missing closing frontmatter delimiter", "meta": meta, "body": ""}
+    }
+    i = 1
+    while (i < endIdx) {
+        line: string = lines[i]
+        trimmed: string = s.trim(line)
+        if (len(trimmed) == 0 || s.startsWith(trimmed, "#") == 1) {
+            i = i + 1
+            continue
+        }
+        colon: int = s.indexOf(line, ":")
+        if (colon < 0) {
+            return {"ok": false, "err": "invalid frontmatter line: " + line, "meta": meta, "body": ""}
+        }
+        key: string = s.trim(s.substring(line, 0, colon))
+        val: string = s.trim(s.substring(line, colon + 1, len(line) - colon - 1))
+        if (len(val) >= 2 && ((s.startsWith(val, "\"") == 1 && s.endsWith(val, "\"") == 1) || (s.startsWith(val, "'") == 1 && s.endsWith(val, "'") == 1))) {
+            val = s.substring(val, 1, len(val) - 2)
+        }
+        meta[key] = val
+        i = i + 1
+    }
+    bodyLines = []
+    i = endIdx + 1
+    while (i < len(lines)) {
+        bodyLines.push(lines[i])
+        i = i + 1
+    }
+    return {"ok": true, "err": "", "meta": meta, "body": s.join(bodyLines, "\n")}
+}
+
+function validateTimeline(rel: string, body: string, errors: any): void {
+    tlText: string = sectionText(body, "## Timeline")
+    if (len(s.trim(tlText)) == 0) {
+        errors.push(rel + ": missing or empty ## Timeline section")
+        return
+    }
+    lines = s.split(tlText, "\n")
+    count: int = 0
+    prevTs: string = ""
+    i: int = 0
+    while (i < len(lines)) {
+        line: string = lines[i]
+        if (len(s.trim(line)) == 0) {
+            i = i + 1
+            continue
+        }
+        if (s.startsWith(line, "- ") == 0) {
+            errors.push(rel + ": invalid Timeline line: " + line)
+            i = i + 1
+            continue
+        }
+        entry: string = s.trim(s.substring(line, 2, len(line) - 2))
+        sep: int = s.indexOf(entry, ": ")
+        if (sep < 0) {
+            errors.push(rel + ": Timeline entry missing timestamp separator: " + line)
+            i = i + 1
+            continue
+        }
+        ts: string = s.substring(entry, 0, sep)
+        msg: string = s.trim(s.substring(entry, sep + 2, len(entry) - sep - 2))
+        if (isIsoTs(ts) == false) {
+            errors.push(rel + ": timeline timestamp is not ISO 8601: " + ts)
+        }
+        if (len(msg) == 0) {
+            errors.push(rel + ": Timeline entry missing message")
+        }
+        if (len(prevTs) > 0 && ts < prevTs) {
+            errors.push(rel + ": Timeline timestamps must be nondecreasing")
+        }
+        prevTs = ts
+        count = count + 1
+        i = i + 1
+    }
+    if (count == 0) {
+        errors.push(rel + ": Timeline must contain at least one entry")
+    }
+}
+
+function parseIndexIds(indexPath: string, errors: any) {
+    ids = []
+    if (sys.fileExists(indexPath) != 1) {
+        errors.push("goals/INDEX.md: required goal document missing")
+        return ids
+    }
+    raw: string = io.ReadFile(indexPath)
+    lines = s.split(raw, "\n")
+    sawHeader: bool = false
+    i: int = 0
+    while (i < len(lines)) {
+        line: string = lines[i]
+        if (s.startsWith(line, "|") == 0) {
+            i = i + 1
+            continue
+        }
+        if (sawHeader == false) {
+            sawHeader = true
+            i = i + 1
+            continue
+        }
+        if (s.contains(line, "|:---") == 1 || s.contains(line, "|---") == 1) {
+            i = i + 1
+            continue
+        }
+        cells = s.split(s.trim(line), "|")
+        if (len(cells) >= 3) {
+            gid: string = s.trim(cells[1])
+            if (len(gid) > 0) {
+                ids.push(gid)
+            }
+        }
+        i = i + 1
+    }
+    return ids
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    cliArgs = sys.args()
+    if (len(cliArgs) >= 2 && cliArgs[0] == "--root") {
+        root = cliArgs[1]
+    }
+    goalsDir: string = sys.join(root, "goals")
+    errors = []
+    if (sys.isDir(goalsDir) != 1) {
+        print("[FAIL] goals audit: missing goals directory")
+        sys.exit(1)
+    }
+    if (sys.fileExists(sys.join(goalsDir, "README.md")) != 1) {
+        errors.push("goals/README.md: required goal document missing")
+    }
+    if (sys.fileExists(sys.join(goalsDir, "INDEX.md")) != 1) {
+        errors.push("goals/INDEX.md: required goal document missing")
+    }
+
+    requiredKeys = ["id", "title", "status", "priority", "created_at", "achieved_at", "last_verified_at", "verify", "task"]
+    allowedStatuses = ["planned", "active", "achieved", "regressed", "repairing", "retired"]
+    allowedPriorities = ["critical", "high", "medium", "low"]
+    emDash: string = s.fromCodePoint(8212)
+
+    entries = sys.listDir(goalsDir)
+    seenIds = []
+    goalCount: int = 0
+    i: int = 0
+    while (i < len(entries)) {
+        fn: string = entries[i]
+        if (s.startsWith(fn, "G") == 0 || s.endsWith(fn, ".md") == 0) {
+            i = i + 1
+            continue
+        }
+        goalCount = goalCount + 1
+        rel: string = "goals/" + fn
+        text: string = io.ReadFile(sys.join(goalsDir, fn))
+        if (s.contains(text, emDash) == 1) {
+            errors.push(rel + ": forbidden em dash character")
+        }
+        fm = parseFrontmatter(text)
+        if (fm["ok"] == false) {
+            errors.push(rel + ": " + str(fm["err"]))
+            i = i + 1
+            continue
+        }
+        meta = fm["meta"]
+        body: string = str(fm["body"])
+        ki: int = 0
+        while (ki < len(requiredKeys)) {
+            k: string = requiredKeys[ki]
+            if (type(meta[k]) != 4) {
+                errors.push(rel + ": missing frontmatter key " + k)
+            }
+            ki = ki + 1
+        }
+        gid: string = str(meta["id"])
+        if (rx.IsMatch("^G[0-9]{3}$", gid) != 1) {
+            errors.push(rel + ": invalid goal id " + gid)
+        }
+        if (s.startsWith(fn, gid + "-") == 0) {
+            errors.push(rel + ": filename does not match frontmatter id " + gid)
+        }
+        if (inArr(gid, seenIds)) {
+            errors.push(rel + ": duplicate goal id " + gid)
+        } else {
+            seenIds.push(gid)
+        }
+        status: string = str(meta["status"])
+        if (inArr(status, allowedStatuses) == false) {
+            errors.push(rel + ": invalid status " + status)
+        }
+        priority: string = str(meta["priority"])
+        if (inArr(priority, allowedPriorities) == false) {
+            errors.push(rel + ": invalid priority " + priority)
+        }
+        if (len(s.trim(str(meta["title"]))) == 0) {
+            errors.push(rel + ": title must not be empty")
+        }
+        if (len(s.trim(str(meta["verify"]))) == 0) {
+            errors.push(rel + ": verify command must not be empty")
+        }
+        if (status == "achieved") {
+            if (str(meta["achieved_at"]) == "null" || str(meta["last_verified_at"]) == "null") {
+                errors.push(rel + ": achieved goal requires achieved_at and last_verified_at")
+            }
+            ev: string = sectionText(body, "## Verification Evidence")
+            markers = ["Command:", "Commit:", "Result:", "Task:"]
+            mi: int = 0
+            while (mi < len(markers)) {
+                if (s.contains(ev, markers[mi]) == 0) {
+                    errors.push(rel + ": achieved goal evidence missing " + markers[mi])
+                }
+                mi = mi + 1
+            }
+        }
+        validateTimeline(rel, body, errors)
+        i = i + 1
+    }
+
+    indexIds = parseIndexIds(sys.join(goalsDir, "INDEX.md"), errors)
+    i = 0
+    while (i < len(seenIds)) {
+        if (inArr(seenIds[i], indexIds) == false) {
+            errors.push("goals/INDEX.md: missing entry for " + str(seenIds[i]))
+        }
+        i = i + 1
+    }
+    i = 0
+    while (i < len(indexIds)) {
+        if (inArr(indexIds[i], seenIds) == false) {
+            errors.push("goals/INDEX.md: entry " + str(indexIds[i]) + " has no goal file")
+        }
+        i = i + 1
+    }
+
+    if (len(errors) > 0) {
+        ei: int = 0
+        while (ei < len(errors)) {
+            print("[FAIL] goals audit:", errors[ei])
+            ei = ei + 1
+        }
+        sys.exit(1)
+    }
+    print("[PASS] goals audit:", goalCount, "goals validated, timeline and INDEX checks passed")
+    return 0
+}
+
+main()
