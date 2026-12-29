@@ -202,8 +202,8 @@ void GrammarChecker::initBuiltins() {
     addMethods("orchestrator", {
         "create", "setcwd", "setenv", "setcapabilities", "settimeout",
         "setmaxoutputbytes", "setcanceltoken", "start", "status", "wait",
-        "readstdout", "readstderr", "signal", "cancel", "close", "activecount",
-        "health"
+        "readstdout", "readstderr", "writestdin", "closestdin", "signal",
+        "cancel", "close", "activecount", "health"
     });
     addMethods("websocket", {
         "client", "connect", "listen", "accept", "send", "sendbinary",

@@ -886,6 +886,8 @@
                             if (lowerName == "wait") return dispatch(reinterpret_cast<uint64_t>(jit_orch_wait), 2, 6);
                             if (lowerName == "readstdout") return dispatch(reinterpret_cast<uint64_t>(jit_orch_read_stdout), 2, 4);
                             if (lowerName == "readstderr") return dispatch(reinterpret_cast<uint64_t>(jit_orch_read_stderr), 2, 4);
+                            if (lowerName == "writestdin") return dispatch(reinterpret_cast<uint64_t>(jit_orch_write_stdin), 2, 0);
+                            if (lowerName == "closestdin") return dispatch(reinterpret_cast<uint64_t>(jit_orch_close_stdin), 1, 0);
                             if (lowerName == "signal") return dispatch(reinterpret_cast<uint64_t>(jit_orch_signal), 2, 0);
                             if (lowerName == "cancel") return dispatch(reinterpret_cast<uint64_t>(jit_orch_cancel), 2, 6);
                             if (lowerName == "close") return dispatch(reinterpret_cast<uint64_t>(jit_orch_close), 1, 0);

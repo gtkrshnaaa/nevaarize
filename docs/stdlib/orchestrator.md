@@ -78,6 +78,10 @@ Pumps active peer jobs and waits for the target job to finish. `timeoutMs = 0` p
 
 Pumps the job and drains queued captured output. `maxBytes < 0` returns and clears all buffered bytes, `0` returns an empty string without draining, and a positive value returns up to that many bytes from the front of the stream. Unknown handles return an empty string. Streaming while running is supported by alternating `wait` with short timeouts and `readStdout`/`readStderr`.
 
+### `orch.writeStdin(handle, data)` / `orch.closeStdin(handle)`
+
+`writeStdin(handle, data)` writes bytes non-blockingly to the running child's stdin pipe and returns the number of bytes written (or `-1` on closed/invalid/broken pipe). `closeStdin(handle)` closes the child's stdin pipe to send EOF and returns `1` or `0`.
+
 ### `orch.signal(handle, signalNumber)`
 
 Sends a valid Linux signal number (`1..64`) to a running job's process group, falling back to the direct child PID if group signaling reports no target. Returns `1` if the signal was delivered or `0` for invalid handles, non-running jobs, or invalid signal numbers. Direct signals do not mark a job cancelled; a signal-terminated process reports `state = "signaled"` with the numeric signal and `exitCode = 128 + signal`.

@@ -337,6 +337,7 @@ int64_t OrchestratorRuntime::start(int64_t handle) {
         job->sandboxRoot.clear();
     };
 
+    int inPipe[2] = {-1, -1};
     int outPipe[2] = {-1, -1};
     int errPipe[2] = {-1, -1};
     if (::pipe2(outPipe, O_CLOEXEC) != 0) {
@@ -348,8 +349,7 @@ int64_t OrchestratorRuntime::start(int64_t handle) {
         cleanupSandbox();
         return 0;
     }
-    int nullFd = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
-    if (nullFd < 0) {
+    if (::pipe2(inPipe, O_CLOEXEC) != 0) {
         closeFd(outPipe[0]); closeFd(outPipe[1]);
         closeFd(errPipe[0]); closeFd(errPipe[1]);
         cleanupSandbox();
@@ -359,11 +359,11 @@ int64_t OrchestratorRuntime::start(int64_t handle) {
     pid_t pid = ::_Fork();
     if (pid == 0) {
         ::setpgid(0, 0);
-        if (::dup2(nullFd, STDIN_FILENO) < 0) ::_exit(126);
+        if (::dup2(inPipe[0], STDIN_FILENO) < 0) ::_exit(126);
         if (::dup2(outPipe[1], STDOUT_FILENO) < 0) ::_exit(126);
         if (::dup2(errPipe[1], STDERR_FILENO) < 0) ::_exit(126);
         if (!sandboxed && cwdPath && ::chdir(cwdPath) != 0) ::_exit(126);
-        ::close(nullFd);
+        ::close(inPipe[0]); ::close(inPipe[1]);
         ::close(outPipe[0]); ::close(outPipe[1]);
         ::close(errPipe[0]); ::close(errPipe[1]);
         uint64_t cpuSeconds = 0;
@@ -385,8 +385,9 @@ int64_t OrchestratorRuntime::start(int64_t handle) {
         ::execve(resolvedPath, argvData, envpData);
         ::_exit(127);
     }
-    ::close(nullFd);
+    ::close(inPipe[0]);
     if (pid < 0) {
+        closeFd(inPipe[1]);
         closeFd(outPipe[0]); closeFd(outPipe[1]);
         closeFd(errPipe[0]); closeFd(errPipe[1]);
         cleanupSandbox();
@@ -396,6 +397,7 @@ int64_t OrchestratorRuntime::start(int64_t handle) {
     if (sandboxed && !nevaarize::process_sandbox::attachSandboxCgroup(job->sandboxCgroup, pid)) {
         ::kill(pid, SIGKILL);
         ::waitpid(pid, nullptr, 0);
+        closeFd(inPipe[1]);
         closeFd(outPipe[0]); closeFd(outPipe[1]);
         closeFd(errPipe[0]); closeFd(errPipe[1]);
         cleanupSandbox();
@@ -403,8 +405,10 @@ int64_t OrchestratorRuntime::start(int64_t handle) {
     }
     closeFd(outPipe[1]);
     closeFd(errPipe[1]);
+    setNonBlocking(inPipe[1]);
     setNonBlocking(outPipe[0]);
     setNonBlocking(errPipe[0]);
+    job->stdinFd = inPipe[1];
     job->stdoutFd = outPipe[0];
     job->stderrFd = errPipe[0];
     job->pid = static_cast<int64_t>(pid);

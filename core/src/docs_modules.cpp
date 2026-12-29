@@ -659,9 +659,9 @@ stdoutBuffered, stderrBuffered, elapsedMs, error. States: created, running,
 exited, signaled, timedout (exitCode 137), cancelled, invalid.
 
 Registered method names (case-insensitive):
-activecount cancel close create health readstderr readstdout setcapabilities
-setcanceltoken setcwd setenv setmaxoutputbytes settimeout signal start status
-wait
+activecount cancel close closestdin create health readstderr readstdout
+setcapabilities setcanceltoken setcwd setenv setmaxoutputbytes settimeout
+signal start status wait writestdin
 
 Example:
   import stdlib orchestrator as orch

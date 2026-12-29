@@ -47,8 +47,42 @@ int64_t clampGraceForJob(int64_t graceMs) {
 } // namespace
 
 void OrchestratorRuntime::closePipesLocked(JobEntry& job) {
+    closePipeFd(job.stdinFd);
     closePipeFd(job.stdoutFd);
     closePipeFd(job.stderrFd);
+}
+
+int64_t OrchestratorRuntime::writeStdin(int64_t handle, const std::string& data) {
+    auto job = lookup(handle);
+    if (!job) return -1;
+    std::lock_guard<std::mutex> lock(job->mutex);
+    if (job->finished || job->stdinFd < 0) return -1;
+    if (data.empty()) return 0;
+    size_t total = 0;
+    while (total < data.size()) {
+        ssize_t written = ::write(job->stdinFd, data.data() + total, data.size() - total);
+        if (written > 0) {
+            total += static_cast<size_t>(written);
+            continue;
+        }
+        if (written < 0 && errno == EINTR) continue;
+        if (written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) break;
+        if (written < 0 && errno == EPIPE) {
+            closePipeFd(job->stdinFd);
+            return total > 0 ? static_cast<int64_t>(total) : -1;
+        }
+        return total > 0 ? static_cast<int64_t>(total) : -1;
+    }
+    return static_cast<int64_t>(total);
+}
+
+int64_t OrchestratorRuntime::closeStdin(int64_t handle) {
+    auto job = lookup(handle);
+    if (!job) return 0;
+    std::lock_guard<std::mutex> lock(job->mutex);
+    if (job->stdinFd < 0) return 0;
+    closePipeFd(job->stdinFd);
+    return 1;
 }
 
 void OrchestratorRuntime::drainFdLocked(JobEntry& job, int& fd, std::string& buffer,

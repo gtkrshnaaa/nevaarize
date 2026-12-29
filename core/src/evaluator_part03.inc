@@ -148,6 +148,8 @@
         if (lowerMethod == "wait") return statusToValue(runtime.wait(argInt(0), argInt(1)));
         if (lowerMethod == "readstdout") return Value::fromString(runtime.readStdout(argInt(0), argInt(1)));
         if (lowerMethod == "readstderr") return Value::fromString(runtime.readStderr(argInt(0), argInt(1)));
+        if (lowerMethod == "writestdin") return Value::fromInt(runtime.writeStdin(argInt(0), argString(1)));
+        if (lowerMethod == "closestdin") return Value::fromInt(runtime.closeStdin(argInt(0)));
         if (lowerMethod == "signal") return Value::fromInt(runtime.signal(argInt(0), argInt(1)));
         if (lowerMethod == "cancel") return statusToValue(runtime.cancel(argInt(0), argInt(1)));
         if (lowerMethod == "close") return Value::fromInt(runtime.close(argInt(0)));

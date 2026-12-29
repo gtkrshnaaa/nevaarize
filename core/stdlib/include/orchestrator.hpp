@@ -74,6 +74,8 @@ public:
     OrchestratorStatus wait(int64_t handle, int64_t timeoutMs);
     std::string readStdout(int64_t handle, int64_t maxBytes);
     std::string readStderr(int64_t handle, int64_t maxBytes);
+    int64_t writeStdin(int64_t handle, const std::string& data);
+    int64_t closeStdin(int64_t handle);
 
     int64_t signal(int64_t handle, int64_t signalNumber);
     OrchestratorStatus cancel(int64_t handle, int64_t graceMs);
@@ -108,6 +110,7 @@ private:
         bool hasEndedAt = false;
         bool hasCancelDeadline = false;
         int64_t pid = 0;
+        int stdinFd = -1;
         int stdoutFd = -1;
         int stderrFd = -1;
         int64_t exitCode = -1;

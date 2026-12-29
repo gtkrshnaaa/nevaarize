@@ -205,6 +205,16 @@ extern "C" void* jit_orch_read_stderr(int64_t handle, int64_t maxBytes) {
     return packed;
 }
 
+extern "C" int64_t jit_orch_write_stdin(int64_t handle, const char* data) {
+    JITExecutionGuard guard;
+    return OrchestratorRuntime::instance().writeStdin(handle, bridgeStringArg(data));
+}
+
+extern "C" int64_t jit_orch_close_stdin(int64_t handle) {
+    JITExecutionGuard guard;
+    return OrchestratorRuntime::instance().closeStdin(handle);
+}
+
 extern "C" int64_t jit_orch_signal(int64_t handle, int64_t signalNumber) {
     JITExecutionGuard guard;
     return OrchestratorRuntime::instance().signal(handle, signalNumber);

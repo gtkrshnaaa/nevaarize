@@ -1167,6 +1167,8 @@ extern "C" void* jit_orch_status(int64_t handle);
 extern "C" void* jit_orch_wait(int64_t handle, int64_t timeoutMs);
 extern "C" void* jit_orch_read_stdout(int64_t handle, int64_t maxBytes);
 extern "C" void* jit_orch_read_stderr(int64_t handle, int64_t maxBytes);
+extern "C" int64_t jit_orch_write_stdin(int64_t handle, const char* data);
+extern "C" int64_t jit_orch_close_stdin(int64_t handle);
 extern "C" int64_t jit_orch_signal(int64_t handle, int64_t signalNumber);
 extern "C" void* jit_orch_cancel(int64_t handle, int64_t graceMs);
 extern "C" int64_t jit_orch_close(int64_t handle);
