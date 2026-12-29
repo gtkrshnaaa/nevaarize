@@ -1,7 +1,7 @@
 import stdlib json as j
 import stdlib buffer as b
 import stdlib string as s
-import stdlib sync as syn
+import stdlib lock as syn
 
 async function asyncWork(seed) {
     total = seed

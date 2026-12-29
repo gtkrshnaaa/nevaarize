@@ -47,11 +47,11 @@ Example:
 )NVA_DOC"
     },
     {
-        "async",
-        "Async task inspection, awaiting, and explicit task registry release",
-        R"NVA_DOC(MODULE: async
-=============
-Import: import stdlib async as a
+        "task",
+        "Task handle inspection, awaiting, and explicit task registry release",
+        R"NVA_DOC(MODULE: task
+============
+Import: import stdlib task as t
 
 Async functions return lightweight task handles in the shared worker
 thread pool. The async module adds helper operations on task handles and works
@@ -73,7 +73,7 @@ Registered method names (case-insensitive):
 await free istask spawn status
 
 Example:
-  import stdlib async as a
+  import stdlib task as a
   async function doubleValue(x) { return x * 2 }
   task = doubleValue(21)
   print(a.status(task))
@@ -662,7 +662,7 @@ wait
 
 Example:
   import stdlib orchestrator as orch
-  import stdlib sync as syn
+  import stdlib lock as syn
   token = syn.cancelCreate()
   job = orch.create("/bin/sh", ["-c", "printf ready; sleep 30"])
   orch.setCwd(job, "/tmp")
@@ -776,11 +776,11 @@ Example:
 )NVA_DOC"
     },
     {
-        "sync",
+        "lock",
         "Mutexes, read-write locks, wait groups, semaphores, channels, cancellation tokens, and atomics",
-        R"NVA_DOC(MODULE: sync
+        R"NVA_DOC(MODULE: lock
 ============
-Import: import stdlib sync as syn
+Import: import stdlib lock as lck
 
 Synchronization primitives for async and multithreaded workflows. Handles are
 positive integers; invalid or closed handles fail closed. Channels transport
@@ -815,7 +815,7 @@ semcreate semfree sempost semwait waitgroupadd waitgroupcount waitgroupcreate
 waitgroupdone waitgroupfree waitgroupwait
 
 Example:
-  import stdlib sync as syn
+  import stdlib lock as syn
   counter = syn.atomicCreate(0)
   syn.atomicAdd(counter, 5)
   print(syn.atomicGet(counter))

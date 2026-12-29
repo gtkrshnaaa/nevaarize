@@ -110,14 +110,14 @@ MODULE QUICK REFERENCE
   import stdlib crypto as cr       cr.SHA256Hex("abc"), cr.HexEncode(cr.RandomBytes(16))
   import stdlib net as net         net.tcpListen("127.0.0.1", 0), net.send(...), net.recv(...)
   import stdlib system as sys      sys.args(), sys.env("HOME"), sys.runProcess(...)
-  import stdlib sync as syn        syn.mutexCreate(), syn.atomicAdd(h, 1), syn.cancelCreate()
+  import stdlib lock as syn        syn.mutexCreate(), syn.atomicAdd(h, 1), syn.cancelCreate()
   import stdlib harness as h       h.metricSet("m", 1), h.runWorker(script, input, 1000)
   import stdlib http as http       http.Server(0), http.Route(...), http.Request(...)
   import stdlib orchestrator as orch  orch.create("/bin/sh", ["-c", "..."]); orch.start(job)
   import stdlib ai as ai           ai.Sequential(), ai.Linear(2, 2), ai.MatMul(a, b)
   import stdlib simd as sm         sm.detect(), sm.level(), sm.add([1.0], [2.0])
   import stdlib claw as cw         cw.CrawlString(html), cw.Select(dom, "a"), cw.SaveJSON(path, rows)
-  import stdlib async as a         a.isTask(task), a.status(task), a.free(task), a.await(task)
+  import stdlib task as a          a.isTask(task), a.status(task), a.free(task), a.await(task)
 
 For deeper details read 'nevaarize docs module <name>' and docs/stdlib/README.md.
 )NVA_DOC";

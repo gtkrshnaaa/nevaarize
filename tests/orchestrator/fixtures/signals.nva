@@ -1,5 +1,5 @@
 import stdlib orchestrator as orch
-import stdlib sync as syn
+import stdlib lock as syn
 
 function check(ok, label) {
     if (ok) {

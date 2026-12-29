@@ -39,7 +39,7 @@
         throw RuntimeError("Unknown websocket method: " + method);
     }
 
-    if (moduleName == "sync") {
+    if (moduleName == "lock") {
         auto& runtime = nevaarize::stdlib::SyncRuntime::instance();
         if (lowerMethod == "mutexcreate") return Value::fromInt(runtime.mutexCreate());
         if (lowerMethod == "mutexlock") return Value::fromInt(runtime.mutexLock(argInt(0)));
@@ -267,7 +267,7 @@
         throw RuntimeError("Unknown harness method: " + method);
     }
 
-    if (moduleName == "async") {
+    if (moduleName == "task") {
         if (lowerMethod == "await") return args.empty() ? Value::nil() : args[0];
         if (lowerMethod == "spawn" || lowerMethod == "isTask" || lowerMethod == "istask") {
             if (lowerMethod == "spawn" && !args.empty() && args[0].isFunction() && args[0].funcVal) {

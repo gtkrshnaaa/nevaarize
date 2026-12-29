@@ -1,4 +1,4 @@
-import stdlib sync as syn
+import stdlib lock as syn
 
 failures = [0]
 

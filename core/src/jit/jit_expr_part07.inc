@@ -679,7 +679,7 @@
                             }
                         }
 
-                        if (moduleName == "system" || moduleName == "baremetal" || moduleName == "net" || moduleName == "sync") {
+                        if (moduleName == "system" || moduleName == "baremetal" || moduleName == "net" || moduleName == "lock") {
                             std::string lowerName = memberName;
                             std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
                                            [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
@@ -854,7 +854,7 @@
                             if (lowerName == "waitgroupwait") return dispatch(reinterpret_cast<uint64_t>(jit_sync_waitgroup_wait), 1, 0);
                             if (lowerName == "waitgroupcount") return dispatch(reinterpret_cast<uint64_t>(jit_sync_waitgroup_count), 1, 0);
                             if (lowerName == "waitgroupfree") return dispatch(reinterpret_cast<uint64_t>(jit_sync_waitgroup_free), 1, 0);
-                            throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'sync'");
+                            throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'lock'");
                         }
 
                         if (moduleName == "orchestrator") {

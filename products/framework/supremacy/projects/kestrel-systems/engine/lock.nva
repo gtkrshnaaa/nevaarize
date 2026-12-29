@@ -2,7 +2,7 @@
 // read-modify-write sequences across concurrent HTTP worker threads.
 // Kept separate from engine/store.nva so True AOT CLI binaries stay lean.
 
-import stdlib sync as sync
+import stdlib lock as sync
 
 // Allocates a mutex handle; the first call in a process returns handle 1.
 function init(): int {

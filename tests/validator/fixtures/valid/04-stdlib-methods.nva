@@ -1,6 +1,6 @@
 // VALIDATOR_MODE: grammar
 import stdlib ai as ai
-import stdlib async as asy
+import stdlib task as asy
 import stdlib buffer as bx
 import stdlib claw as cw
 import stdlib crypto as cr
@@ -14,7 +14,7 @@ import stdlib net as nt
 import stdlib orchestrator as orc
 import stdlib simd as sm
 import stdlib string as st
-import stdlib sync as sn
+import stdlib lock as sn
 import stdlib system as sy
 import stdlib time as tm
 

@@ -23,9 +23,9 @@ std::string toLowerAscii(const std::string& value) {
 
 const std::unordered_set<std::string>& knownStdlibModuleSet() {
     static const std::unordered_set<std::string> modules = {
-        "ai", "async", "baremetal", "buffer", "claw", "crypto", "csv", "harness", "http",
-        "io", "json", "math", "net", "orchestrator", "regex", "simd", "string", "sync",
-        "system", "time", "websocket"
+        "ai", "baremetal", "buffer", "claw", "crypto", "csv", "harness", "http",
+        "io", "json", "lock", "math", "net", "orchestrator", "regex", "simd", "string",
+        "system", "task", "time", "websocket"
     };
     return modules;
 }
@@ -181,7 +181,7 @@ void GrammarChecker::initBuiltins() {
         "unixlisten", "unixconnect", "unixaccept", "send", "recv", "close",
         "localport", "settimeout", "udpbind", "udpsendto", "udprecvfrom"
     });
-    addMethods("sync", {
+    addMethods("lock", {
         "mutexcreate", "mutexlock", "mutexunlock", "mutexfree", "mutexislocked",
         "semcreate", "semwait", "sempost", "semfree",
         "channelcreate", "channelsend", "channelrecv", "channeltryrecv",
@@ -193,7 +193,7 @@ void GrammarChecker::initBuiltins() {
         "waitgroupcreate", "waitgroupadd", "waitgroupdone", "waitgroupwait",
         "waitgroupcount", "waitgroupfree"
     });
-    addMethods("async", {
+    addMethods("task", {
         "spawn", "await", "status", "istask", "free"
     });
     addMethods("regex", {

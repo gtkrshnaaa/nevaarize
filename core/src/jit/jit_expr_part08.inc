@@ -577,7 +577,7 @@
                             }
                         }
 
-                        if (moduleName == "async") {
+                        if (moduleName == "task") {
                             if (memberName == "spawn" || memberName == "Spawn") {
                                 auto slots = evalArgsToSlots(node.children);
                                 while (slots.size() < 1) padSlotZero(slots);

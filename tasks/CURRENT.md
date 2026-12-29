@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 324-full-true-aot-points-1-to-4.md
-- ID: 324
+- Task: 325-rename-stdlib-async-sync-to-task-lock.md
+- ID: 325
 - Status: done
 - Goal: none

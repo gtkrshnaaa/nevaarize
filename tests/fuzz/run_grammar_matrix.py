@@ -121,7 +121,7 @@ import stdlib math as m
 import stdlib crypto as c
 import stdlib buffer as b
 import stdlib json as j
-import stdlib sync as syn
+import stdlib lock as syn
 import stdlib harness as h
 
 buf = b.create(8)

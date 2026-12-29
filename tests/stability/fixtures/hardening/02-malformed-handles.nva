@@ -1,11 +1,11 @@
-import stdlib sync as syn
+import stdlib lock as syn
 import stdlib buffer as b
 import stdlib json as j
 import stdlib string as s
 import stdlib system as sys
 import stdlib net as net
 import stdlib http as http
-import stdlib async as asy
+import stdlib task as asy
 
 failures = 0
 expectTrue = 0

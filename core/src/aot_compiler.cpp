@@ -271,7 +271,7 @@ public:
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
                     n.name == "baremetal" || n.name == "simd" || n.name == "system" ||
                     n.name == "csv" || n.name == "json" || n.name == "crypto" || n.name == "ai" ||
-                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "sync" || n.name == "net" || n.name == "websocket" || n.name == "buffer" || n.name == "regex" || n.name == "async" || n.name == "orchestrator") {
+                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "lock" || n.name == "net" || n.name == "websocket" || n.name == "buffer" || n.name == "regex" || n.name == "task" || n.name == "orchestrator") {
                     std::string alias = n.paramNames.empty() ? n.name : n.paramNames[0];
                     stdlibAliases[alias] = n.name;
                 }
@@ -348,7 +348,7 @@ private:
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
                     n.name == "baremetal" || n.name == "simd" || n.name == "system" ||
                     n.name == "csv" || n.name == "json" || n.name == "crypto" || n.name == "ai" ||
-                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "sync" || n.name == "net" || n.name == "websocket" || n.name == "buffer" || n.name == "regex" || n.name == "async" || n.name == "orchestrator") {
+                    n.name == "harness" || n.name == "http" || n.name == "claw" || n.name == "lock" || n.name == "net" || n.name == "websocket" || n.name == "buffer" || n.name == "regex" || n.name == "task" || n.name == "orchestrator") {
                     return true;
                 }
                 return fail(n, "stdlib module '" + n.name + "' is not yet lowered in true AOT");
@@ -515,7 +515,7 @@ public:
                 if (node.name == "time" || node.name == "math" || node.name == "string" || node.name == "io" ||
                     node.name == "baremetal" || node.name == "simd" || node.name == "system" ||
                     node.name == "csv" || node.name == "json" || node.name == "crypto" || node.name == "ai" ||
-                    node.name == "harness" || node.name == "http" || node.name == "claw" || node.name == "sync" || node.name == "net" || node.name == "websocket" || node.name == "buffer" || node.name == "regex" || node.name == "async" || node.name == "orchestrator") {
+                    node.name == "harness" || node.name == "http" || node.name == "claw" || node.name == "lock" || node.name == "net" || node.name == "websocket" || node.name == "buffer" || node.name == "regex" || node.name == "task" || node.name == "orchestrator") {
                     std::string alias = node.paramNames.empty() ? node.name : node.paramNames[0];
                     stdlibAliases_[alias] = node.name;
                 }
@@ -1070,7 +1070,7 @@ private:
                                 if (fn == "ConstantTimeEqual" || fn == "constantTimeEqual") return ValKind::BOOL;
                                 return ValKind::STRING;
                             }
-                            if (mod == "sync") {
+                            if (mod == "lock") {
                                 return ValKind::INT;
                             }
                             if (mod == "net") {
@@ -1090,7 +1090,7 @@ private:
                                 if (fn == "isValid" || fn == "isMatch" || fn == "fullMatch") return ValKind::BOOL;
                                 return ValKind::INT;
                             }
-                            if (mod == "async") {
+                            if (mod == "task") {
                                 return ValKind::INT;
                             }
                             if (mod == "orchestrator") {
@@ -4265,7 +4265,7 @@ private:
             err = "unsupported regex." + fn + " in true AOT build";
             return false;
         }
-        if (mod == "async") {
+        if (mod == "task") {
             if ((fn == "spawn" || fn == "Spawn") && !args.empty()) {
                 ValKind a = ValKind::INT;
                 if (!emitExpr(ast, args[0], a, err)) return false;
@@ -4305,7 +4305,7 @@ private:
                 outKind = ValKind::INT;
                 return true;
             }
-            err = "unsupported async." + fn + " in true AOT build";
+            err = "unsupported task." + fn + " in true AOT build";
             return false;
         }
         if (mod == "orchestrator") {
@@ -4350,7 +4350,7 @@ private:
             err = "unsupported orchestrator." + fn + " in true AOT build";
             return false;
         }
-        if (mod == "sync") {
+        if (mod == "lock") {
             if ((fn == "mutexCreate" || fn == "MutexCreate") && args.empty()) {
                 code.emitRel32Call(stubs.syncMutexCreate);
                 outKind = ValKind::INT;
@@ -4439,7 +4439,7 @@ private:
                 outKind = ValKind::INT;
                 return true;
             }
-            err = "unsupported sync." + fn + " in true AOT build";
+            err = "unsupported lock." + fn + " in true AOT build";
             return false;
         }
         if (mod == "ai") {
