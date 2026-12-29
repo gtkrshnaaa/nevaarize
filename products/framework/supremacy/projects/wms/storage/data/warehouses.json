@@ -1,0 +1,23 @@
+[
+  {
+    "slug": "wh-jkt-01",
+    "code": "JKT-01",
+    "name": "Jakarta North Hub",
+    "location": "Tanjung Priok, ID",
+    "capacity": 12000
+  },
+  {
+    "slug": "wh-sby-01",
+    "code": "SBY-01",
+    "name": "Surabaya East Depot",
+    "location": "Rungkut, ID",
+    "capacity": 6500
+  },
+  {
+    "slug": "wh-sgp-01",
+    "code": "SGP-01",
+    "name": "Singapore Edge Vault",
+    "location": "Jurong, SG",
+    "capacity": 4200
+  }
+]

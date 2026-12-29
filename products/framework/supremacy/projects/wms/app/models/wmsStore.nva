@@ -1,0 +1,113 @@
+// WMS domain model built on Supremacy's opinionated engine/model.nva helpers.
+// Manages inventory SKUs, warehouses, and atomic stock movement records.
+
+import "../../engine/model.nva" as model
+
+// Collection file path helpers relative to public/serve.nva.
+function itemsPath(): string {
+    return "../storage/data/items.json"
+}
+
+function warehousesPath(): string {
+    return "../storage/data/warehouses.json"
+}
+
+function movementsPath(): string {
+    return "../storage/data/movements.json"
+}
+
+// Inventory SKU accessors and mutators.
+function allItems(): any {
+    return model.all(itemsPath())
+}
+
+function findItem(slug: string): any {
+    return model.find(itemsPath(), slug)
+}
+
+function findItemBySku(skuCode: string): any {
+    items: any = allItems()
+    i: int = 0
+    while (i < len(items)) {
+        row: any = items[i]
+        if (str(row["sku"]) == skuCode) {
+            return row
+        }
+        i = i + 1
+    }
+    return {}
+}
+
+function itemExists(slug: string): bool {
+    return model.exists(itemsPath(), slug)
+}
+
+function createItem(rec: any): any {
+    return model.create(itemsPath(), rec)
+}
+
+function updateItem(slug: string, rec: any): any {
+    return model.update(itemsPath(), slug, rec)
+}
+
+function deleteItem(slug: string): any {
+    return model.destroy(itemsPath(), slug)
+}
+
+// Warehouse accessors and mutators.
+function allWarehouses(): any {
+    return model.all(warehousesPath())
+}
+
+function warehouseExists(slug: string): bool {
+    return model.exists(warehousesPath(), slug)
+}
+
+function createWarehouse(rec: any): any {
+    return model.create(warehousesPath(), rec)
+}
+
+function deleteWarehouse(slug: string): any {
+    return model.destroy(warehousesPath(), slug)
+}
+
+// Stock movement accessors and writer.
+function allMovements(): any {
+    return model.all(movementsPath())
+}
+
+function appendMovement(rec: any): any {
+    return model.create(movementsPath(), rec)
+}
+
+// Aggregates live KPI metrics across all WMS collections.
+function computeSummary(): any {
+    items: any = allItems()
+    warehouses: any = allWarehouses()
+    movements: any = allMovements()
+    totalUnits: int = 0
+    lowStock: int = 0
+    outOfStock: int = 0
+
+    i: int = 0
+    while (i < len(items)) {
+        qty: int = items[i]["qty"]
+        minQty: int = items[i]["minQty"]
+        totalUnits = totalUnits + qty
+        if (qty <= 0) {
+            outOfStock = outOfStock + 1
+        } elif (qty <= minQty) {
+            lowStock = lowStock + 1
+        }
+        i = i + 1
+    }
+
+    return {
+        "totalSkus": len(items),
+        "totalUnits": totalUnits,
+        "lowStock": lowStock,
+        "outOfStock": outOfStock,
+        "warehouses": len(warehouses),
+        "movements": len(movements)
+    }
+}

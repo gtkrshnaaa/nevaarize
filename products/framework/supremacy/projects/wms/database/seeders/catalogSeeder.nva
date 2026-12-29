@@ -1,0 +1,9 @@
+// Default seed placeholders for WMS (data already seeded in storage/data/*.json).
+
+function defaultProducts(): any {
+    return []
+}
+
+function defaultServices(): any {
+    return []
+}

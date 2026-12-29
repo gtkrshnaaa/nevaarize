@@ -1,0 +1,131 @@
+import stdlib string as s
+
+struct RouteMatch {
+    found: bool,
+    handler: string,
+    pattern: string,
+    paramKey: string,
+    paramVal: string
+}
+
+function makeRoute(method: string, pattern: string, handlerName: string): map<string, string> {
+    return {
+        "method": s.toUpperCase(method),
+        "pattern": pattern,
+        "handler": handlerName,
+        "name": ""
+    }
+}
+
+function makeNamedRoute(name: string, method: string, pattern: string, handlerName: string): map<string, string> {
+    return {
+        "method": s.toUpperCase(method),
+        "pattern": pattern,
+        "handler": handlerName,
+        "name": name
+    }
+}
+
+function groupRoutes(prefix: string, routes: array<map<string, string>>): array<map<string, string>> {
+    out: array<map<string, string>> = []
+    cleanPrefix: string = prefix
+    if (s.endsWith(cleanPrefix, "/")) {
+        cleanPrefix = s.substring(cleanPrefix, 0, len(cleanPrefix) - 1)
+    }
+    i: int = 0
+    while (i < len(routes)) {
+        r = routes[i]
+        pat: string = r["pattern"]
+        joined: string = cleanPrefix + pat
+        if (pat == "/") {
+            joined = cleanPrefix
+        }
+        out.push({
+            "method": r["method"],
+            "pattern": joined,
+            "handler": r["handler"],
+            "name": r["name"]
+        })
+        i = i + 1
+    }
+    return out
+}
+
+function routeUrl(routes: array<map<string, string>>, routeName: string, paramVal: string): string {
+    i: int = 0
+    while (i < len(routes)) {
+        r = routes[i]
+        if (r["name"] == routeName) {
+            pat: string = r["pattern"]
+            colonIdx: int = s.indexOf(pat, ":")
+            if (colonIdx < 0) {
+                return pat
+            }
+            before: string = s.substring(pat, 0, colonIdx)
+            afterStart: int = colonIdx
+            rest: string = s.substring(pat, colonIdx, len(pat) - colonIdx)
+            slashIdx: int = s.indexOf(rest, "/")
+            if (slashIdx < 0) {
+                return before + paramVal
+            }
+            after: string = s.substring(rest, slashIdx, len(rest) - slashIdx)
+            return before + paramVal + after
+        }
+        i = i + 1
+    }
+    return ""
+}
+
+function matchPattern(pattern: string, path: string, handlerName: string): RouteMatch {
+    if (pattern == path) {
+        return RouteMatch(true, handlerName, pattern, "", "")
+    }
+    pLen: int = len(pattern)
+    if (pLen > 0 && s.endsWith(pattern, "*")) {
+        prefix: string = s.substring(pattern, 0, pLen - 1)
+        if (s.startsWith(path, prefix)) {
+            wild: string = s.substring(path, len(prefix), len(path) - len(prefix))
+            return RouteMatch(true, handlerName, pattern, "wildcard", wild)
+        }
+        return RouteMatch(false, "", "", "", "")
+    }
+    pParts = s.split(pattern, "/")
+    uParts = s.split(path, "/")
+    if (len(pParts) != len(uParts)) {
+        return RouteMatch(false, "", "", "", "")
+    }
+    pKey: string = ""
+    pVal: string = ""
+    i: int = 0
+    while (i < len(pParts)) {
+        seg: string = pParts[i]
+        val: string = uParts[i]
+        if (len(seg) > 1 && s.startsWith(seg, ":")) {
+            if (val == "") {
+                return RouteMatch(false, "", "", "", "")
+            }
+            pKey = s.substring(seg, 1, len(seg) - 1)
+            pVal = val
+        } elif (seg != val) {
+            return RouteMatch(false, "", "", "", "")
+        }
+        i = i + 1
+    }
+    return RouteMatch(true, handlerName, pattern, pKey, pVal)
+}
+
+function matchRoute(routes: array<map<string, string>>, method: string, path: string): RouteMatch {
+    upperMethod: string = s.toUpperCase(method)
+    i: int = 0
+    while (i < len(routes)) {
+        r = routes[i]
+        if (r["method"] == upperMethod) {
+            res: RouteMatch = matchPattern(r["pattern"], path, r["handler"])
+            if (res.found) {
+                return res
+            }
+        }
+        i = i + 1
+    }
+    return RouteMatch(false, "", "", "", "")
+}

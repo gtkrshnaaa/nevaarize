@@ -1,0 +1,24 @@
+import "./router.nva" as router
+import "./http.nva" as http
+import "./errors.nva" as errors
+import "./bone.nva" as bone
+
+function boot(config: map<string, string>): void {
+    print(config["name"], "booted in", config["mode"], "mode (db:", config["dbDriver"] + ")")
+}
+
+function dispatch(routes: array<map<string, string>>, method: string, path: string, mode: string) {
+    matched = router.matchRoute(routes, method, path)
+    if (!matched.found) {
+        return errors.notFound(path, mode)
+    }
+    handlerName: string = matched.handler
+    if (mode == "api") {
+        body: string = "{\"handler\":\"" + handlerName + "\",\"path\":\"" + path + "\"}"
+        return http.jsonResponse(200, body)
+    }
+    tpl: string = "<h1>{{ title }}</h1><p>handler: {{ handler }}</p>"
+    rendered: string = bone.renderVar(tpl, "title", "Supremacy")
+    rendered = bone.renderVar(rendered, "handler", handlerName)
+    return http.htmlResponse(200, rendered)
+}

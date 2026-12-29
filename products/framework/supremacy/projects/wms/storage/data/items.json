@@ -1,0 +1,42 @@
+[
+  {
+    "slug": "sku-nic-10g",
+    "sku": "NIC-10G-SFP",
+    "name": "10GbE Dual-Port SFP+ Card",
+    "category": "Networking",
+    "warehouse": "JKT-01",
+    "bin": "A1-04",
+    "qty": 48,
+    "minQty": 15
+  },
+  {
+    "slug": "sku-nvme-4t",
+    "sku": "NVME-4TB-U2",
+    "name": "Enterprise NVMe U.2 4TB",
+    "category": "Storage",
+    "warehouse": "JKT-01",
+    "bin": "B2-11",
+    "qty": 9,
+    "minQty": 12
+  },
+  {
+    "slug": "sku-psu-850",
+    "sku": "PSU-850W-RED",
+    "name": "Redundant 850W Platinum PSU",
+    "category": "Power",
+    "warehouse": "SBY-01",
+    "bin": "C1-02",
+    "qty": 24,
+    "minQty": 10
+  },
+  {
+    "slug": "sku-dac-2m",
+    "sku": "DAC-2M-SFP28",
+    "name": "25G Passive DAC Cable 2m",
+    "category": "Cabling",
+    "warehouse": "SGP-01",
+    "bin": "D4-08",
+    "qty": 0,
+    "minQty": 20
+  }
+]

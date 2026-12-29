@@ -1,0 +1,307 @@
+// Main WMS HTTP controller using Supremacy's engine/response.nva, engine/bone.nva,
+// engine/query.nva, engine/form.nva, and engine/ai.nva (slugify).
+
+import stdlib time as t
+import "../../engine/ai.nva" as ai
+import "../../engine/bone.nva" as bone
+import "../../engine/form.nva" as form
+import "../../engine/query.nva" as queryEngine
+import "../../engine/response.nva" as response
+import "../../engine/view.nva" as view
+import "../models/wmsStore.nva" as wms
+import "./wmsViews.nva" as views
+
+// Safely reads a string field from a form or query map.
+function fieldStr(fields: any, key: string, fallback: string): string {
+    val: any = fields[key]
+    if (type(val) == 4) {
+        return val
+    }
+    return fallback
+}
+
+// Returns "active" when the given sidebar key matches the active WMS route.
+function navClass(active: string, name: string): string {
+    if (active == name) {
+        return "active"
+    }
+    return ""
+}
+
+// Renders a WMS page inside views/layouts/wms.bone.nva with shared navigation state.
+function renderPage(pageName: string, hasNotice: bool, notice: string): any {
+    layout: any = view.loadCompiledTemplate("../storage/cache", "wmsLayout", "../views/layouts/wms.bone.nva")
+    if (!layout.ok) {
+        return response.html(500, layout.error)
+    }
+
+    page: any = view.loadCompiledTemplate("../storage/cache", "wmsPage" + pageName, "../views/wms/" + pageName + ".bone.nva")
+    if (!page.ok) {
+        return response.html(500, page.error)
+    }
+
+    out: string = bone.renderLayout(layout.html, page.html, "title")
+    out = bone.renderLayout(out, page.html, "content")
+    out = bone.renderIf(out, "hasNotice", hasNotice)
+    out = bone.renderVar(out, "notice", notice)
+    out = bone.renderVar(out, "navOverview", navClass(pageName, "overview"))
+    out = bone.renderVar(out, "navItems", navClass(pageName, "items"))
+    out = bone.renderVar(out, "navWarehouses", navClass(pageName, "warehouses"))
+    out = bone.renderVar(out, "navMovements", navClass(pageName, "movements"))
+    return out
+}
+
+// GET / -> WMS overview dashboard with KPIs, low-stock alerts, and recent movements.
+function renderOverview(hasNotice: bool, notice: string): any {
+    html: string = renderPage("overview", hasNotice, notice)
+    summary: any = wms.computeSummary()
+    items: any = wms.allItems()
+    movements: any = wms.allMovements()
+
+    html = bone.renderVar(html, "totalSkus", str(summary["totalSkus"]))
+    html = bone.renderVar(html, "totalUnits", str(summary["totalUnits"]))
+    html = bone.renderVar(html, "lowStock", str(summary["lowStock"] + summary["outOfStock"]))
+    html = bone.renderVar(html, "warehouseCount", str(summary["warehouses"]))
+    html = bone.renderVar(html, "movementCount", str(summary["movements"]))
+    html = bone.renderRaw(html, "lowStockHtml", views.renderLowStockList(items))
+    html = bone.renderRaw(html, "recentMovementsHtml", views.renderMovementRows(movements, 6))
+    return response.html(200, html)
+}
+
+function dashboard(req: any): any {
+    return renderOverview(false, "")
+}
+
+// GET /items -> Inventory SKU list with search bar and Add/Edit form.
+function renderItemsPage(req: any, hasNotice: bool, notice: string): any {
+    html: string = renderPage("items", hasNotice, notice)
+    query: any = req["query"]
+    searchQ: string = ""
+    isEditing: bool = false
+    editSlug: string = ""
+    editSku: string = ""
+    editName: string = ""
+    editCategory: string = ""
+    editWarehouse: string = ""
+    editBin: string = ""
+    editQty: string = "0"
+    editMinQty: string = "10"
+
+    if (type(query) == 6) {
+        searchQ = fieldStr(query, "q", "")
+        if (type(query["edit"]) == 4) {
+            target: any = wms.findItem(query["edit"])
+            if (type(target) == 6 && len(target) > 0) {
+                isEditing = true
+                editSlug = str(target["slug"])
+                editSku = str(target["sku"])
+                editName = str(target["name"])
+                editCategory = str(target["category"])
+                editWarehouse = str(target["warehouse"])
+                editBin = str(target["bin"])
+                editQty = str(target["qty"])
+                editMinQty = str(target["minQty"])
+            }
+        }
+    }
+
+    items: any = queryEngine.filterContains(wms.allItems(), "name", searchQ)
+    html = bone.renderIf(html, "isEditing", isEditing)
+    html = bone.renderVar(html, "searchQuery", searchQ)
+    html = bone.renderVar(html, "editSlug", editSlug)
+    html = bone.renderVar(html, "editSku", editSku)
+    html = bone.renderVar(html, "editName", editName)
+    html = bone.renderVar(html, "editCategory", editCategory)
+    html = bone.renderVar(html, "editWarehouse", editWarehouse)
+    html = bone.renderVar(html, "editBin", editBin)
+    html = bone.renderVar(html, "editQty", editQty)
+    html = bone.renderVar(html, "editMinQty", editMinQty)
+    html = bone.renderRaw(html, "itemsRowsHtml", views.renderItemsRows(items))
+    return response.html(200, html)
+}
+
+function itemsPage(req: any): any {
+    return renderItemsPage(req, false, "")
+}
+
+// POST /items -> Creates a new inventory SKU.
+function createItem(req: any): any {
+    fields: any = form.parseFormBody(req["body"])
+    sku: string = fieldStr(fields, "sku", "")
+    name: string = fieldStr(fields, "name", "")
+    if (len(sku) == 0 || len(name) == 0) {
+        return response.abort(400, "Validation Error", "SKU code and item name are required.", req, "Fill in SKU and name fields.", "fullstack")
+    }
+
+    slug: string = "sku-" + ai.slugify(sku)
+    if (wms.itemExists(slug)) {
+        return response.abort(409, "Duplicate SKU", "SKU already exists: " + sku, req, "Use a unique SKU code.", "fullstack")
+    }
+
+    rec: any = {
+        "slug": slug,
+        "sku": sku,
+        "name": name,
+        "category": fieldStr(fields, "category", "General"),
+        "warehouse": fieldStr(fields, "warehouse", "JKT-01"),
+        "bin": fieldStr(fields, "bin", "A1-01"),
+        "qty": int(fieldStr(fields, "qty", "0")),
+        "minQty": int(fieldStr(fields, "minQty", "10"))
+    }
+    wms.createItem(rec)
+    return renderItemsPage(req, true, "Created SKU: " + sku)
+}
+
+// POST /items/update -> Updates an existing SKU record.
+function updateItem(req: any): any {
+    fields: any = form.parseFormBody(req["body"])
+    slug: string = fieldStr(fields, "slug", "")
+    existing: any = wms.findItem(slug)
+    if (type(existing) != 6 || len(existing) == 0) {
+        return response.abort(404, "SKU Not Found", "Missing SKU slug: " + slug, req, "Refresh /items and retry.", "fullstack")
+    }
+
+    updated: any = {
+        "slug": slug,
+        "sku": fieldStr(fields, "sku", str(existing["sku"])),
+        "name": fieldStr(fields, "name", str(existing["name"])),
+        "category": fieldStr(fields, "category", str(existing["category"])),
+        "warehouse": fieldStr(fields, "warehouse", str(existing["warehouse"])),
+        "bin": fieldStr(fields, "bin", str(existing["bin"])),
+        "qty": int(fieldStr(fields, "qty", str(existing["qty"]))),
+        "minQty": int(fieldStr(fields, "minQty", str(existing["minQty"])))
+    }
+    wms.updateItem(slug, updated)
+    return renderItemsPage(req, true, "Updated SKU: " + str(updated["sku"]))
+}
+
+// POST /items/delete -> Deletes an SKU record.
+function deleteItem(req: any): any {
+    fields: any = form.parseFormBody(req["body"])
+    slug: string = fieldStr(fields, "slug", "")
+    wms.deleteItem(slug)
+    return renderItemsPage(req, true, "Deleted SKU: " + slug)
+}
+
+// GET /warehouses -> Warehouse registry.
+function renderWarehousesPage(hasNotice: bool, notice: string): any {
+    html: string = renderPage("warehouses", hasNotice, notice)
+    html = bone.renderRaw(html, "warehousesHtml", views.renderWarehouseCards(wms.allWarehouses()))
+    return response.html(200, html)
+}
+
+function warehousesPage(req: any): any {
+    return renderWarehousesPage(false, "")
+}
+
+// POST /warehouses -> Registers a new warehouse hub.
+function createWarehouse(req: any): any {
+    fields: any = form.parseFormBody(req["body"])
+    code: string = fieldStr(fields, "code", "")
+    name: string = fieldStr(fields, "name", "")
+    if (len(code) == 0 || len(name) == 0) {
+        return response.abort(400, "Validation Error", "Warehouse code and name are required.", req, "Fill in all required fields.", "fullstack")
+    }
+
+    slug: string = "wh-" + ai.slugify(code)
+    if (wms.warehouseExists(slug)) {
+        return response.abort(409, "Duplicate Warehouse", "Warehouse already exists: " + code, req, "Use a unique warehouse code.", "fullstack")
+    }
+
+    wms.createWarehouse({
+        "slug": slug,
+        "code": code,
+        "name": name,
+        "location": fieldStr(fields, "location", "TBD"),
+        "capacity": int(fieldStr(fields, "capacity", "5000"))
+    })
+    return renderWarehousesPage(true, "Added warehouse: " + code)
+}
+
+// POST /warehouses/delete -> Removes a warehouse hub.
+function deleteWarehouse(req: any): any {
+    fields: any = form.parseFormBody(req["body"])
+    slug: string = fieldStr(fields, "slug", "")
+    wms.deleteWarehouse(slug)
+    return renderWarehousesPage(true, "Removed warehouse: " + slug)
+}
+
+// GET /movements -> Stock movement ledger and IN/OUT form.
+function renderMovementsPage(req: any, hasNotice: bool, notice: string): any {
+    html: string = renderPage("movements", hasNotice, notice)
+    defaultSku: string = ""
+    query: any = req["query"]
+    if (type(query) == 6) {
+        defaultSku = fieldStr(query, "sku", "")
+    }
+    html = bone.renderVar(html, "defaultSku", defaultSku)
+    html = bone.renderRaw(html, "movementsRowsHtml", views.renderMovementRows(wms.allMovements(), 50))
+    return response.html(200, html)
+}
+
+function movementsPage(req: any): any {
+    return renderMovementsPage(req, false, "")
+}
+
+// POST /movements -> Records an IN/OUT stock movement and updates SKU quantity atomically.
+function recordMovement(req: any): any {
+    fields: any = form.parseFormBody(req["body"])
+    sku: string = fieldStr(fields, "sku", "")
+    dir: string = fieldStr(fields, "direction", "IN")
+    qty: int = int(fieldStr(fields, "qty", "0"))
+    note: string = fieldStr(fields, "note", "Manual adjustment")
+
+    if (len(sku) == 0 || qty <= 0) {
+        return response.abort(400, "Validation Error", "SKU and positive quantity are required.", req, "Enter a valid SKU and quantity > 0.", "fullstack")
+    }
+
+    item: any = wms.findItemBySku(sku)
+    if (type(item) != 6 || len(item) == 0) {
+        return response.abort(404, "SKU Not Found", "Unknown SKU code: " + sku, req, "Create the SKU under /items first.", "fullstack")
+    }
+
+    newQty: int = item["qty"] + qty
+    if (dir == "OUT") {
+        newQty = item["qty"] - qty
+        if (newQty < 0) {
+            return response.abort(400, "Insufficient Stock", "Cannot remove " + str(qty) + " units from " + sku + " (available: " + str(item["qty"]) + ").", req, "Reduce outbound quantity or receive stock first.", "fullstack")
+        }
+    }
+
+    updated: any = {
+        "slug": item["slug"],
+        "sku": item["sku"],
+        "name": item["name"],
+        "category": item["category"],
+        "warehouse": item["warehouse"],
+        "bin": item["bin"],
+        "qty": newQty,
+        "minQty": item["minQty"]
+    }
+    wms.updateItem(str(item["slug"]), updated)
+
+    ts: int = t.millis() / 1000
+    wms.appendMovement({
+        "slug": "mov-" + str(ts),
+        "sku": sku,
+        "direction": dir,
+        "qty": qty,
+        "warehouse": fieldStr(fields, "warehouse", str(item["warehouse"])),
+        "note": note,
+        "timestamp": ts
+    })
+    return renderMovementsPage(req, true, "Recorded " + dir + " " + str(qty) + " for " + sku + " (new qty: " + str(newQty) + ")")
+}
+
+// JSON API endpoints using engine/response.nva helpers.
+function apiSummary(req: any): any {
+    return response.ok(wms.computeSummary())
+}
+
+function apiItems(req: any): any {
+    return response.ok(wms.allItems())
+}
+
+function apiMovements(req: any): any {
+    return response.ok(wms.allMovements())
+}

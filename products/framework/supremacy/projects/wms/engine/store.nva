@@ -1,0 +1,102 @@
+import stdlib io as io
+import stdlib json as j
+
+struct StoreResult {
+    ok: bool,
+    error: string
+}
+
+function makeStoreResult(ok: bool, error: string): StoreResult {
+    return StoreResult(ok, error)
+}
+
+function loadCollection(path: string) {
+    if (io.FileExists(path) != 1) {
+        return []
+    }
+    raw: string = io.ReadFile(path)
+    if (len(raw) == 0) {
+        return []
+    }
+    parsed = j.ParseJSONString(raw)
+    if (len(j.LastError()) > 0) {
+        return []
+    }
+    return parsed
+}
+
+function saveCollection(path: string, items: any): StoreResult {
+    payload: string = j.Stringify(items)
+    if (len(payload) == 0) {
+        return StoreResult(false, "Failed to serialize collection JSON")
+    }
+    if (io.WriteFileAtomic(path, payload) != 1) {
+        return StoreResult(false, "Failed to write store file atomically: " + path)
+    }
+    return StoreResult(true, "")
+}
+
+function findBySlug(items: any, slug: string) {
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        if (item["slug"] == slug) {
+            return item
+        }
+        i = i + 1
+    }
+    return {}
+}
+
+function slugExists(path: string, slug: string): bool {
+    items = loadCollection(path)
+    found = findBySlug(items, slug)
+    return type(found) == 6 && len(found) > 0
+}
+
+function appendItem(path: string, item: any): StoreResult {
+    items = loadCollection(path)
+    items.push(item)
+    return saveCollection(path, items)
+}
+
+function updateBySlug(path: string, slug: string, updatedItem: any): StoreResult {
+    items = loadCollection(path)
+    out = []
+    replaced: bool = false
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        if (item["slug"] == slug) {
+            out.push(updatedItem)
+            replaced = true
+        } else {
+            out.push(item)
+        }
+        i = i + 1
+    }
+    if (!replaced) {
+        return StoreResult(false, "Record not found for slug: " + slug)
+    }
+    return saveCollection(path, out)
+}
+
+function deleteBySlug(path: string, slug: string): StoreResult {
+    items = loadCollection(path)
+    out = []
+    removed: bool = false
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        if (item["slug"] == slug) {
+            removed = true
+        } else {
+            out.push(item)
+        }
+        i = i + 1
+    }
+    if (!removed) {
+        return StoreResult(false, "Record not found for slug: " + slug)
+    }
+    return saveCollection(path, out)
+}

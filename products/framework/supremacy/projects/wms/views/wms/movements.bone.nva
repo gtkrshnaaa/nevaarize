@@ -1,0 +1,32 @@
+@section(title)Stock Movements@endsection
+@section(content)
+<div class="eyebrow">Ledger</div>
+<h1>Stock Movements</h1>
+<p class="lead">Record inbound (IN) receipts and outbound (OUT) dispatches with automatic negative-stock protection.</p>
+<section class="panel">
+    <div class="panel-head">
+        <h2>Record Movement</h2>
+        <p>Updates the target SKU quantity atomically and appends an immutable ledger row.</p>
+    </div>
+    <form class="form-grid form-3" method="POST" action="/movements">
+        <div><label for="mSku">SKU Code</label><input id="mSku" name="sku" type="text" value="{{ defaultSku }}" placeholder="NVME-4TB-U2" required></div>
+        <div><label for="mDir">Direction</label><select id="mDir" name="direction"><option value="IN">IN (Receive)</option><option value="OUT">OUT (Dispatch)</option></select></div>
+        <div><label for="mQty">Quantity</label><input id="mQty" name="qty" type="number" min="1" value="1" required></div>
+        <div><label for="mWh">Warehouse</label><input id="mWh" name="warehouse" type="text" placeholder="JKT-01"></div>
+        <div class="span-2"><label for="mNote">Note / Reference</label><input id="mNote" name="note" type="text" placeholder="PO-2026-104 receiving"></div>
+        <div class="span-full form-actions"><button class="btn btn-primary" type="submit">Record Movement</button></div>
+    </form>
+</section>
+<section class="panel">
+    <div class="panel-head">
+        <h2>Movement History</h2>
+        <p>Newest transactions appear first.</p>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>SKU</th><th>Direction</th><th>Qty</th><th>Hub</th><th>Note</th></tr></thead>
+            <tbody>{{{ movementsRowsHtml }}}</tbody>
+        </table>
+    </div>
+</section>
+@endsection

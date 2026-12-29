@@ -1,0 +1,45 @@
+import stdlib string as s
+
+function decodeBasicForm(raw: string): string {
+    out: string = s.replace(raw, "+", " ")
+    out = s.replace(out, "%20", " ")
+    out = s.replace(out, "%2F", "/")
+    out = s.replace(out, "%2f", "/")
+    out = s.replace(out, "%3A", ":")
+    out = s.replace(out, "%3a", ":")
+    out = s.replace(out, "%2C", ",")
+    out = s.replace(out, "%2c", ",")
+    out = s.replace(out, "%26", "&")
+    out = s.replace(out, "%3D", "=")
+    out = s.replace(out, "%3d", "=")
+    out = s.replace(out, "%27", "'")
+    out = s.replace(out, "%22", "\"")
+    out = s.replace(out, "%3F", "?")
+    out = s.replace(out, "%3f", "?")
+    out = s.replace(out, "%21", "!")
+    out = s.replace(out, "%0D%0A", "\n")
+    out = s.replace(out, "%0A", "\n")
+    out = s.replace(out, "%0a", "\n")
+    return out
+}
+
+function parseFormBody(body: string) {
+    result = {}
+    if (len(body) == 0) {
+        return result
+    }
+    pairs = s.split(body, "&")
+    i: int = 0
+    while (i < len(pairs)) {
+        pair: string = pairs[i]
+        eqIdx: int = s.indexOf(pair, "=")
+        if (eqIdx > 0) {
+            key: string = decodeBasicForm(s.substring(pair, 0, eqIdx))
+            valStart: int = eqIdx + 1
+            val: string = decodeBasicForm(s.substring(pair, valStart, len(pair) - valStart))
+            result[key] = val
+        }
+        i = i + 1
+    }
+    return result
+}

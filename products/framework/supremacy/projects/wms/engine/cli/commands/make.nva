@@ -1,0 +1,57 @@
+import stdlib io as io
+import stdlib system as sys
+
+function writeScaffold(targetPath: string, content: string): void {
+    if (io.FileExists(targetPath) == 1) {
+        print("Error: File already exists:", targetPath)
+        sys.exit(1)
+    }
+    if (io.WriteFileAtomic(targetPath, content) != 1) {
+        print("Error: Failed to write file:", targetPath)
+        sys.exit(1)
+    }
+    print("Created:", targetPath)
+}
+
+function scaffoldProject(appName: string): void {
+    if (sys.isDir(appName) || io.FileExists(appName) == 1) {
+        print("Error: Target already exists:", appName)
+        sys.exit(1)
+    }
+    res = sys.capture("/bin/mkdir", ["-p", appName + "/config", appName + "/public", appName + "/routes", appName + "/views"], 2000)
+    if (res["exitCode"] != 0) {
+        print("Error: Failed to create project directories:", appName)
+        sys.exit(1)
+    }
+    appCfg: string = "function appName(): string {\n    return \"" + appName + "\"\n}\n"
+    mainSrc: string = "import \"../config/app.nva\" as cfg\n\nfunction main(): void {\n    print(\"Supremacy app ready:\", cfg.appName())\n}\n\nmain()\n"
+    routesSrc: string = "function webRoutes() {\n    return [\n        {\"method\": \"GET\", \"pattern\": \"/\", \"handler\": \"home\"}\n    ]\n}\n"
+    viewSrc: string = "@section(title)Welcome@endsection\n@section(content)\n<h1>{{ title }}</h1>\n<p>Built with Supremacy.</p>\n@endsection\n"
+    readmeSrc: string = "# " + appName + "\n\nRun:\n\n```bash\nnevaarize public/main.nva\n```\n"
+    writeScaffold(appName + "/config/app.nva", appCfg)
+    writeScaffold(appName + "/public/main.nva", mainSrc)
+    writeScaffold(appName + "/routes/web.nva", routesSrc)
+    writeScaffold(appName + "/views/welcome.bone.nva", viewSrc)
+    writeScaffold(appName + "/README.md", readmeSrc)
+    print("Scaffold complete:", appName)
+}
+
+function makeController(name: string): void {
+    src: string = "function " + name + "Index(req: any): string {\n    return \"" + name + " controller ready\"\n}\n"
+    writeScaffold("../../app/controllers/" + name + ".nva", src)
+}
+
+function makeModel(name: string): void {
+    src: string = "struct " + name + " {\n    slug: string,\n    name: string\n}\n"
+    writeScaffold("../../app/models/" + name + ".nva", src)
+}
+
+function makeView(name: string): void {
+    src: string = "@section(title)" + name + "@endsection\n@section(content)\n<h1>{{ title }}</h1>\n@endsection\n"
+    writeScaffold("../../views/" + name + ".bone.nva", src)
+}
+
+function makeMigration(name: string): void {
+    src: string = "function migrationName(): string {\n    return \"" + name + "\"\n}\n"
+    writeScaffold("../../database/migrations/" + name + ".nva", src)
+}

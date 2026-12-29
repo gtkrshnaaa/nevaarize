@@ -1,0 +1,129 @@
+// HTML fragment renderers for WMS tables, alerts, warehouse cards, and movements.
+// All dynamic values pass through bone.escapeHtml before interpolation.
+
+import "../../engine/bone.nva" as bone
+
+// Returns a semantic badge pill reflecting current stock against minQty threshold.
+function stockBadge(qty: int, minQty: int): string {
+    if (qty <= 0) {
+        return "<span class=\"pill pill-out\">Out of Stock</span>"
+    }
+    if (qty <= minQty) {
+        return "<span class=\"pill pill-low\">Low Stock</span>"
+    }
+    return "<span class=\"pill pill-ok\">In Stock</span>"
+}
+
+// Renders inventory SKU table rows with Edit and Delete action controls.
+function renderItemsRows(items: any): string {
+    if (len(items) == 0) {
+        return "<tr><td colspan=\"8\" class=\"table-empty\">No inventory SKUs matched your filter.</td></tr>"
+    }
+
+    html: string = ""
+    i: int = 0
+    while (i < len(items)) {
+        row: any = items[i]
+        slugEsc: string = bone.escapeHtml(str(row["slug"]))
+        html = html + "<tr>"
+        html = html + "<td class=\"mono\"><strong>" + bone.escapeHtml(str(row["sku"])) + "</strong></td>"
+        html = html + "<td>" + bone.escapeHtml(str(row["name"])) + "</td>"
+        html = html + "<td><span class=\"pill\">" + bone.escapeHtml(str(row["category"])) + "</span></td>"
+        html = html + "<td class=\"mono\">" + bone.escapeHtml(str(row["warehouse"])) + "</td>"
+        html = html + "<td class=\"mono\">" + bone.escapeHtml(str(row["bin"])) + "</td>"
+        html = html + "<td class=\"mono\"><strong>" + str(row["qty"]) + "</strong> / " + str(row["minQty"]) + "</td>"
+        html = html + "<td>" + stockBadge(row["qty"], row["minQty"]) + "</td>"
+        html = html + "<td><div class=\"row-actions\">"
+        html = html + "<a class=\"btn btn-sm\" href=\"/items?edit=" + slugEsc + "\">Edit</a>"
+        html = html + "<form method=\"POST\" action=\"/items/delete\">"
+        html = html + "<input type=\"hidden\" name=\"slug\" value=\"" + slugEsc + "\">"
+        html = html + "<button class=\"btn btn-sm btn-danger-ghost\" type=\"submit\">Delete</button>"
+        html = html + "</form></div></td></tr>"
+        i = i + 1
+    }
+    return html
+}
+
+// Renders low-stock and out-of-stock alert rows for the overview dashboard.
+function renderLowStockList(items: any): string {
+    html: string = ""
+    count: int = 0
+    i: int = 0
+
+    while (i < len(items)) {
+        row: any = items[i]
+        qty: int = row["qty"]
+        minQty: int = row["minQty"]
+        if (qty <= minQty) {
+            slugEsc: string = bone.escapeHtml(str(row["slug"]))
+            html = html + "<div class=\"kv-row\">"
+            html = html + "<div class=\"kv-stack\"><strong>" + bone.escapeHtml(str(row["sku"])) + "</strong>"
+            html = html + "<span>" + bone.escapeHtml(str(row["name"])) + " (" + bone.escapeHtml(str(row["warehouse"])) + ")</span></div>"
+            html = html + "<div class=\"kv-right\">" + stockBadge(qty, minQty) + "<a class=\"btn btn-sm\" href=\"/movements?sku=" + bone.escapeHtml(str(row["sku"])) + "\">Restock</a></div>"
+            html = html + "</div>"
+            count = count + 1
+        }
+        i = i + 1
+    }
+
+    if (count == 0) {
+        return "<div class=\"kv-empty\">All SKUs are above minimum stock thresholds.</div>"
+    }
+    return html
+}
+
+// Renders warehouse facility cards with delete action controls.
+function renderWarehouseCards(items: any): string {
+    if (len(items) == 0) {
+        return "<div class=\"kv-empty\">No warehouses registered yet.</div>"
+    }
+
+    html: string = ""
+    i: int = 0
+    while (i < len(items)) {
+        row: any = items[i]
+        slugEsc: string = bone.escapeHtml(str(row["slug"]))
+        html = html + "<article class=\"card\">"
+        html = html + "<div class=\"card-meta-row\"><span class=\"pill\">" + bone.escapeHtml(str(row["code"])) + "</span>"
+        html = html + "<span class=\"mono-muted\">Cap: " + str(row["capacity"]) + "</span></div>"
+        html = html + "<h3>" + bone.escapeHtml(str(row["name"])) + "</h3>"
+        html = html + "<p>" + bone.escapeHtml(str(row["location"])) + "</p>"
+        html = html + "<div class=\"card-actions-bar\">"
+        html = html + "<form method=\"POST\" action=\"/warehouses/delete\">"
+        html = html + "<input type=\"hidden\" name=\"slug\" value=\"" + slugEsc + "\">"
+        html = html + "<button class=\"btn btn-sm btn-danger-ghost\" type=\"submit\">Remove</button>"
+        html = html + "</form></div></article>"
+        i = i + 1
+    }
+    return html
+}
+
+// Renders recent stock movements as table rows (newest first).
+function renderMovementRows(items: any, limitCount: int): string {
+    if (len(items) == 0) {
+        return "<tr><td colspan=\"5\" class=\"table-empty\">No stock movements recorded yet.</td></tr>"
+    }
+
+    html: string = ""
+    shown: int = 0
+    i: int = len(items) - 1
+    while (i >= 0 && (limitCount <= 0 || shown < limitCount)) {
+        row: any = items[i]
+        dir: string = str(row["direction"])
+        badge: string = "<span class=\"pill pill-ok\">IN</span>"
+        if (dir == "OUT") {
+            badge = "<span class=\"pill pill-low\">OUT</span>"
+        }
+
+        html = html + "<tr>"
+        html = html + "<td class=\"mono\"><strong>" + bone.escapeHtml(str(row["sku"])) + "</strong></td>"
+        html = html + "<td>" + badge + "</td>"
+        html = html + "<td class=\"mono\">" + str(row["qty"]) + "</td>"
+        html = html + "<td class=\"mono\">" + bone.escapeHtml(str(row["warehouse"])) + "</td>"
+        html = html + "<td>" + bone.escapeHtml(str(row["note"])) + "</td>"
+        html = html + "</tr>"
+        shown = shown + 1
+        i = i - 1
+    }
+    return html
+}

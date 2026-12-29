@@ -1,0 +1,116 @@
+// Supremacy WMS HTTP server bootstrapper.
+
+import stdlib http as srv
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+import "../engine/assets.nva" as assets
+import "../engine/middleware.nva" as mw
+import "../engine/response.nva" as response
+import "../app/controllers/wmsController.nva" as wmsCtrl
+
+// Access logging middleware.
+function mLog(req: any): any {
+    mw.logAccess(req)
+    return srv.Next()
+}
+
+// Local route handler delegates required for JIT registration.
+function cOverview(req: any): any {
+    return wmsCtrl.dashboard(req)
+}
+
+function cItems(req: any): any {
+    return wmsCtrl.itemsPage(req)
+}
+
+function cItemCreate(req: any): any {
+    return wmsCtrl.createItem(req)
+}
+
+function cItemUpdate(req: any): any {
+    return wmsCtrl.updateItem(req)
+}
+
+function cItemDelete(req: any): any {
+    return wmsCtrl.deleteItem(req)
+}
+
+function cWarehouses(req: any): any {
+    return wmsCtrl.warehousesPage(req)
+}
+
+function cWarehouseCreate(req: any): any {
+    return wmsCtrl.createWarehouse(req)
+}
+
+function cWarehouseDelete(req: any): any {
+    return wmsCtrl.deleteWarehouse(req)
+}
+
+function cMovements(req: any): any {
+    return wmsCtrl.movementsPage(req)
+}
+
+function cMovementCreate(req: any): any {
+    return wmsCtrl.recordMovement(req)
+}
+
+function cApiSummary(req: any): any {
+    return wmsCtrl.apiSummary(req)
+}
+
+function cApiItems(req: any): any {
+    return wmsCtrl.apiItems(req)
+}
+
+function cApiMovements(req: any): any {
+    return wmsCtrl.apiMovements(req)
+}
+
+// Serves static CSS/assets under public/assets/ with traversal guard.
+function cAsset(req: any): any {
+    rel: string = str(req["path"])
+    subPath: string = ""
+    if (len(rel) > 8) {
+        subPath = s.substring(rel, 8, len(rel) - 8)
+    }
+    if (!assets.isSafeAssetPath(subPath)) {
+        return response.abort(400, "Invalid Asset Path", "Asset path rejected.", req, "Use /assets/<file>.", "fullstack")
+    }
+    fullPath: string = "assets/" + subPath
+    if (io.FileExists(fullPath) != 1) {
+        return response.abort(404, "Not Found", "Asset not found: " + subPath, req, "Verify asset filename.", "fullstack")
+    }
+    return srv.Response(200, {"Content-Type": assets.mimeTypeFor(subPath), "X-Content-Type-Options": "nosniff"}, io.ReadFile(fullPath))
+}
+
+function main(): void {
+    port: int = 20000
+    args: any = sys.args()
+    if (len(args) > 0) {
+        port = int(args[0])
+    }
+
+    server: any = srv.Server(port)
+    srv.Use(server, mLog)
+    srv.Route(server, "GET", "/", cOverview)
+    srv.Route(server, "GET", "/items", cItems)
+    srv.Route(server, "POST", "/items", cItemCreate)
+    srv.Route(server, "POST", "/items/update", cItemUpdate)
+    srv.Route(server, "POST", "/items/delete", cItemDelete)
+    srv.Route(server, "GET", "/warehouses", cWarehouses)
+    srv.Route(server, "POST", "/warehouses", cWarehouseCreate)
+    srv.Route(server, "POST", "/warehouses/delete", cWarehouseDelete)
+    srv.Route(server, "GET", "/movements", cMovements)
+    srv.Route(server, "POST", "/movements", cMovementCreate)
+    srv.Route(server, "GET", "/api/summary", cApiSummary)
+    srv.Route(server, "GET", "/api/items", cApiItems)
+    srv.Route(server, "GET", "/api/movements", cApiMovements)
+    srv.Route(server, "GET", "/assets/*", cAsset)
+
+    print("Supremacy WMS listening on http://127.0.0.1:" + str(port))
+    srv.Listen(server)
+}
+
+main()

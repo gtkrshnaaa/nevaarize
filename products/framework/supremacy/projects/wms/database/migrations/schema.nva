@@ -1,0 +1,9 @@
+// WMS collection schema definitions.
+
+function migrationNames(): array<string> {
+    return ["001_items", "002_warehouses", "003_movements"]
+}
+
+function migrationTables(): array<string> {
+    return ["items", "warehouses", "movements"]
+}

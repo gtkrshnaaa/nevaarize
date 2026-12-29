@@ -1,0 +1,20 @@
+@section(title)Warehouses@endsection
+@section(content)
+<div class="eyebrow">Facilities</div>
+<h1>Warehouses &amp; Hubs</h1>
+<p class="lead">Register distribution hubs, locations, and unit capacities.</p>
+<section class="panel">
+    <div class="panel-head">
+        <h2>Add Warehouse</h2>
+        <p>Create a new hub code for SKU assignment and stock movements.</p>
+    </div>
+    <form class="form-grid form-2" method="POST" action="/warehouses">
+        <div><label for="code">Hub Code</label><input id="code" name="code" type="text" placeholder="BDG-01" required></div>
+        <div><label for="wName">Name</label><input id="wName" name="name" type="text" placeholder="Bandung Central Hub" required></div>
+        <div><label for="loc">Location</label><input id="loc" name="location" type="text" placeholder="Bandung, ID"></div>
+        <div><label for="cap">Capacity (units)</label><input id="cap" name="capacity" type="number" value="5000"></div>
+        <div class="span-full form-actions"><button class="btn btn-primary" type="submit">Add Warehouse</button></div>
+    </form>
+</section>
+<div class="card-grid">{{{ warehousesHtml }}}</div>
+@endsection

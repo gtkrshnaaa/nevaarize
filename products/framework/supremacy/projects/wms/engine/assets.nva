@@ -1,0 +1,36 @@
+import stdlib string as s
+
+function isSafeAssetPath(relPath: string): bool {
+    if (len(relPath) == 0) {
+        return false
+    }
+    if (s.startsWith(relPath, "/") || s.indexOf(relPath, "..") >= 0 || s.indexOf(relPath, "\\") >= 0) {
+        return false
+    }
+    return true
+}
+
+function mimeTypeFor(path: string): string {
+    if (s.endsWith(path, ".css")) {
+        return "text/css; charset=utf-8"
+    }
+    if (s.endsWith(path, ".js")) {
+        return "application/javascript; charset=utf-8"
+    }
+    if (s.endsWith(path, ".svg")) {
+        return "image/svg+xml"
+    }
+    if (s.endsWith(path, ".png")) {
+        return "image/png"
+    }
+    if (s.endsWith(path, ".jpg") || s.endsWith(path, ".jpeg")) {
+        return "image/jpeg"
+    }
+    if (s.endsWith(path, ".webp")) {
+        return "image/webp"
+    }
+    if (s.endsWith(path, ".json")) {
+        return "application/json; charset=utf-8"
+    }
+    return "application/octet-stream"
+}

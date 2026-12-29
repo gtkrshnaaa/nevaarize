@@ -1,0 +1,3 @@
+storage/cache/*.nva
+storage/logs/*.log
+storage/data/events.json

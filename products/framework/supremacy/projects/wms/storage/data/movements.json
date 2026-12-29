@@ -1,0 +1,29 @@
+[
+  {
+    "slug": "mov-init-1",
+    "sku": "NIC-10G-SFP",
+    "direction": "IN",
+    "qty": 48,
+    "warehouse": "JKT-01",
+    "note": "Initial receiving batch",
+    "timestamp": 1798490000
+  },
+  {
+    "slug": "mov-init-2",
+    "sku": "NVME-4TB-U2",
+    "direction": "OUT",
+    "qty": 6,
+    "warehouse": "JKT-01",
+    "note": "Rack B deployment allocation",
+    "timestamp": 1798495000
+  },
+  {
+    "slug": "mov-init-3",
+    "sku": "DAC-2M-SFP28",
+    "direction": "OUT",
+    "qty": 12,
+    "warehouse": "SGP-01",
+    "note": "Edge cluster cutover",
+    "timestamp": 1798498000
+  }
+]

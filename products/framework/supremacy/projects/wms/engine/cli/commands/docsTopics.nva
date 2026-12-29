@@ -1,0 +1,44 @@
+struct DocEntry {
+    topic: string,
+    title: string,
+    module: string,
+    summary: string,
+    importLine: string,
+    example: string
+}
+
+function allTopics(): array<string> {
+    return [
+        "overview", "dsl", "routing", "controllers", "models", "views",
+        "query", "tx", "auth", "queue", "scheduler", "migrations", "cli"
+    ]
+}
+
+function topicDoc(topic: string): DocEntry {
+    if (topic == "dsl") {
+        return DocEntry("dsl", "Opinionated DSL Helpers", "engine/routeDsl.nva, engine/model.nva, engine/response.nva", "Use r.get/post/group/resource/apiResource for routes, model.all/find/whereEq/paginate/create/update/destroy for collections, and response.ok/created/jsonError/redirect/abort for HTTP responses.", "import \"../engine/routeDsl.nva\" as r", "r.resource(\"/posts\", \"postController\")")
+    } elif (topic == "routing") {
+        return DocEntry("routing", "Routing", "routes/web.nva, routes/api.nva, engine/router.nva", "Declare web and API routes as data arrays and bind them to thin wrappers in public/serve.nva.", "import \"../engine/router.nva\" as router", "router.makeRoute(\"GET\", \"/blog/:slug\", \"siteCtrl.showArticle\")")
+    } elif (topic == "controllers") {
+        return DocEntry("controllers", "Controllers", "app/controllers/", "Keep controllers focused and under ~150 lines. Split large admin areas into subfolders like app/controllers/admin/.", "import \"../models/article.nva\" as articleModel", "function showArticle(req: any) { return shared.htmlResp(200, html) }")
+    } elif (topic == "models") {
+        return DocEntry("models", "Models & Atomic Store", "app/models/, engine/store.nva", "Wrap collection JSON files with typed model functions using engine/store.nva atomic writes.", "import \"../../engine/store.nva\" as store", "store.appendItem(\"../storage/data/articles.json\", item)")
+    } elif (topic == "views") {
+        return DocEntry("views", "Bone Views & Atomic Partials", "views/, views/partials/, engine/bone.nva", "Use .bone.nva templates with @section/@yield layouts, @include(dir/name) atomic partials, @if/@else, nested @for, @csrf, and <x-...> components.", "import \"../../engine/bone.nva\" as bone", "bone.renderVar(tpl, \"title\", value)")
+    } elif (topic == "query") {
+        return DocEntry("query", "Query Engine", "engine/query.nva", "Filter, case-insensitive search, sort (asc/desc), and paginate JSON collections cleanly.", "import \"../../engine/query.nva\" as queryEngine", "queryEngine.queryCollection(path, \"category\", \"Systems\", \"title\", q, \"publishedAt\", \"desc\", page, 10)")
+    } elif (topic == "tx") {
+        return DocEntry("tx", "Atomic Transactions", "engine/tx.nva", "Run multi-op insert/update/delete batches in memory and commit atomically once. Any conflict aborts without writing.", "import \"../../engine/tx.nva\" as tx", "tx.runAtomicBatch(path, [{\"op\": \"insert\", \"slug\": \"a\", \"item\": rec}])")
+    } elif (topic == "auth") {
+        return DocEntry("auth", "Auth, CSRF & RBAC", "engine/auth.nva, engine/security.nva", "PBKDF2-HMAC passwords, signed HttpOnly cookies, constant-time CSRF checks, and admin/editor/viewer RBAC helpers.", "import \"../../engine/security.nva\" as sec", "sec.canManageArticles(role)")
+    } elif (topic == "queue") {
+        return DocEntry("queue", "Background Queue", "engine/queue.nva", "Enqueue background jobs, process with retry cap, inspect stats, and requeue failed jobs.", "import \"../../engine/queue.nva\" as queue", "queue.processPendingJobs(jobsPath, 25, 3, eventsPath)")
+    } elif (topic == "scheduler") {
+        return DocEntry("scheduler", "Task Scheduler", "engine/scheduler.nva", "Register recurring tasks with intervalSec and enqueue due tasks into the background queue.", "import \"../../engine/scheduler.nva\" as scheduler", "scheduler.runDueTasks(schedPath, jobsPath, eventsPath, nowSec)")
+    } elif (topic == "migrations") {
+        return DocEntry("migrations", "Migrations & Seeders", "database/migrations/schema.nva, database/seeders/catalogSeeder.nva, engine/migrate.nva", "Keep collection definitions under database/migrations/ and starter data under database/seeders/. engine/migrate.nva stays a generic runner.", "import \"../engine/migrate.nva\" as migrate", "migrate.runMigrations(\"../storage/data\")")
+    } elif (topic == "cli") {
+        return DocEntry("cli", "Sovereign CLI", "engine/cli/sovereign.nva, engine/cli/commands/", "Built as a standalone zero-engine static binary via install.sh. Add command modules under engine/cli/commands/.", "import \"./commands/docs.nva\" as docsCmd", "supremacy sovereign docs --json")
+    }
+    return DocEntry("overview", "Supremacy Framework Overview", "products/framework/supremacy/", "Pure Nevaarize MVC web framework with native imports, deep engine/, atomic .bone.nva views, and True AOT standalone CLI.", "import \"../engine/kernel.nva\" as kernel", "supremacy sovereign docs routing --json")
+}

@@ -1,0 +1,66 @@
+import stdlib string as s
+
+function escapeHtml(raw: string): string {
+    out: string = s.replace(raw, "&", "&amp;")
+    out = s.replace(out, "<", "&lt;")
+    out = s.replace(out, ">", "&gt;")
+    out = s.replace(out, "\"", "&quot;")
+    out = s.replace(out, "'", "&#39;")
+    return out
+}
+
+function escapeNvaString(raw: string): string {
+    out: string = s.replace(raw, "\\", "\\\\")
+    out = s.replace(out, "\"", "\\\"")
+    out = s.replace(out, "\n", "\\n")
+    out = s.replace(out, "\r", "\\r")
+    out = s.replace(out, "\t", "\\t")
+    return out
+}
+
+function unescapeNvaString(raw: string): string {
+    out: string = s.replace(raw, "\\n", "\n")
+    out = s.replace(out, "\\r", "\r")
+    out = s.replace(out, "\\t", "\t")
+    out = s.replace(out, "\\\"", "\"")
+    out = s.replace(out, "\\\\", "\\")
+    return out
+}
+
+function stripComments(tpl: string): string {
+    cur: string = tpl
+    openTag: string = "{{--"
+    closeTag: string = "--}}"
+    while (true) {
+        startIdx: int = s.indexOf(cur, openTag)
+        if (startIdx < 0) {
+            return cur
+        }
+        afterStart: int = startIdx + len(openTag)
+        rest: string = s.substring(cur, afterStart, len(cur) - afterStart)
+        relEnd: int = s.indexOf(rest, closeTag)
+        if (relEnd < 0) {
+            return cur
+        }
+        prefix: string = s.substring(cur, 0, startIdx)
+        suffixStart: int = afterStart + relEnd + len(closeTag)
+        suffix: string = s.substring(cur, suffixStart, len(cur) - suffixStart)
+        cur = prefix + suffix
+    }
+    return cur
+}
+
+function renderVar(tpl: string, key: string, value: string): string {
+    token: string = "{{ " + key + " }}"
+    return s.replace(tpl, token, escapeHtml(value))
+}
+
+function renderRaw(tpl: string, key: string, value: string): string {
+    token: string = "{{{ " + key + " }}}"
+    return s.replace(tpl, token, value)
+}
+
+function renderCsrf(tpl: string, token: string): string {
+    field: string = "<input type=\"hidden\" name=\"csrf\" value=\"" + escapeHtml(token) + "\">"
+    return s.replace(tpl, "@csrf", field)
+}

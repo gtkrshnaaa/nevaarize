@@ -1,0 +1,11 @@
+// Declarative WMS JSON API routes using Supremacy engine/routeDsl.nva.
+
+import "../engine/routeDsl.nva" as r
+
+function apiRoutes(): array<map<string, string>> {
+    return r.group("/api", "api", [
+        r.named(r.get("/summary", "wmsController.apiSummary"), "api.summary"),
+        r.named(r.get("/items", "wmsController.apiItems"), "api.items"),
+        r.named(r.get("/movements", "wmsController.apiMovements"), "api.movements")
+    ])
+}

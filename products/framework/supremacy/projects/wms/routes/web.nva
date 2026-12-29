@@ -1,0 +1,18 @@
+// Declarative WMS web routes using Supremacy engine/routeDsl.nva.
+
+import "../engine/routeDsl.nva" as r
+
+function webRoutes(): array<map<string, string>> {
+    return [
+        r.named(r.get("/", "wmsController.dashboard"), "wms.overview"),
+        r.named(r.get("/items", "wmsController.itemsPage"), "wms.items"),
+        r.post("/items", "wmsController.createItem"),
+        r.post("/items/update", "wmsController.updateItem"),
+        r.post("/items/delete", "wmsController.deleteItem"),
+        r.named(r.get("/warehouses", "wmsController.warehousesPage"), "wms.warehouses"),
+        r.post("/warehouses", "wmsController.createWarehouse"),
+        r.post("/warehouses/delete", "wmsController.deleteWarehouse"),
+        r.named(r.get("/movements", "wmsController.movementsPage"), "wms.movements"),
+        r.post("/movements", "wmsController.recordMovement")
+    ]
+}

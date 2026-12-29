@@ -1,0 +1,145 @@
+import stdlib crypto as c
+import stdlib http as srv
+import stdlib string as s
+import stdlib system as sys
+import "./security.nva" as sec
+import "./store.nva" as store
+
+function cookieName(): string {
+    return "supremacySession"
+}
+
+function getSessionSecret(): string {
+    envSecret: string = sys.env("SUPREMACY_SESSION_SECRET")
+    if (len(envSecret) >= 16) {
+        return envSecret
+    }
+    return c.HexEncode(c.RandomBytes(24))
+}
+
+function ensureAdminUser(usersPath: string): void {
+    users = store.loadCollection(usersPath)
+    if (len(users) > 0) {
+        return
+    }
+    adminUser: string = sys.env("SUPREMACY_ADMIN_USER")
+    if (len(adminUser) == 0) {
+        adminUser = "admin"
+    }
+    adminPass: string = sys.env("SUPREMACY_ADMIN_PASSWORD")
+    if (len(adminPass) == 0) {
+        return
+    }
+    salt: string = c.HexEncode(c.RandomBytes(16))
+    digest: string = sec.hashPassword(adminPass, salt)
+    user = {
+        "slug": adminUser,
+        "username": adminUser,
+        "role": "admin",
+        "salt": salt,
+        "passwordHash": digest
+    }
+    store.appendItem(usersPath, user)
+}
+
+function verifyCredentials(usersPath: string, username: string, password: string): bool {
+    if (len(username) == 0 || len(password) == 0) {
+        return false
+    }
+    users = store.loadCollection(usersPath)
+    user = store.findBySlug(users, username)
+    if (type(user) != 6 || len(user) == 0) {
+        return false
+    }
+    expected: string = user["passwordHash"]
+    actual: string = sec.hashPassword(password, user["salt"])
+    return sec.constantEqual(expected, actual)
+}
+
+function extractSessionToken(cookieHeader: string): string {
+    if (len(cookieHeader) == 0) {
+        return ""
+    }
+    cookies = srv.CookieParse(cookieHeader)
+    val = cookies[cookieName()]
+    if (type(val) == 4) {
+        return val
+    }
+    return ""
+}
+
+function sessionCookieHeader(token: string, maxAge: int): string {
+    return srv.CookieSerialize(cookieName(), token, {
+        "Path": "/",
+        "HttpOnly": true,
+        "SameSite": "Lax",
+        "Max-Age": maxAge
+    })
+}
+
+function clearSessionCookieHeader(): string {
+    return sessionCookieHeader("", 0)
+}
+
+function getRequestCookieHeader(req: any): string {
+    headers = req["headers"]
+    if (type(headers) != 6) {
+        return ""
+    }
+    raw = headers["cookie"]
+    if (type(raw) == 4) {
+        return raw
+    }
+    return ""
+}
+
+function isAuthenticated(req: any, secret: string): bool {
+    token: string = extractSessionToken(getRequestCookieHeader(req))
+    if (len(token) == 0) {
+        return false
+    }
+    return sec.verifySession(token, secret)
+}
+
+function currentUsername(req: any, secret: string): string {
+    token: string = extractSessionToken(getRequestCookieHeader(req))
+    if (len(token) == 0 || !sec.verifySession(token, secret)) {
+        return ""
+    }
+    dotIdx: int = s.indexOf(token, ".")
+    if (dotIdx <= 0) {
+        return ""
+    }
+    return s.substring(token, 0, dotIdx)
+}
+
+function currentRole(usersPath: string, req: any, secret: string): string {
+    username: string = currentUsername(req, secret)
+    if (len(username) == 0) {
+        return ""
+    }
+    user = store.findBySlug(store.loadCollection(usersPath), username)
+    if (type(user) != 6 || len(user) == 0) {
+        return ""
+    }
+    if (type(user["role"]) == 4) {
+        return user["role"]
+    }
+    return "viewer"
+}
+
+function csrfTokenForRequest(req: any, secret: string): string {
+    token: string = extractSessionToken(getRequestCookieHeader(req))
+    if (len(token) == 0) {
+        return ""
+    }
+    return sec.csrfToken(token, secret)
+}
+
+function verifyCsrfForRequest(submitted: string, req: any, secret: string): bool {
+    expected: string = csrfTokenForRequest(req, secret)
+    if (len(expected) == 0 || len(submitted) == 0) {
+        return false
+    }
+    return sec.constantEqual(submitted, expected)
+}

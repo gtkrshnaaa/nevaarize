@@ -1,0 +1,63 @@
+@section(title)Overview@endsection
+@section(content)
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Warehouse Operations</div>
+        <h1>Inventory Overview</h1>
+        <p class="lead">Real-time SKU counts, low-stock thresholds, active hubs, and stock movement activity.</p>
+    </div>
+    <div class="head-actions">
+        <a class="btn btn-primary" href="/movements">Record Movement</a>
+        <a class="btn" href="/items">Manage SKUs</a>
+    </div>
+</div>
+<div class="kpi-grid">
+    <a class="kpi" href="/items">
+        <div class="kpi-label">Total SKUs</div>
+        <div class="kpi-val">{{ totalSkus }}</div>
+        <div class="kpi-sub">Tracked catalog items</div>
+    </a>
+    <a class="kpi" href="/items">
+        <div class="kpi-label">Total Units</div>
+        <div class="kpi-val">{{ totalUnits }}</div>
+        <div class="kpi-sub">On-hand across hubs</div>
+    </a>
+    <a class="kpi" href="/items">
+        <div class="kpi-label">Stock Alerts</div>
+        <div class="kpi-val">{{ lowStock }}</div>
+        <div class="kpi-sub">Low or out of stock</div>
+    </a>
+    <a class="kpi" href="/warehouses">
+        <div class="kpi-label">Warehouses</div>
+        <div class="kpi-val">{{ warehouseCount }}</div>
+        <div class="kpi-sub">{{ movementCount }} total movements</div>
+    </a>
+</div>
+<div class="two-col">
+    <section class="panel">
+        <div class="panel-head-row">
+            <div>
+                <h2>Low Stock Alerts</h2>
+                <p>SKUs at or below their minimum reorder threshold.</p>
+            </div>
+            <a class="btn btn-sm" href="/movements">Restock</a>
+        </div>
+        <div class="kv-list">{{{ lowStockHtml }}}</div>
+    </section>
+    <section class="panel">
+        <div class="panel-head-row">
+            <div>
+                <h2>Recent Movements</h2>
+                <p>Latest inbound and outbound stock transactions.</p>
+            </div>
+            <a class="btn btn-sm" href="/movements">View all</a>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>SKU</th><th>Type</th><th>Qty</th><th>Hub</th><th>Note</th></tr></thead>
+                <tbody>{{{ recentMovementsHtml }}}</tbody>
+            </table>
+        </div>
+    </section>
+</div>
+@endsection

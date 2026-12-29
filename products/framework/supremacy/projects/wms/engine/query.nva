@@ -1,0 +1,155 @@
+import stdlib string as s
+import "./store.nva" as store
+
+function filterEq(items: any, field: string, value: string) {
+    if (len(field) == 0 || len(value) == 0) {
+        return items
+    }
+    out = []
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        if (type(item) == 6 && str(item[field]) == value) {
+            out.push(item)
+        }
+        i = i + 1
+    }
+    return out
+}
+
+function filterContains(items: any, field: string, needle: string) {
+    if (len(field) == 0 || len(needle) == 0) {
+        return items
+    }
+    needleLower: string = s.toLowerCase(needle)
+    out = []
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        if (type(item) == 6) {
+            hay: string = s.toLowerCase(str(item[field]))
+            if (s.indexOf(hay, needleLower) >= 0) {
+                out.push(item)
+            }
+        }
+        i = i + 1
+    }
+    return out
+}
+
+function compareField(a: any, b: any, field: string, desc: bool): bool {
+    va = a[field]
+    vb = b[field]
+    if (type(va) == 0 && type(vb) == 0) {
+        if (desc) {
+            if (va > vb) {
+                return true
+            }
+            return false
+        }
+        if (va < vb) {
+            return true
+        }
+        return false
+    }
+    sa: string = s.toLowerCase(str(va))
+    sb: string = s.toLowerCase(str(vb))
+    if (desc) {
+        if (sa > sb) {
+            return true
+        }
+        return false
+    }
+    if (sa < sb) {
+        return true
+    }
+    return false
+}
+
+function sortBy(items: any, field: string, direction: string) {
+    if (len(field) == 0 || len(items) <= 1) {
+        return items
+    }
+    desc: bool = false
+    if (s.toLowerCase(direction) == "desc") {
+        desc = true
+    }
+    out = []
+    i: int = 0
+    while (i < len(items)) {
+        out.push(items[i])
+        i = i + 1
+    }
+    j: int = 1
+    while (j < len(out)) {
+        key = out[j]
+        k: int = j - 1
+        moving: bool = true
+        while (k >= 0 && moving) {
+            if (compareField(key, out[k], field, desc)) {
+                out[k + 1] = out[k]
+                k = k - 1
+            } else {
+                moving = false
+            }
+        }
+        out[k + 1] = key
+        j = j + 1
+    }
+    return out
+}
+
+function paginate(items: any, page: int, perPage: int) {
+    safePerPage: int = perPage
+    if (safePerPage <= 0) {
+        safePerPage = 10
+    }
+    total: int = len(items)
+    totalPages: int = 1
+    if (total > 0) {
+        totalPages = (total + safePerPage - 1) / safePerPage
+    }
+    safePage: int = page
+    if (safePage < 1) {
+        safePage = 1
+    }
+    if (safePage > totalPages) {
+        safePage = totalPages
+    }
+    startIdx: int = (safePage - 1) * safePerPage
+    endIdx: int = startIdx + safePerPage
+    if (endIdx > total) {
+        endIdx = total
+    }
+    pageItems = []
+    i: int = startIdx
+    while (i < endIdx) {
+        pageItems.push(items[i])
+        i = i + 1
+    }
+    hasPrev: bool = false
+    if (safePage > 1) {
+        hasPrev = true
+    }
+    hasNext: bool = false
+    if (safePage < totalPages) {
+        hasNext = true
+    }
+    return {
+        "items": pageItems,
+        "page": safePage,
+        "perPage": safePerPage,
+        "total": total,
+        "totalPages": totalPages,
+        "hasPrev": hasPrev,
+        "hasNext": hasNext
+    }
+}
+
+function queryCollection(path: string, filterField: string, filterValue: string, searchField: string, searchNeedle: string, sortField: string, sortDir: string, page: int, perPage: int) {
+    items = store.loadCollection(path)
+    items = filterEq(items, filterField, filterValue)
+    items = filterContains(items, searchField, searchNeedle)
+    items = sortBy(items, sortField, sortDir)
+    return paginate(items, page, perPage)
+}

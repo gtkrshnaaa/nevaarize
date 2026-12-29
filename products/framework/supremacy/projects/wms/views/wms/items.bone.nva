@@ -1,0 +1,66 @@
+@section(title)Inventory SKUs@endsection
+@section(content)
+<div class="eyebrow">Catalog</div>
+<h1>Inventory SKUs</h1>
+<p class="lead">Create, search, edit, and remove warehouse SKUs with automatic threshold status badges.</p>
+
+@if(isEditing)
+<section class="panel">
+    <div class="panel-head">
+        <h2>Edit SKU: {{ editSku }}</h2>
+        <p>Update quantity, bin location, or minimum threshold.</p>
+    </div>
+    <form class="form-grid form-3" method="POST" action="/items/update">
+        <input type="hidden" name="slug" value="{{ editSlug }}">
+        <div><label for="eSku">SKU Code</label><input id="eSku" name="sku" type="text" value="{{ editSku }}" required></div>
+        <div><label for="eName">Item Name</label><input id="eName" name="name" type="text" value="{{ editName }}" required></div>
+        <div><label for="eCat">Category</label><input id="eCat" name="category" type="text" value="{{ editCategory }}"></div>
+        <div><label for="eWh">Warehouse</label><input id="eWh" name="warehouse" type="text" value="{{ editWarehouse }}"></div>
+        <div><label for="eBin">Bin Location</label><input id="eBin" name="bin" type="text" value="{{ editBin }}"></div>
+        <div><label for="eQty">Quantity</label><input id="eQty" name="qty" type="number" value="{{ editQty }}" required></div>
+        <div><label for="eMin">Min Threshold</label><input id="eMin" name="minQty" type="number" value="{{ editMinQty }}" required></div>
+        <div class="span-full form-actions">
+            <button class="btn btn-primary" type="submit">Save Changes</button>
+            <a class="btn" href="/items">Cancel</a>
+        </div>
+    </form>
+</section>
+@endif
+
+<section class="panel">
+    <div class="panel-head">
+        <h2>Add New SKU</h2>
+        <p>Register a new tracked item into warehouse inventory.</p>
+    </div>
+    <form class="form-grid form-3" method="POST" action="/items">
+        <div><label for="sku">SKU Code</label><input id="sku" name="sku" type="text" placeholder="SSD-2TB-NVME" required></div>
+        <div><label for="name">Item Name</label><input id="name" name="name" type="text" placeholder="Enterprise SSD 2TB" required></div>
+        <div><label for="category">Category</label><input id="category" name="category" type="text" value="Storage"></div>
+        <div><label for="warehouse">Warehouse</label><input id="warehouse" name="warehouse" type="text" value="JKT-01"></div>
+        <div><label for="bin">Bin Location</label><input id="bin" name="bin" type="text" value="A1-01"></div>
+        <div><label for="qty">Initial Qty</label><input id="qty" name="qty" type="number" value="0" required></div>
+        <div><label for="minQty">Min Threshold</label><input id="minQty" name="minQty" type="number" value="10" required></div>
+        <div class="span-full form-actions"><button class="btn btn-primary" type="submit">Add SKU</button></div>
+    </form>
+</section>
+
+<section class="panel">
+    <div class="panel-head-row">
+        <div>
+            <h2>SKU Ledger</h2>
+            <p>All inventory items stored atomically on disk.</p>
+        </div>
+        <form class="search-bar" method="GET" action="/items">
+            <input name="q" type="text" value="{{ searchQuery }}" placeholder="Search by item name...">
+            <button class="btn btn-primary" type="submit">Search</button>
+            <a class="btn" href="/items">Reset</a>
+        </form>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>SKU</th><th>Name</th><th>Category</th><th>Hub</th><th>Bin</th><th>Qty / Min</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>{{{ itemsRowsHtml }}}</tbody>
+        </table>
+    </div>
+</section>
+@endsection
