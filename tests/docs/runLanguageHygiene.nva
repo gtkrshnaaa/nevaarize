@@ -1,0 +1,289 @@
+// Enforce English-only repository prose and punctuation hygiene.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+
+function isIdentCode(code: int): bool {
+    if (code >= 65 && code <= 90) {
+        return true
+    }
+    if (code >= 97 && code <= 122) {
+        return true
+    }
+    if (code >= 48 && code <= 57) {
+        return true
+    }
+    if (code == 95) {
+        return true
+    }
+    return false
+}
+
+function isIgnoredPath(relPath: string): bool {
+    parts = s.split(relPath, "/")
+    ignored = [
+        ".git",
+        ".agyasbrainengine_context_archive",
+        ".agyasbrainengine_context_window",
+        ".aicodeeditor_context_archive",
+        ".aicodeeditor_context_window",
+        "__pycache__",
+        "bin",
+        "build",
+        "dist",
+        "z_listing"
+    ]
+    i: int = 0
+    while (i < len(parts)) {
+        part: string = parts[i]
+        j: int = 0
+        while (j < len(ignored)) {
+            if (part == ignored[j]) {
+                return true
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    if (len(parts) >= 3 && parts[0] == "tests" && parts[1] == "fuzz" && s.startsWith(parts[2], "corpus_") == 1) {
+        return true
+    }
+    return false
+}
+
+function containsWholeWord(lowerLine: string, word: string): bool {
+    wLen: int = len(word)
+    tLen: int = len(lowerLine)
+    if (wLen == 0 || wLen > tLen) {
+        return false
+    }
+    pos: int = 0
+    while (pos + wLen <= tLen) {
+        rel: int = s.indexOf(s.substring(lowerLine, pos, tLen - pos), word)
+        if (rel < 0) {
+            return false
+        }
+        absPos: int = pos + rel
+        leftOk: bool = true
+        if (absPos > 0) {
+            leftOk = isIdentCode(s.charCodeAt(lowerLine, absPos - 1)) == false
+        }
+        rightOk: bool = true
+        if (absPos + wLen < tLen) {
+            rightOk = isIdentCode(s.charCodeAt(lowerLine, absPos + wLen)) == false
+        }
+        if (leftOk && rightOk) {
+            return true
+        }
+        pos = absPos + 1
+    }
+    return false
+}
+
+function hasEmojiLike(line: string): bool {
+    // Check UTF-8 4-byte sequence starting with 0xF0 0x9F (U+1F000..U+1FFFF+)
+    n: int = len(line)
+    i: int = 0
+    while (i + 3 < n) {
+        b0: int = s.charCodeAt(line, i)
+        if (b0 >= 240) {
+            if (b0 > 240) {
+                return true
+            }
+            b1: int = s.charCodeAt(line, i + 1)
+            if (b1 >= 159) {
+                return true
+            }
+        }
+        i = i + 1
+    }
+    return false
+}
+
+function scanText(relPath: string, text: string, terms: any, langHits: any, punctHits: any): void {
+    emDash: string = s.fromCodePoint(8212)
+    hasEm: int = s.contains(text, emDash)
+    hasEmj: bool = hasEmojiLike(text)
+    lowerText: string = s.toLowerCase(text)
+    matchedTerms = []
+    ti: int = 0
+    while (ti < len(terms)) {
+        term: string = terms[ti]
+        if (s.contains(lowerText, term) == 1 && containsWholeWord(lowerText, term)) {
+            matchedTerms.push(term)
+        }
+        ti = ti + 1
+    }
+    if (hasEm == 0 && hasEmj == false && len(matchedTerms) == 0) {
+        return
+    }
+    lines = s.split(text, "\n")
+    li: int = 0
+    while (li < len(lines)) {
+        line: string = lines[li]
+        snippet: string = s.trim(line)
+        if (len(snippet) > 160) {
+            snippet = s.substring(snippet, 0, 160)
+        }
+        if (hasEm == 1 && s.contains(line, emDash) == 1) {
+            punctHits.push(relPath + ":" + str(li + 1) + ": em dash: " + snippet)
+        }
+        if (hasEmj && hasEmojiLike(line)) {
+            punctHits.push(relPath + ":" + str(li + 1) + ": emoji-like code point: " + snippet)
+        }
+        if (len(matchedTerms) > 0) {
+            lower: string = s.toLowerCase(line)
+            mi: int = 0
+            while (mi < len(matchedTerms)) {
+                mt: string = matchedTerms[mi]
+                if (s.contains(lower, mt) == 1 && containsWholeWord(lower, mt)) {
+                    langHits.push(relPath + ":" + str(li + 1) + ": non-English term [" + mt + "]: " + snippet)
+                    break
+                }
+                mi = mi + 1
+            }
+        }
+        li = li + 1
+    }
+}
+
+function getTerms() {
+    return [
+        "yang", "untuk", "dengan", "tidak", "dari", "mereka", "adalah", "sudah",
+        "belum", "harus", "bisa", "karena", "sebagai", "secara", "lewat",
+        "sekarang", "nanti", "kalau", "jika", "tapi", "lebih", "paling", "hanya",
+        "juga", "supaya", "agar", "oleh", "tanpa", "seperti", "kepada", "tentang",
+        "setelah", "sebelum", "selama", "sampai", "hingga", "sehingga", "tetapi",
+        "namun", "ialah", "merupakan", "menjadi", "membuat", "menggunakan",
+        "dijalankan", "ditulis", "dibaca", "disimpan", "diambil", "dikembalikan",
+        "berfungsi", "variabel", "komentar", "contoh", "masukan", "keluaran",
+        "jalankan", "kembali", "mengembalikan", "menghitung", "menampilkan",
+        "memeriksa", "membaca", "menulis", "menyimpan", "mengambil", "memiliki",
+        "mengandung", "berisi", "terdapat", "terletak", "terjadi", "dilakukan",
+        "ditambahkan", "dihapus", "diubah", "diperbarui", "ditangani", "dilewati",
+        "kegagalan", "kesalahan", "berhasil", "gagal", "sederhana", "kompleks",
+        "panjang", "pendek", "kosong", "penuh", "pertama", "terakhir",
+        "sebelumnya", "berikutnya", "kemarin", "minggu", "bulan", "tahun", "jam",
+        "menit", "detik", "kali", "waktu", "tempat", "ukuran", "jumlah", "nomor",
+        "urutan", "daftar", "tabel", "baris", "kolom", "karakter", "kata",
+        "kalimat", "teks", "angka", "bilangan", "objek", "kelas", "metode",
+        "properti", "argumen", "pengguna", "pengembang", "aplikasi", "kode",
+        "berkas", "direktori", "jalur", "jaringan", "klien", "basisdata", "memori",
+        "penyimpanan", "utas", "kunci", "semafor", "kanal", "antrean", "tugas",
+        "pekerjaan", "pekerja", "perintah", "pilihan", "pengaturan", "konfigurasi",
+        "lisensi", "izin", "akses", "keamanan", "enkripsi", "dekripsi", "tanda",
+        "tangan", "rahasia", "publik", "privat", "acak", "benih", "alamat",
+        "protokol", "permintaan", "tanggapan", "balasan", "sesi", "klaim",
+        "kedaluwarsa", "tanggal", "zona", "validasi", "galat", "pengecualian",
+        "lempar", "tangkap", "blok", "percabangan", "kondisi", "pernyataan",
+        "ekspresi", "tipe", "jenis", "konstanta", "dokumentasi", "panduan", "uji",
+        "tes", "pengujian", "verifikasi", "kinerja", "performa", "kecepatan",
+        "optimasi", "peringatan", "saran", "petunjuk", "bantuan", "informasi",
+        "pesan", "standar", "pustaka", "modul", "paket", "impor", "ekspor",
+        "deklarasi", "definisi", "panggilan", "kembalian", "lingkup", "ruang",
+        "prosedur", "struktur", "antarmuka", "implementasi", "warisan",
+        "polimorfisme", "enkapsulasi", "abstraksi", "generik", "templat",
+        "kontainer", "vektor", "peta", "himpunan", "tumpukan", "pohon", "graf",
+        "matriks", "algoritma", "pecahan", "logika", "bita", "penunjuk",
+        "referensi", "saluran", "sistem", "operasi", "sinkronisasi", "asinkron",
+        "paralel", "konkuren", "lapisan", "koneksi", "soket", "aliran", "penyangga",
+        "perangkat", "sertifikat", "sidik", "simulasi", "pelatihan", "bobot",
+        "aktivasi", "gradien", "iterasi", "langkah", "tingkat", "pembelajaran",
+        "penggunaan", "prosesor", "instruksi", "masuk", "keluar", "tutup",
+        "tunggu", "tidur", "bangun", "hentikan", "mulai", "selesai", "aktif",
+        "nonaktif", "halo", "selamat", "terima", "kasih", "maaf", "tolong",
+        "silakan", "mohon", "maafkan", "jumpa", "salam", "kenal", "semoga",
+        "sukses", "kiri", "kanan"
+    ]
+}
+
+function selfTest(terms: any): bool {
+    lHits = []
+    pHits = []
+    emDash: string = s.fromCodePoint(8212)
+    emoji: string = s.fromCodePoint(128512)
+    scanText("bad.cpp", "// Helper untuk C++ string to upper\n", terms, lHits, pHits)
+    scanText("punctuation.md", "Bad " + emDash + " punctuation and " + emoji + " symbol\n", terms, lHits, pHits)
+    scanText("clean.md", "Clean English documentation only.\n", terms, lHits, pHits)
+    if (len(lHits) == 1 && len(pHits) == 2) {
+        return true
+    }
+    return false
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    terms = getTerms()
+    langHits = []
+    punctHits = []
+    files = sys.walk(root)
+    prefix: string = root
+    if (s.endsWith(prefix, "/") == 0) {
+        prefix = prefix + "/"
+    }
+    i: int = 0
+    while (i < len(files)) {
+        fp: string = files[i]
+        rel: string = fp
+        if (s.startsWith(fp, prefix) == 1) {
+            rel = s.substring(fp, len(prefix), len(fp) - len(prefix))
+        }
+        if (rel == "tests/docs/runLanguageHygiene.nva" || isIgnoredPath(rel)) {
+            i = i + 1
+            continue
+        }
+        ext: string = sys.ext(rel)
+        if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".pdf" || ext == ".tar" || ext == ".gz" || ext == ".zip" || ext == ".wasm" || ext == ".o" || ext == ".a" || ext == ".so") {
+            i = i + 1
+            continue
+        }
+        text: string = io.ReadFile(fp)
+        if (len(text) > 0 && s.isValidUtf8(text) == 1) {
+            scanText(rel, text, terms, langHits, punctHits)
+        }
+        i = i + 1
+    }
+
+    stOk: bool = selfTest(terms)
+    passed: int = 0
+    if (stOk) {
+        passed = passed + 1
+        print("[PASS] language hygiene scanner detects non-English and punctuation fixtures")
+    } else {
+        print("[FAIL] language hygiene scanner detects non-English and punctuation fixtures")
+    }
+    if (len(langHits) == 0) {
+        passed = passed + 1
+        print("[PASS] repository files contain no non-English prose markers")
+    } else {
+        print("[FAIL] repository files contain no non-English prose markers")
+    }
+    if (len(punctHits) == 0) {
+        passed = passed + 1
+        print("[PASS] repository files contain no em dash or emoji-like code points")
+    } else {
+        print("[FAIL] repository files contain no em dash or emoji-like code points")
+    }
+
+    shown: int = 0
+    while (shown < len(langHits) && shown < 16) {
+        print(" ", langHits[shown])
+        shown = shown + 1
+    }
+    shown = 0
+    while (shown < len(punctHits) && shown < 16) {
+        print(" ", punctHits[shown])
+        shown = shown + 1
+    }
+
+    print("Summary:", str(passed) + "/3 language hygiene checks passed")
+    if (passed == 3) {
+        print("[PASS] language hygiene suite: 3/3 checks passed")
+        return 0
+    }
+    sys.exit(1)
+    return 1
+}
+
+main()
