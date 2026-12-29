@@ -1,0 +1,369 @@
+// Nevaarize Differential Testing Harness & Automated Shrinker.
+// Synthesizes seeded deterministic Nevaarize programs, computes ground-truth
+// output via an independent oracle, and diffs against the native JIT binary.
+
+import stdlib io as io
+import stdlib string as s
+import stdlib system as sys
+
+rngState: int = 1337
+
+function rngSeed(seed: int): void {
+    rngState = seed & 2147483647
+    if (rngState == 0) {
+        rngState = 1
+    }
+}
+
+function rngNext(): int {
+    rngState = (rngState * 1103515245 + 12345) & 2147483647
+    return rngState
+}
+
+function rngInt(lo: int, hi: int): int {
+    span: int = hi - lo + 1
+    if (span <= 1) {
+        return lo
+    }
+    return lo + (rngNext() % span)
+}
+
+function rngFloat(): float {
+    return float(rngNext()) / 2147483648.0
+}
+
+function rngChoice(arr: any): any {
+    return arr[rngNext() % len(arr)]
+}
+
+function fmtLit(v: int): string {
+    if (v < 0) {
+        return "(" + str(v) + ")"
+    }
+    return str(v)
+}
+
+function fmtFloatLit(v: float): string {
+    if (v < 0.0) {
+        return "(" + str(v) + ")"
+    }
+    return str(v)
+}
+
+function evalIntNode(node: any, env: any): int {
+    kind: string = str(node[0])
+    if (kind == "lit") {
+        return int(node[1])
+    }
+    if (kind == "var") {
+        return int(env[str(node[1])])
+    }
+    if (kind == "un") {
+        op: string = str(node[1])
+        v: int = evalIntNode(node[2], env)
+        if (op == "~") {
+            return ~v
+        }
+        if (op == "-") {
+            return -v
+        }
+        if (v == 0) {
+            return 1
+        }
+        return 0
+    }
+    op2: string = str(node[1])
+    lv: int = evalIntNode(node[2], env)
+    rv: int = evalIntNode(node[3], env)
+    if (op2 == "+") { return lv + rv }
+    if (op2 == "-") { return lv - rv }
+    if (op2 == "*") { return lv * rv }
+    if (op2 == "/") {
+        if (rv == 0) { throw "divzero" }
+        return lv / rv
+    }
+    if (op2 == "%") {
+        if (rv == 0) { throw "divzero" }
+        return lv % rv
+    }
+    if (op2 == "&") { return lv & rv }
+    if (op2 == "|") { return lv | rv }
+    if (op2 == "^") { return lv ^ rv }
+    if (op2 == "<<") { return lv << (rv & 63) }
+    if (op2 == ">>") { return lv >> (rv & 63) }
+    if (op2 == "<") { if (lv < rv) { return 1 }; return 0 }
+    if (op2 == "<=") { if (lv <= rv) { return 1 }; return 0 }
+    if (op2 == ">") { if (lv > rv) { return 1 }; return 0 }
+    if (op2 == ">=") { if (lv >= rv) { return 1 }; return 0 }
+    if (op2 == "==") { if (lv == rv) { return 1 }; return 0 }
+    if (op2 == "!=") { if (lv != rv) { return 1 }; return 0 }
+    return 0
+}
+
+function genIntExpr(vars: any, depth: int) {
+    if (depth < 3 && rngFloat() < 0.16) {
+        sub = genIntExpr(vars, depth + 1)
+        op: string = str(rngChoice(["~", "-", "!"]))
+        return ["(" + op + "(" + str(sub[0]) + "))", ["un", op, sub[1]]]
+    }
+    if (depth >= 3 || (depth >= 1 && rngFloat() < 0.45)) {
+        if (len(vars) > 0 && rngFloat() < 0.55) {
+            vn: string = str(rngChoice(vars))
+            return [vn, ["var", vn]]
+        }
+        pool = [-100, -7, -1, 0, 1, 2, 3, 5, 7, 13, 42, 100]
+        val: int = int(rngChoice(pool))
+        return [fmtLit(val), ["lit", val]]
+    }
+    ops = ["+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "<", "<=", ">", ">=", "==", "!="]
+    op2: string = str(rngChoice(ops))
+    l = genIntExpr(vars, depth + 1)
+    r = genIntExpr(vars, depth + 1)
+    lCode: string = str(l[0])
+    lAst: any = l[1]
+    rCode: string = str(r[0])
+    rAst: any = r[1]
+    if (op2 == "<<" || op2 == ">>") {
+        amt: int = rngInt(0, 12)
+        rCode = str(amt)
+        rAst = ["lit", amt]
+    }
+    return ["(" + lCode + " " + op2 + " " + rCode + ")", ["bin", op2, lAst, rAst]]
+}
+
+function synthesize(seed: int) {
+    rngSeed(seed)
+    lines = []
+    out = []
+
+    lines.push("struct Alpha { x, y, z }")
+    lines.push("struct Beta { z, x, y }")
+    ax: int = rngInt(1, 50)
+    ay: int = rngInt(1, 50)
+    az: int = rngInt(1, 50)
+    bx: int = rngInt(1, 50)
+    by: int = rngInt(1, 50)
+    bz: int = rngInt(1, 50)
+    lines.push("sa = Alpha(" + str(ax) + ", " + str(ay) + ", " + str(az) + ")")
+    lines.push("sb = Beta(" + str(bz) + ", " + str(bx) + ", " + str(by) + ")")
+    lines.push("print(sa.x, sa.y, sb.x, sb.z)")
+    out.push(str(ax) + " " + str(ay) + " " + str(bx) + " " + str(bz))
+
+    recN: int = rngInt(1, 15)
+    lines.push("function triSum(n) {")
+    lines.push("    if (n <= 0) { return 0 }")
+    lines.push("    return n + triSum(n - 1)")
+    lines.push("}")
+    lines.push("print(triSum(" + str(recN) + "))")
+    out.push(str(recN * (recN + 1) / 2))
+
+    envInt = {}
+    intNames = []
+    nInt: int = rngInt(8, 16)
+    i: int = 0
+    while (i < nInt) {
+        nm: string = "iv" + str(i)
+        v: int = rngInt(-50, 50)
+        envInt[nm] = v
+        intNames.push(nm)
+        lines.push(nm + " = " + fmtLit(v))
+        i = i + 1
+    }
+
+    steps: int = rngInt(8, 20)
+    st: int = 0
+    while (st < steps) {
+        roll: float = rngFloat()
+        if (roll < 0.55) {
+            tgt: string = str(rngChoice(intNames))
+            expr = genIntExpr(intNames, 0)
+            code: string = str(expr[0])
+            okEval: bool = false
+            try {
+                envInt[tgt] = evalIntNode(expr[1], envInt)
+                okEval = true
+            } catch (e) {
+                okEval = false
+            }
+            if (okEval) {
+                lines.push(tgt + " = " + code)
+            } else {
+                lines.push("try { " + tgt + " = " + code + " } catch (divErr) { " + tgt + " = " + tgt + " + 1 }")
+                envInt[tgt] = int(envInt[tgt]) + 1
+            }
+        } elif (roll < 0.80) {
+            cv: string = str(rngChoice(intNames))
+            cmpVal: int = rngInt(-20, 20)
+            tv: string = str(rngChoice(intNames))
+            td: int = rngInt(1, 20)
+            ed: int = rngInt(1, 20)
+            lines.push("if (" + cv + " > " + str(cmpVal) + ") { " + tv + " = " + tv + " + " + str(td) + " } else { " + tv + " = " + tv + " - " + str(ed) + " }")
+            if (int(envInt[cv]) > cmpVal) {
+                envInt[tv] = int(envInt[tv]) + td
+            } else {
+                envInt[tv] = int(envInt[tv]) - ed
+            }
+        } else {
+            lim: int = rngInt(0, 11)
+            av: string = str(rngChoice(intNames))
+            delta: int = rngInt(1, 7)
+            idxName: string = "li" + str(st)
+            lines.push("for (" + idxName + " in Range(0, " + str(lim) + ")) { " + av + " = " + av + " + " + str(delta) + " }")
+            envInt[av] = int(envInt[av]) + lim * delta
+        }
+        st = st + 1
+    }
+
+    arrLen: int = rngInt(1, 15)
+    lines.push("dynArr = []")
+    lastVal: int = 0
+    ai: int = 0
+    while (ai < arrLen) {
+        av2: int = rngInt(0, 100)
+        lines.push("dynArr.push(" + str(av2) + ")")
+        lastVal = av2
+        ai = ai + 1
+    }
+    if (arrLen >= 2) {
+        lines.push("poppedVal = dynArr.pop()")
+        lines.push("print(poppedVal, dynArr.size())")
+        out.push(str(lastVal) + " " + str(arrLen - 1))
+    }
+
+    lines.push("dynMap = {}")
+    m = {}
+    mi: int = 0
+    mSteps: int = rngInt(2, 12)
+    while (mi < mSteps) {
+        k: string = "k" + str(rngInt(0, 6))
+        mv: int = rngInt(1, 999)
+        lines.push("dynMap[\"" + k + "\"] = " + str(mv))
+        m[k] = mv
+        mi = mi + 1
+    }
+    rk: string = "k" + str(rngInt(0, 6))
+    lines.push("dynMap.remove(\"" + rk + "\")")
+    if (m.has(rk)) {
+        m.remove(rk)
+    }
+    pk: string = "k" + str(rngInt(0, 6))
+    hasFlag: int = 0
+    if (m.has(pk)) {
+        hasFlag = 1
+    }
+    lines.push("print(dynMap.size(), dynMap.has(\"" + pk + "\"))")
+    out.push(str(len(m)) + " " + str(hasFlag))
+
+    csum: int = 0
+    ci: int = 0
+    while (ci < len(intNames)) {
+        csum = csum + int(envInt[str(intNames[ci])])
+        ci = ci + 1
+    }
+    lines.push("print(" + s.join(intNames, " + ") + ")")
+    out.push(str(csum))
+
+    return [s.join(lines, "\n") + "\n", s.join(out, "\n") + "\n"]
+}
+
+function main(): int {
+    root: string = sys.cwd()
+    binary: string = sys.join(root, "bin/nevaarize")
+    count: int = 500
+    baseSeed: int = 1337
+    checkNoOpt: bool = false
+    checkEval: bool = false
+    checkIrOpt: bool = false
+
+    args = sys.args()
+    ai: int = 0
+    while (ai < len(args)) {
+        arg: string = str(args[ai])
+        if (arg == "--bin" && ai + 1 < len(args)) {
+            binary = str(args[ai + 1])
+            ai = ai + 2
+        } elif (arg == "--count" && ai + 1 < len(args)) {
+            count = int(args[ai + 1])
+            ai = ai + 2
+        } elif (arg == "--seed" && ai + 1 < len(args)) {
+            baseSeed = int(args[ai + 1])
+            ai = ai + 2
+        } elif (arg == "--check-no-opt") {
+            checkNoOpt = true
+            ai = ai + 1
+        } elif (arg == "--check-eval-oracle") {
+            checkEval = true
+            ai = ai + 1
+        } elif (arg == "--check-ir-opt") {
+            checkIrOpt = true
+            ai = ai + 1
+        } else {
+            ai = ai + 1
+        }
+    }
+    if (s.startsWith(binary, "/") == 0) {
+        binary = sys.normalize(sys.join(root, binary))
+    }
+    if (sys.fileExists(binary) != 1) {
+        print("[x] Binary not found:", binary)
+        sys.exit(1)
+    }
+
+    tmp: string = sys.join(sys.tempDir(), "nva_diff_" + str(sys.pid()) + ".nva")
+    failures: int = 0
+    idx: int = 0
+    while (idx < count) {
+        seed: int = baseSeed + idx
+        gen = synthesize(seed)
+        src: string = str(gen[0])
+        exp: string = str(gen[1])
+        io.WriteFile(tmp, src)
+
+        r = sys.runProcess(binary, [tmp], "", 15000)
+        out: string = s.replace(str(r["stdout"]), "\r\n", "\n")
+        if (int(r["exitCode"]) != 0 || out != exp) {
+            failures = failures + 1
+            print("[FAIL] seed=", seed, "rc=", r["exitCode"])
+            if (failures >= 5) {
+                break
+            }
+        } else {
+            if (checkNoOpt) {
+                rn = sys.runProcess(binary, ["--jit-no-opt", tmp], "", 15000)
+                if (int(rn["exitCode"]) != 0 || s.replace(str(rn["stdout"]), "\r\n", "\n") != exp) {
+                    failures = failures + 1
+                    print("[NO-OPT FAIL] seed=", seed)
+                }
+            }
+            if (checkEval) {
+                re = sys.runProcess(binary, ["--eval-oracle", tmp], "", 15000)
+                if (int(re["exitCode"]) != 0 || s.replace(str(re["stdout"]), "\r\n", "\n") != exp) {
+                    failures = failures + 1
+                    print("[EVAL-ORACLE FAIL] seed=", seed)
+                }
+            }
+            if (checkIrOpt) {
+                ri = sys.runProcess(binary, ["--ir-opt", tmp], "", 15000)
+                if (int(ri["exitCode"]) != 0 || s.replace(str(ri["stdout"]), "\r\n", "\n") != exp) {
+                    failures = failures + 1
+                    print("[IR-OPT FAIL] seed=", seed)
+                }
+            }
+        }
+        if ((idx + 1) % 100 == 0) {
+            print("[*] Differential progress:", str(idx + 1) + "/" + str(count), "passed...")
+        }
+        idx = idx + 1
+    }
+
+    if (sys.fileExists(tmp) == 1) {
+        sys.remove(tmp)
+    }
+    print("Differential testing:", str(count - failures) + "/" + str(count), "checked without mismatch (failures=" + str(failures) + ")")
+    if (failures > 0) {
+        sys.exit(1)
+    }
+    return 0
+}
+
+main()

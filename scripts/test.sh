@@ -504,7 +504,7 @@ case "$MODE" in
     diff)
         COUNT="${2:-500}"
         SEED="${3:-1337}"
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/differential/diff_runner.py --check-no-opt --check-eval-oracle --check-ir-opt --count ${COUNT} --seed ${SEED}"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && ./bin/nevaarize tests/differential/diffRunner.nva --check-no-opt --check-eval-oracle --check-ir-opt --count ${COUNT} --seed ${SEED}"
         ;;
 
     fuzz)
@@ -629,7 +629,7 @@ case "$MODE" in
             ASAN_OPTIONS=quarantine_size_mb=16:detect_leaks=1 python3 tests/stability/run_stability.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --asan-bin ./bin/nevaarize-asan --ubsan-bin ./bin/nevaarize-ubsan
             python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize
             ./bin/nevaarize tests/backend/runHttpExtensionsTests.nva --bin ./bin/nevaarize
-            python3 tests/differential/diff_runner.py --check-no-opt --check-eval-oracle --check-ir-opt --count 10000 --seed 2026
+            ./bin/nevaarize tests/differential/diffRunner.nva --check-no-opt --check-eval-oracle --check-ir-opt --count 10000 --seed 2026
             ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=30 -max_len=4096 -seed=2026
             ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=30 -max_len=4096 -seed=2026
             ./bin/nevaarize-fuzz-json tests/fuzz/corpus_json -max_total_time=30 -max_len=65536 -seed=2026
