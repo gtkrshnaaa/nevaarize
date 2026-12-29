@@ -19,7 +19,8 @@ import stdlib json as json
 
 - `ParseJSON(filePath)`: Reads and parses a JSON file into native maps, arrays, strings, numbers, booleans, and nil.
 - `ParseJSONString(jsonText)`: Strictly parses an in-memory JSON string.
-- `Stringify(value)`: Serializes native values into deterministic compact JSON with sorted map keys, complete escaping, and finite number formatting.
+- `Stringify(value)`: Serializes native values into deterministic JSON with sorted map keys, complete escaping, and finite number formatting.
+- `StringifyCompact(value)`: Serializes native values into deterministic compact RFC 8259 JSON with no spaces after `:` or `,`.
 - `StringifyPretty(value [, indent])`: Serializes native values into indented pretty-printed JSON (default indent `2` spaces, clamped to `0..8`).
 - `IsValid(jsonText)`: Returns `1` when the input is valid JSON, otherwise `0` and records the error.
 - `LastError()`: Returns the last parse or pointer error description including byte offset.

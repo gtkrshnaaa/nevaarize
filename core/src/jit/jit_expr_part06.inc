@@ -313,7 +313,7 @@
                                 memberName == "format" || memberName == "Format" ||
                                 memberName == "template" || memberName == "Template" ||
                                 memberName == "viewByteAt" || memberName == "ViewByteAt") requiredArgs = 2;
-                            else if (memberName == "replace" || memberName == "replaceFirst" || memberName == "substring" || memberName == "Substring" ||
+                            else if (memberName == "replace" || memberName == "replaceFirst" || memberName == "replaceLast" || memberName == "substring" || memberName == "Substring" ||
                                 memberName == "viewSlice" || memberName == "ViewSlice" ||
                                 memberName == "splitJoin" || memberName == "SplitJoin") requiredArgs = 3;
                             
@@ -464,6 +464,7 @@
                             else if (memberName == "split") { fnPtr = reinterpret_cast<uint64_t>(jit_string_split); retType = 5; }
                             else if (memberName == "replace") fnPtr = reinterpret_cast<uint64_t>(jit_string_replace);
                             else if (memberName == "replaceFirst") fnPtr = reinterpret_cast<uint64_t>(jit_string_replace_first);
+                            else if (memberName == "replaceLast") fnPtr = reinterpret_cast<uint64_t>(jit_string_replace_last);
                             else if (memberName == "substring" || memberName == "Substring") fnPtr = reinterpret_cast<uint64_t>(jit_string_substring);
                             else if (memberName == "charAt" || memberName == "CharAt") fnPtr = reinterpret_cast<uint64_t>(jit_string_char_at);
                             else if (memberName == "charCodeAt" || memberName == "CharCodeAt") { fnPtr = reinterpret_cast<uint64_t>(jit_string_char_code_at); retType = 0; }
@@ -655,6 +656,12 @@
                         if (moduleName == "json" && (memberName == "MergePatch" || memberName == "mergePatch")) {
                             auto slots = evalTypedArgsToSlots(node.children, 2);
                             return emitNativeCall(reinterpret_cast<uint64_t>(jit_json_merge_patch), slots, -1);
+                        }
+                        if (moduleName == "json" && (memberName == "StringifyCompact" || memberName == "stringifyCompact")) {
+                            std::vector<NodeIndex> valArg;
+                            if (!node.children.empty()) valArg.push_back(node.children[0]);
+                            auto slots = evalTypedArgsToSlots(valArg, 1);
+                            return emitNativeCall(reinterpret_cast<uint64_t>(jit_json_stringify_compact), slots, 4);
                         }
                         if (moduleName == "json" && (memberName == "StringifyPretty" || memberName == "stringifyPretty")) {
                             std::vector<NodeIndex> valArg;

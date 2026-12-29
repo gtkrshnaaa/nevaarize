@@ -460,6 +460,10 @@ Value Evaluator::evaluateExpression(const AST& ast, NodeIndex idx, const std::sh
         case NodeType::LITERAL_NIL:
             return Value::nil();
         case NodeType::IDENTIFIER:
+            if (node.name == "nil" && !env->hasLocal("nil") &&
+                (env == context.globalEnv || !context.globalEnv->hasLocal("nil"))) {
+                return Value::nil();
+            }
             if (env != context.globalEnv && !env->hasLocal(node.name) &&
                 context.globalEnv->hasLocal(node.name) && !activeGlobalReads.empty()) {
                 activeGlobalReads.back().insert(node.name);

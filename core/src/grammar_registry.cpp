@@ -105,7 +105,7 @@ void GrammarChecker::initBuiltins() {
         "parsecsv", "parsecsvstring", "writecsv", "writefile", "savecsv"
     });
     addMethods("json", {
-        "parsejson", "parsejsonstring", "stringify", "stringifypretty", "isvalid", "lasterror",
+        "parsejson", "parsejsonstring", "stringify", "stringifycompact", "stringifypretty", "isvalid", "lasterror",
         "pointerget", "mergepatch", "scantoken", "tokenize", "streamcreate",
         "streamfree", "streamreset", "streamfeed", "streamfinish",
         "streamstatus", "streamtokencount", "streamerror", "streamvalue"
@@ -115,7 +115,7 @@ void GrammarChecker::initBuiltins() {
     });
     addMethods("string", {
         "touppercase", "tolowercase", "trim", "split", "replace", "substring",
-        "contains", "indexof", "lastindexof", "count", "replacefirst", "startswith", "endswith", "length", "join",
+        "contains", "indexof", "lastindexof", "count", "replacefirst", "replacelast", "startswith", "endswith", "length", "join",
         "repeat", "splitjoin", "format", "template", "bytelength", "charat", "charcodeat", "isvalidutf8",
         "codepointcount", "codepointat", "fromcodepoint", "viewroot",
         "viewslice", "viewlength", "viewbyteat", "viewtostring", "viewfree",

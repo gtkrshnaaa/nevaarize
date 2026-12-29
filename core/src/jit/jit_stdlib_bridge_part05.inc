@@ -799,6 +799,36 @@ extern "C" void* jit_json_stringify_pretty(int64_t val, int64_t explicitType, in
     return result;
 }
 
+extern "C" void* jit_json_stringify_compact(int64_t val, int64_t explicitType) {
+    JITExecutionGuard guard;
+    int64_t type = (explicitType >= 0) ? explicitType : jit_detect_type(val);
+    std::string raw = value_to_json_string(val, type);
+    std::string out;
+    out.reserve(raw.size());
+    bool inStr = false;
+    bool esc = false;
+    for (char c : raw) {
+        if (inStr) {
+            out.push_back(c);
+            if (esc) esc = false;
+            else if (c == '\\') esc = true;
+            else if (c == '"') inStr = false;
+            continue;
+        }
+        if (c == '"') {
+            inStr = true;
+            out.push_back(c);
+        } else if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+            continue;
+        } else {
+            out.push_back(c);
+        }
+    }
+    void* result = jit_try_alloc_string_copy(out.data(), out.size());
+    if (!result) jit_raise_runtime_error("Out of memory while allocating string");
+    return result;
+}
+
 extern "C" int64_t jit_json_is_valid(void* strPtr) {
     JITExecutionGuard guard;
     std::string text = jitExtractStringValue(strPtr);

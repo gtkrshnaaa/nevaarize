@@ -183,6 +183,14 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     emitMovImm64(buf, result.typeReg, 8); // Compiled function pointer
                     return result;
                 }
+                if (node.name == "nil") {
+                    JITValue result;
+                    result.valueReg = allocateReg();
+                    result.typeReg = allocateReg();
+                    emitMovImm64(buf, result.valueReg, 0);
+                    emitMovImm64(buf, result.typeReg, 3);
+                    return result;
+                }
                 throw std::runtime_error("Undefined variable: " + node.name + " at " +
                                          sourceLocationFor(ast, node));
             }

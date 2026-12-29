@@ -460,7 +460,8 @@ containers, and over-depth values raise catchable runtime errors.
 
 Methods:
 - ParseJSON(path) / ParseJSONString(text)
-- Stringify(value): deterministic compact JSON
+- Stringify(value): deterministic JSON
+- StringifyCompact(value): deterministic compact RFC 8259 JSON (no spaces after ':' or ',')
 - StringifyPretty(value [, indent]): indented pretty-printed JSON (default 2 spaces)
 - IsValid(text) / LastError()
 - PointerGet(document, pointer): RFC 6901 lookup, nil plus LastError on error
@@ -754,7 +755,7 @@ text.split(","), text.replace("a", "b"), text.length(), and others.
 
 Methods:
 - Case/trim: toUpperCase, toLowerCase, trim
-- Search/slice: split, splitJoin, replace, replaceFirst, substring, contains, indexOf, lastIndexOf, count,
+- Search/slice: split, splitJoin, replace, replaceFirst, replaceLast, substring, contains, indexOf, lastIndexOf, count,
   startsWith, endsWith, length, byteLength, join, repeat
 - Formatting/templates: format(pattern, argsArray), template(text, valuesMap)
 - Bytes/code points: charAt, charCodeAt, codePointCount, codePointAt,

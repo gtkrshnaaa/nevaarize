@@ -566,6 +566,39 @@ extern "C" void* jit_string_replace_first(void* strPtr, void* oldPtr, void* newP
     return res;
 }
 
+extern "C" void* jit_string_replace_last(void* strPtr, void* oldPtr, void* newPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr || !oldPtr || !newPtr) return nullptr;
+    JITString* str = jitRequireString(strPtr, "replaceLast requires string operands");
+    JITString* oldStr = jitRequireString(oldPtr, "replaceLast requires string operands");
+    JITString* newStr = jitRequireString(newPtr, "replaceLast requires string operands");
+    size_t sLen = static_cast<size_t>(str->length);
+    size_t oldLen = static_cast<size_t>(oldStr->length);
+    size_t newLen = static_cast<size_t>(newStr->length);
+    if (oldLen == 0 || oldLen > sLen) {
+        return jit_try_alloc_string_copy(str->data, sLen);
+    }
+    size_t pos = SIZE_MAX;
+    for (size_t i = sLen - oldLen + 1; i > 0; --i) {
+        size_t candidate = i - 1;
+        if (memcmp(str->data + candidate, oldStr->data, oldLen) == 0) {
+            pos = candidate;
+            break;
+        }
+    }
+    if (pos == SIZE_MAX) {
+        return jit_try_alloc_string_copy(str->data, sLen);
+    }
+    std::string out;
+    out.reserve(sLen - oldLen + newLen);
+    out.append(str->data, pos);
+    out.append(newStr->data, newLen);
+    out.append(str->data + pos + oldLen, sLen - pos - oldLen);
+    void* res = jit_try_alloc_string_copy(out.data(), out.size());
+    if (!res) jit_raise_runtime_error("Out of memory while allocating string");
+    return res;
+}
+
 extern "C" NEVAARIZE_HOT_CODE int64_t jit_string_starts_with(void* strPtr, void* prefixPtr) {
     JITExecutionGuard guard;
     if (!strPtr || !prefixPtr) return 0;

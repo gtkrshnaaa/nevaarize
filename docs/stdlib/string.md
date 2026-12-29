@@ -21,6 +21,7 @@ Strings support method-call syntax on instances directly (`strVal.method()`) as 
 - `lastIndexOf(str, substr)` / `str.lastIndexOf(substr)`: Returns the 0-based index of the last occurrence of `substr`, or `-1` if not found.
 - `count(str, substr)` / `str.count(substr)`: Counts non-overlapping occurrences of `substr` in `str`.
 - `replaceFirst(str, oldSub, newSub)` / `str.replaceFirst(old, new)`: Replaces only the first occurrence of `oldSub` with `newSub`.
+- `replaceLast(str, oldSub, newSub)` / `str.replaceLast(old, new)`: Replaces only the last occurrence of `oldSub` with `newSub`.
 - `startsWith(str, prefix)` / `str.startsWith(prefix)`: Returns `1` if string begins with `prefix`, else `0`.
 - `endsWith(str, suffix)` / `str.endsWith(suffix)`: Returns `1` if string ends with `suffix`, else `0`.
 - `length(str)` / `str.length()`: Returns the number of bytes in the string.

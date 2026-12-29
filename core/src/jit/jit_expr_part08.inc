@@ -778,6 +778,7 @@
                     else if (lowerMember == "split") { stringFn = reinterpret_cast<uint64_t>(jit_string_split); stringRet = 5; requiredAfterObject = 1; }
                     else if (lowerMember == "replace") { stringFn = reinterpret_cast<uint64_t>(jit_string_replace); requiredAfterObject = 2; }
                     else if (lowerMember == "replacefirst") { stringFn = reinterpret_cast<uint64_t>(jit_string_replace_first); requiredAfterObject = 2; }
+                    else if (lowerMember == "replacelast") { stringFn = reinterpret_cast<uint64_t>(jit_string_replace_last); requiredAfterObject = 2; }
                     else if (lowerMember == "substring") { stringFn = reinterpret_cast<uint64_t>(jit_string_substring); requiredAfterObject = 2; }
                     else if (lowerMember == "charat") { stringFn = reinterpret_cast<uint64_t>(jit_string_char_at); requiredAfterObject = 1; }
                     else if (lowerMember == "charcodeat") { stringFn = reinterpret_cast<uint64_t>(jit_string_char_code_at); stringRet = 0; requiredAfterObject = 1; }
