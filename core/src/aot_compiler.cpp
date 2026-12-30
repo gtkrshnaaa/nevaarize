@@ -1782,6 +1782,12 @@ private:
                         if (!emitExpr(ast, n.children[0], vk, err)) return false;
                         code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6); // rsi = val
                         code.emit8(0x5F);                                     // rdi = arr
+                        // Tag empty array's top byte of cap with (vk + 1) for jsonArrStringify
+                        code.emit8(0x48); code.emit8(0x83); code.emit8(0x3F); code.emit8(0); // cmp qword [rdi], 0
+                        code.emit8(0x0F); code.emit8(0x85); size_t jNoTag1 = code.offset(); code.emit32(0);
+                        code.emit8(0x48); code.emit8(0xB9); code.emit64((static_cast<uint64_t>(vk) + 1ULL) << 56);
+                        code.emit8(0x48); code.emit8(0x09); code.emit8(0x4F); code.emit8(8); // or [rdi+8], rcx
+                        code.patchRel32(jNoTag1, code.offset());
                         code.emitRel32Call(stubs.arrPush);
                         outKind = ValKind::ARRAY;
                         return true;
@@ -2052,6 +2058,11 @@ private:
                     if (!emitExpr(ast, n.children[1], vk, err)) return false;
                     code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6); // rsi = val
                     code.emit8(0x5F);                                     // rdi = arr
+                    code.emit8(0x48); code.emit8(0x83); code.emit8(0x3F); code.emit8(0); // cmp qword [rdi], 0
+                    code.emit8(0x0F); code.emit8(0x85); size_t jNoTag2 = code.offset(); code.emit32(0);
+                    code.emit8(0x48); code.emit8(0xB9); code.emit64((static_cast<uint64_t>(vk) + 1ULL) << 56);
+                    code.emit8(0x48); code.emit8(0x09); code.emit8(0x4F); code.emit8(8); // or [rdi+8], rcx
+                    code.patchRel32(jNoTag2, code.offset());
                     code.emitRel32Call(stubs.arrPush);
                     outKind = ValKind::ARRAY;
                     return true;

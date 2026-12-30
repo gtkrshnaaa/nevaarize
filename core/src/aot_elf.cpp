@@ -3854,10 +3854,26 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     emitHeapConstStr("false", 5);
     code.emit8(0xE9); size_t jJsRetB2 = code.offset(); code.emit32(0);
     code.patchRel32(jJsNotBool, code.offset());
-    // STRING(3)
+    // STRING(3): escape '\' -> '\\' and '"' -> '\"', then wrap in quotes
     code.emit8(0x48); code.emit8(0x83); code.emit8(0xFE); code.emit8(3);
     code.emit8(0x0F); code.emit8(0x85); size_t jJsNotStr = code.offset(); code.emit32(0);
-    code.emit8(0x49); code.emit8(0x89); code.emit8(0xFC);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xFC); // r12 = raw str
+    emitHeapConstStr("\\", 1);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC5); // r13 = "\\"
+    emitHeapConstStr("\\\\", 2);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2); // rdx = "\\\\"
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7); // rdi = r12
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEE); // rsi = r13
+    code.emitRel32Call(stubs.strReplace);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC4); // r12 = escaped bs
+    emitHeapConstStr("\"", 1);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC5); // r13 = "\""
+    emitHeapConstStr("\\\"", 2);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2); // rdx = "\\\""
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7); // rdi = r12
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEE); // rsi = r13
+    code.emitRel32Call(stubs.strReplace);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC4); // r12 = escaped quotes
     emitHeapConstStr("\"", 1);
     code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
     code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE6);
