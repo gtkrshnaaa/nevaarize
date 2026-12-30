@@ -84,3 +84,22 @@ Optional static typing layers compile-time checking directly over the existing t
   - Checked identically by `nevaarize -grammar`, CLI execution, and `nevaarize lsp`.
   - Incompatible bindings, reassignments, return paths, collection elements, indices, struct fields, and `await` on non-`task` values fail closed with source-located `type.*` diagnostics.
 - **Dynamic Preservation**: Programs without type annotations bypass the type checker entirely and execute with identical legacy semantics.
+
+## 5. Smart Hybrid Pointers & Borrows (G017)
+
+Nevaarize provides opt-in, deterministic, GC-bypassing single-cell ownership pointers and scoped borrows with zero breaking changes to dynamic code:
+
+- **Syntax**:
+  - Owned pointer type: `*T` (e.g., `p: *int = 10`, `n: *Node = Node(1, "ok")`).
+  - Borrow type and operator: `&T` and `&x` (borrowing an owned `*T` with `&p` passes its existing cell handle directly without double-indirection).
+  - Dereference and mutation: `*p` and `*p = val`.
+- **Memory Management**:
+  - Non-struct owned `*T` bindings and reassignments use GC-bypassing freelist cells (`16B`..`4KB` size classes in JIT; O(1) freelist slab in True AOT) with deterministic auto-free on scope exit / return.
+  - Functions returning or accepting `*T`/`&T` or declaring local `*T`/`&T` bindings are excluded from scalar inlining in JIT to preserve exact cell semantics.
+- **Static Ownership & Safety Diagnostics**:
+  - `mem.useAfterMove`: prevents reading or moving an owned pointer after ownership transfer.
+  - `mem.maybeMovedUse`: flow-sensitive `if`/`elif`/`else` branch merge flags pointers moved on at least one branch.
+  - `mem.moveInLoop`: prevents moving an outer owned pointer inside `while`/`for` loops.
+  - `mem.danglingBorrow`: prevents returning a borrow (`&x`) of a local variable.
+  - `mem.invalidDeref`: rejects dereferencing non-pointer types.
+  - `mem.invalidPtrArith`: rejects arithmetic on single-cell owned pointers (use `stdlib baremetal` offsets for raw byte arithmetic).

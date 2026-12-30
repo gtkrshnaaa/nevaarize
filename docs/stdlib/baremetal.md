@@ -23,7 +23,8 @@ introspection, kernel event file descriptors, and zero-copy I/O.
 - `madvise(handle, advice)` (`0` = normal, `1` = random, `2` = sequential, `3` = willneed, `4` = dontneed).
 - `memfdCreate(name)`: creates anonymous in-memory fd handle.
 - `regionSize(handle)`: returns mapped byte size or `-1`.
-- Bulk memory: `zeroRegion(handle)`, `fillRegion(handle, offset, length, byteValue)`, `copyRegion(dstHandle, dstOffset, srcHandle, srcOffset, length)` (overlap-safe `memmove`), `writeBytes(handle, offset, data)`, `readBytes(handle, offset, length)`.
+- W^X executable memory & trampolines: `mmapExec(size)` (allocates RW page ready for code emission), `protectRx(handle)` (switches to `PROT_READ | PROT_EXEC`), `protectRw(handle)` (switches back to `PROT_READ | PROT_WRITE`), `munmapExec(handle)`, and `callFn0(handle)`..`callFn4(handle, a0, a1, a2, a3)` (enforces `PROT_EXEC` and non-`PROT_WRITE` across JIT, `--eval-oracle`, and True AOT; returns `0` otherwise).
+- Bulk memory: `zeroRegion(handle)`, `fillRegion(handle, offset, length, byteValue)`, `copyRegion(dstHandle, dstOffset, srcHandle, srcOffset, length)` (overlap-safe `memmove`), `writeBytes(handle, offset, data)` (returns bytes written or `-1` on invalid bounds), `readBytes(handle, offset, length)` (returns empty string on invalid bounds).
 - Typed accessors: `readByte`/`writeByte`, `readI32`/`writeI32`, `readU32`/`writeU32`, `readU64`/`writeU64`, `readI64`/`writeI64`, `readF32`/`writeF32`, `readF64`/`writeF64`.
 
 ## CPU, Scheduler, and Kernel Introspection
