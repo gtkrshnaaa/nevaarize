@@ -1226,12 +1226,22 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x49); code.emit8(0x8B); code.emit8(0x34); code.emit8(0x24); // rsi = map->len
     code.emit8(0x49); code.emit8(0x8B); code.emit8(0x54); code.emit8(0x24); code.emit8(16); // rdx = entries
     code.emit8(0x49); code.emit8(0x8B); code.emit8(0x7D); code.emit8(16); // rdi = arr->dataPtr
+    // r9 = arr->dataPtr + cap*8; tag arr->cap top byte with 0xFE (per-element kind)
+    code.emit8(0x4D); code.emit8(0x8B); code.emit8(0x45); code.emit8(8);  // r8 = cap
+    code.emit8(0x49); code.emit8(0xC1); code.emit8(0xE0); code.emit8(3);  // r8 = cap * 8
+    code.emit8(0x4E); code.emit8(0x8D); code.emit8(0x0C); code.emit8(0x07); // r9 = rdi + r8
+    code.emit8(0x49); code.emit8(0xBA); code.emit64(0xFEULL << 56);
+    code.emit8(0x4D); code.emit8(0x09); code.emit8(0x55); code.emit8(8);  // or [r13+8], r10
     size_t mkLoop = code.offset();
     code.emit8(0x48); code.emit8(0x39); code.emit8(0xF1);
     code.emit8(0x0F); code.emit8(0x83); size_t jMkDone = code.offset(); code.emit32(0);
     code.emit8(0x48); code.emit8(0x6B); code.emit8(0xC1); code.emit8(24);
+    code.emit8(0x4C); code.emit8(0x8B); code.emit8(0x54); code.emit8(0x02); code.emit8(16); // r10 = isStrKey|valKind (before rax clobber)
     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x04); code.emit8(0x02); // [rdx + i*24]
     code.emit8(0x48); code.emit8(0x89); code.emit8(0x04); code.emit8(0xCF); // arr->dataPtr[i]
+    code.emit8(0x41); code.emit8(0x83); code.emit8(0xE2); code.emit8(1);                   // r10d &= 1
+    code.emit8(0x47); code.emit8(0x8D); code.emit8(0x14); code.emit8(0x52);                // r10d = r10d * 3 (0=INT, 3=STRING)
+    code.emit8(0x45); code.emit8(0x88); code.emit8(0x14); code.emit8(0x09);                // kinds[i] = r10b
     code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC1);
     code.emit8(0xE9); size_t jMkBack = code.offset(); code.emit32(0);
     code.patchRel32(jMkBack, mkLoop);
@@ -1283,12 +1293,25 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x49); code.emit8(0x8B); code.emit8(0x34); code.emit8(0x24); // rsi = map->len
     code.emit8(0x49); code.emit8(0x8B); code.emit8(0x54); code.emit8(0x24); code.emit8(16); // rdx = entries
     code.emit8(0x49); code.emit8(0x8B); code.emit8(0x7D); code.emit8(16); // rdi = arr->dataPtr
+    // r9 = arr->dataPtr + cap*8; tag arr->cap top byte with 0xFE (per-element kind)
+    code.emit8(0x4D); code.emit8(0x8B); code.emit8(0x45); code.emit8(8);  // r8 = cap
+    code.emit8(0x49); code.emit8(0xC1); code.emit8(0xE0); code.emit8(3);  // r8 = cap * 8
+    code.emit8(0x4E); code.emit8(0x8D); code.emit8(0x0C); code.emit8(0x07); // r9 = rdi + r8
+    code.emit8(0x49); code.emit8(0xBA); code.emit64(0xFEULL << 56);
+    code.emit8(0x4D); code.emit8(0x09); code.emit8(0x55); code.emit8(8);  // or [r13+8], r10
     size_t mvLoop = code.offset();
     code.emit8(0x48); code.emit8(0x39); code.emit8(0xF1);
     code.emit8(0x0F); code.emit8(0x83); size_t jMvDone = code.offset(); code.emit32(0);
     code.emit8(0x48); code.emit8(0x6B); code.emit8(0xC1); code.emit8(24);
+    code.emit8(0x4C); code.emit8(0x8B); code.emit8(0x54); code.emit8(0x02); code.emit8(16); // r10 = isStrKey|valKind (before rax clobber)
     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x44); code.emit8(0x02); code.emit8(8); // [rdx + i*24 + 8]
     code.emit8(0x48); code.emit8(0x89); code.emit8(0x04); code.emit8(0xCF);                // arr->dataPtr[i]
+    code.emit8(0x49); code.emit8(0xC1); code.emit8(0xEA); code.emit8(8);                   // r10 >>= 8
+    code.emit8(0x41); code.emit8(0x81); code.emit8(0xE2); code.emit32(0xFF);               // r10d &= 0xFF
+    code.emit8(0x45); code.emit8(0x85); code.emit8(0xD2);                                  // test r10d, r10d
+    code.emit8(0x74); code.emit8(0x03);                                                    // jz +3
+    code.emit8(0x41); code.emit8(0xFF); code.emit8(0xCA);                                  // dec r10d
+    code.emit8(0x45); code.emit8(0x88); code.emit8(0x14); code.emit8(0x09);                // kinds[i] = r10b
     code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC1);
     code.emit8(0xE9); size_t jMvBack = code.offset(); code.emit32(0);
     code.patchRel32(jMvBack, mvLoop);

@@ -292,8 +292,21 @@ function main(): void {
     sys.writeAtomic(s41, src41)
     checkTrueAot(bin, s41, o41, "parity_regression_b11_to_b12", exp41)
 
+    s42 = sys.join(workDir, "parity_b13.nva")
+    o42 = sys.join(workDir, "parity_b13")
+    src42 = "import stdlib json as j\nimport stdlib string as s\nfunction main(): void {\n"
+    src42 = src42 + "    rt = 0\n    for (i in Range(0, 6)) {\n        if (i == 1) { continue }\n        if (i == 5) { break }\n        rt = rt + i\n    }\n    print(rt)\n"
+    src42 = src42 + "    w = 0\n    wt = 0\n    while (w < 6) {\n        w = w + 1\n        if (w == 2) { continue }\n        if (w == 5) { break }\n        wt = wt + w\n    }\n    print(wt)\n"
+    src42 = src42 + "    print(s.toUpperCase(\"aBc\") + \" \" + s.toLowerCase(\"aBc\"))\n"
+    src42 = src42 + "    m = {\"k\": \"val\"}\n    print(j.Stringify(m.keys()) + \" \" + j.Stringify(m.values()))\n"
+    src42 = src42 + "    res = \"\"\n    for (x in Range(0, 4)) {\n        if (x == 0) { res = res + \"z\" }\n        elif (x == 1) { res = res + \"o\" }\n        elif (x == 2) { res = res + \"t\" }\n        else { res = res + \"x\" }\n    }\n    print(res)\n"
+    src42 = src42 + "}\nmain()\n"
+    exp42 = "9\n8\nABC abc\n[\"k\"] [\"val\"]\nzotx"
+    sys.writeAtomic(s42, src42)
+    checkTrueAot(bin, s42, o42, "parity_regression_b13", exp42)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 41/41")
+    print("[SUMMARY] G011/G012 true AOT suite: 42/42")
 }
 
 main()
