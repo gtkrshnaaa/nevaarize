@@ -465,8 +465,25 @@ function main(): void {
     sys.writeAtomic(s51, src51)
     checkTrueAot(bin, s51, o51, "audit_b3_ptr_return_passthrough_and_types", exp51)
 
+    s52 = sys.join(workDir, "audit_b6_borrow_ptr.nva")
+    o52 = sys.join(workDir, "audit_b6_borrow_ptr")
+    src52 = "struct Box {\n    val: int\n    tag: string\n}\n"
+    src52 = src52 + "function findWithPtr(target: int): int {\n    for (i in Range(0, 10)) {\n        cur: *int = i\n        if (*cur == target) { return *cur }\n    }\n    return -1\n}\n"
+    src52 = src52 + "function borrowInBranch(r: &int, cond: int): int {\n    if (cond == 1) { return *r + 1 }\n    elif (cond == 2) { return *r + 2 }\n    else { return *r + 3 }\n}\n"
+    src52 = src52 + "function main(): void {\n"
+    src52 = src52 + "    h1 = str(-0x10) + \":\" + str(~0x0) + \":\" + str(0xFF & 0x0F) + \":\" + str(0x10 | 0x01) + \":\" + str(0xFF ^ 0x0F) + \":\" + str(0x1 << 8) + \":\" + str(0x100 >> 4)\n"
+    src52 = src52 + "    a: *int = 0x0A\n    b: *int = 0x14\n    arr = [*a, *b, 0xFF]\n    idx: *int = 1\n"
+    src52 = src52 + "    fp: *float = 1.5\n    fp = 9.25\n    sp: *string = \"init\"\n    sp = \"updated\"\n    bp: *bool = true\n    bp = false\n"
+    src52 = src52 + "    bx: *Box = Box(10, \"a\")\n    bx.val = 99\n"
+    src52 = src52 + "    p: *int = 40\n"
+    src52 = src52 + "    print(h1 + \" \" + str(arr[*idx]) + \" \" + str(*fp) + \":\" + *sp + \":\" + str(*bp) + \" \" + str(bx.val) + \":\" + bx.tag + \" \" + str(findWithPtr(7)) + \":\" + str(findWithPtr(99)) + \" \" + str(borrowInBranch(&p, 1)) + \":\" + str(borrowInBranch(&p, 2)) + \":\" + str(borrowInBranch(&p, 3)) + \":\" + str(*p))\n"
+    src52 = src52 + "}\nmain()\n"
+    exp52 = "-16:-1:15:17:240:256:16 20 9.25:updated:false 99:a 7:-1 41:42:43:40"
+    sys.writeAtomic(s52, src52)
+    checkTrueAot(bin, s52, o52, "audit_b6_hex_bitwise_and_borrow_ptr", exp52)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 51/51")
+    print("[SUMMARY] G011/G012 true AOT suite: 52/52")
 }
 
 main()

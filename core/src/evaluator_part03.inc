@@ -439,9 +439,14 @@ Value Evaluator::evalCall(const AST& ast, const ASTNode& node, const std::shared
         if (argNode.type == NodeType::UNARY_OP && argNode.unaryOp == UnaryOp::ADDR_OF &&
             argNode.left != INVALID_NODE && ast.get(argNode.left).type == NodeType::IDENTIFIER) {
             const std::string& targetName = ast.get(argNode.left).name;
-            Value cell = Value::fromArray({env->get(targetName)});
-            borrowWriteBacks.emplace_back(targetName, cell);
-            args.push_back(std::move(cell));
+            Value cur = env->get(targetName);
+            if (cur.isArray() && cur.arrayVal && cur.arrayVal->size() == 1) {
+                args.push_back(cur);
+            } else {
+                Value cell = Value::fromArray({cur});
+                borrowWriteBacks.emplace_back(targetName, cell);
+                args.push_back(std::move(cell));
+            }
         } else {
             args.push_back(evaluateExpression(ast, argIdx, env));
         }

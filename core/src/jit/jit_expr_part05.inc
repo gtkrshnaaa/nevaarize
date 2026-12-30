@@ -296,6 +296,16 @@
                         const std::string& nm = ast.get(node.left).name;
                         auto lit = variables.find(nm);
                         if (lit != variables.end()) {
+                            if (jitOwnedPtrVars.count(nm) > 0) {
+                                // Borrowing an owned *T cell yields its cell pointer directly (&T).
+                                if (lit->second.isRegister) {
+                                    emitMovRegReg(operand.valueReg, lit->second.reg);
+                                } else {
+                                    emitLoadDisp32(buf, operand.valueReg, X64Reg::RBP, lit->second.stackOffset);
+                                }
+                                emitXorReg(buf, operand.typeReg);
+                                break;
+                            }
                             bool valHigh = static_cast<uint8_t>(operand.valueReg) >= 8;
                             uint8_t vc = static_cast<uint8_t>(operand.valueReg) & 7;
                             emitLoadDisp32(buf, operand.typeReg, X64Reg::RBP, lit->second.stackOffset + 8);
