@@ -5500,7 +5500,8 @@ private:
             case NodeType::VAR_ASSIGN: {
                 ValKind k = ValKind::INT;
                 if (!emitExpr(ast, n.left, k, err)) return false;
-                const bool isPtrDecl = n.hasTypeAnnotations && n.declaredType.kind == TypeKind::PTR;
+                const bool isPtrDecl = (n.hasTypeAnnotations && n.declaredType.kind == TypeKind::PTR) ||
+                                       (!n.hasTypeAnnotations && ownedPtrVars_.count(n.name) > 0);
                 const bool isRefDecl = n.hasTypeAnnotations && n.declaredType.kind == TypeKind::REF;
                 if (isPtrDecl) {
                     const ASTNode& rhsN = ast.get(n.left);

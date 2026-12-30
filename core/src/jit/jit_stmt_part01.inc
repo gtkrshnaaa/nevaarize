@@ -444,10 +444,12 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
     // Compile the value (returns pair: valueReg, typeReg)
     JITValue val = compileExpr(ast, node.left);
 
-    // G017: Box non-struct owned pointer bindings (*T) into GC-bypassing 16-byte freelist cells.
-    if (node.hasTypeAnnotations && node.declaredType.kind == TypeKind::PTR &&
-        node.declaredType.args.size() == 1 && node.declaredType.args[0].kind != TypeKind::STRUCT &&
-        node.left != INVALID_NODE) {
+    // G017: Box non-struct owned pointer bindings (*T) and reassignments into GC-bypassing 16-byte freelist cells.
+    const bool isPtrBoxDecl =
+        (node.hasTypeAnnotations && node.declaredType.kind == TypeKind::PTR &&
+         node.declaredType.args.size() == 1 && node.declaredType.args[0].kind != TypeKind::STRUCT) ||
+        (!node.hasTypeAnnotations && jitOwnedPtrVars.count(node.name) > 0);
+    if (isPtrBoxDecl && node.left != INVALID_NODE) {
         const ASTNode& rhsNode = ast.get(node.left);
         bool rhsIsPtr = (rhsNode.type == NodeType::IDENTIFIER && jitOwnedPtrVars.count(rhsNode.name) > 0) ||
                         (rhsNode.type == NodeType::UNARY_OP && rhsNode.unaryOp == UnaryOp::ADDR_OF);

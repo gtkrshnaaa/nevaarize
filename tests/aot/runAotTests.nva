@@ -429,8 +429,24 @@ function main(): void {
     sys.writeAtomic(s49, src49)
     checkTrueAot(bin, s49, o49, "audit_b1_hex_wx_guard_and_slice_bounds", exp49)
 
+    s50 = sys.join(workDir, "audit_b2_reassign_callfn.nva")
+    o50 = sys.join(workDir, "audit_b2_reassign_callfn")
+    src50 = "import stdlib baremetal as bm\nfunction take(p: *int): int { return *p }\n"
+    src50 = src50 + "function testReassign(c: int): int {\n    p: *int = 7\n    if (c == 1) { take(p) }\n    p = 99\n    return *p\n}\n"
+    src50 = src50 + "function main(): void {\n"
+    src50 = src50 + "    h = bm.mmapExec(bm.pageSize())\n"
+    src50 = src50 + "    bm.writeByte(h, 0, 0xB8)\n    bm.writeByte(h, 1, 0x2A)\n    bm.writeByte(h, 2, 0x00)\n    bm.writeByte(h, 3, 0x00)\n    bm.writeByte(h, 4, 0x00)\n    bm.writeByte(h, 5, 0xC3)\n"
+    src50 = src50 + "    b6 = bm.mprotect(h, 6)\n    b7 = bm.mprotect(h, 7)\n    rw0 = bm.callFn0(h)\n    bm.protectRx(h)\n    r0 = bm.callFn0(h)\n    bm.protectRw(h)\n"
+    src50 = src50 + "    bm.writeByte(h, 0, 0x89)\n    bm.writeByte(h, 1, 0xF8)\n    bm.writeByte(h, 2, 0x01)\n    bm.writeByte(h, 3, 0xF0)\n    bm.writeByte(h, 4, 0x01)\n    bm.writeByte(h, 5, 0xD0)\n    bm.writeByte(h, 6, 0x01)\n    bm.writeByte(h, 7, 0xC8)\n    bm.writeByte(h, 8, 0xC3)\n"
+    src50 = src50 + "    bm.protectRx(h)\n    r4 = bm.callFn4(h, 1, 2, 3, 4)\n    bm.protectRw(h)\n    bm.munmapExec(h)\n"
+    src50 = src50 + "    print(str(testReassign(1)) + \" \" + str(b6) + \" \" + str(b7) + \" \" + str(rw0) + \" \" + str(r0) + \" \" + str(r4))\n"
+    src50 = src50 + "}\nmain()\n"
+    exp50 = "99 0 0 0 42 10"
+    sys.writeAtomic(s50, src50)
+    checkTrueAot(bin, s50, o50, "audit_b2_callfn_arity_and_ptr_reassign", exp50)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 49/49")
+    print("[SUMMARY] G011/G012 true AOT suite: 50/50")
 }
 
 main()
