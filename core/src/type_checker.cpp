@@ -1035,7 +1035,7 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
                 if (callee.name == "float") return makeType(TypeKind::FLOAT);
                 if (callee.name == "str") return makeType(TypeKind::STRING);
                 if (callee.name == "len") return makeType(TypeKind::INT);
-                if (callee.name == "type") return makeType(TypeKind::STRING);
+                if (callee.name == "type") return makeType(TypeKind::INT);
                 if (callee.name == "Range") return makeArrayType(makeType(TypeKind::INT));
                 if (callee.name == "print" || callee.name == "write") {
                     for (NodeIndex arg : node.children) inferExpr(ast, arg, nullptr);
