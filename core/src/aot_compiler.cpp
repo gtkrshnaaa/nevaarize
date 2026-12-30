@@ -1155,7 +1155,7 @@ private:
                                 if (fn == "charAt" || fn == "substring" || fn == "slice" ||
                                     fn == "toUpperCase" || fn == "toUpper" || fn == "upper" ||
                                     fn == "toLowerCase" || fn == "toLower" || fn == "lower" ||
-                                    fn == "trim" || fn == "replace" || fn == "template" || fn == "format") return ValKind::STRING;
+                                    fn == "trim" || fn == "replace" || fn == "replaceFirst" || fn == "replaceLast" || fn == "template" || fn == "format") return ValKind::STRING;
                                 if (fn == "split") return ValKind::ARRAY;
                                 if (fn == "contains" || fn == "startsWith" || fn == "endsWith") return ValKind::BOOL;
                                 return ValKind::INT;
@@ -3770,7 +3770,7 @@ private:
                 outKind = ValKind::STRING;
                 return true;
             }
-            if (fn == "replace" && args.size() == 3) {
+            if ((fn == "replace" || fn == "replaceFirst" || fn == "replaceLast") && args.size() == 3) {
                 ValKind a = ValKind::INT, b = ValKind::INT, c = ValKind::INT;
                 if (!emitExpr(ast, args[0], a, err)) return false;
                 code.emit8(0x50);
@@ -3780,7 +3780,13 @@ private:
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2);
                 code.emit8(0x5E);
                 code.emit8(0x5F);
-                code.emitRel32Call(stubs.strReplace);
+                if (fn == "replaceFirst") {
+                    code.emitRel32Call(stubs.strReplaceFirst);
+                } else if (fn == "replaceLast") {
+                    code.emitRel32Call(stubs.strReplaceLast);
+                } else {
+                    code.emitRel32Call(stubs.strReplace);
+                }
                 outKind = ValKind::STRING;
                 return true;
             }
