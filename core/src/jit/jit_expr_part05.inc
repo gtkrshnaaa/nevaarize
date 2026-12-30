@@ -287,6 +287,54 @@
                     emitXorReg(buf, operand.typeReg);
                     break;
                 }
+
+                case UnaryOp::ADDR_OF: {
+                    // For local identifier x: if runtime value is already a STRUCT_INSTANCE (7),
+                    // pass its heap pointer directly (zero double-indirection for &buf / v.field);
+                    // otherwise return native stack address &slot ([rbp + slot]) for in-place *p = val.
+                    if (node.left != INVALID_NODE && ast.get(node.left).type == NodeType::IDENTIFIER) {
+                        const std::string& nm = ast.get(node.left).name;
+                        auto lit = variables.find(nm);
+                        if (lit != variables.end()) {
+                            bool valHigh = static_cast<uint8_t>(operand.valueReg) >= 8;
+                            uint8_t vc = static_cast<uint8_t>(operand.valueReg) & 7;
+                            emitLoadDisp32(buf, operand.typeReg, X64Reg::RBP, lit->second.stackOffset + 8);
+                            emitCmpRegImm32SignExt(buf, operand.typeReg, static_cast<int32_t>(nevaarize::ValueType::STRUCT_INSTANCE));
+                            buf.emit8(0x0F); buf.emit8(0x85);
+                            size_t jStackAddr = buf.getOffset(); buf.emit32(0);
+                            emitLoadDisp32(buf, operand.valueReg, X64Reg::RBP, lit->second.stackOffset);
+                            buf.emit8(0xE9);
+                            size_t jDoneAddr = buf.getOffset(); buf.emit32(0);
+                            buf.patch32(jStackAddr, static_cast<uint32_t>(buf.getOffset() - (jStackAddr + 4)));
+                            buf.emit8(0x48 | (valHigh ? 0x04 : 0));
+                            buf.emit8(0x8D);
+                            buf.emit8(static_cast<uint8_t>(0x85 | (vc << 3)));
+                            buf.emit32(static_cast<uint32_t>(lit->second.stackOffset));
+                            emitXorReg(buf, operand.typeReg);
+                            buf.patch32(jDoneAddr, static_cast<uint32_t>(buf.getOffset() - (jDoneAddr + 4)));
+                            break;
+                        }
+                    }
+                    // Fallback: leave pointer address in operand.valueReg
+                    emitXorReg(buf, operand.typeReg);
+                    break;
+                }
+
+                case UnaryOp::DEREF: {
+                    // Load value = [ptr], type = [ptr + 8]
+                    uint8_t vc = static_cast<uint8_t>(operand.valueReg);
+                    uint8_t tc = static_cast<uint8_t>(operand.typeReg);
+                    bool vHi = vc >= 8;
+                    bool tHi = tc >= 8;
+                    buf.emit8(0x48 | (tHi ? 0x04 : 0) | (vHi ? 0x01 : 0));
+                    buf.emit8(0x8B);
+                    buf.emit8(static_cast<uint8_t>(0x40 | ((tc & 7) << 3) | (vc & 7)));
+                    buf.emit8(8);
+                    buf.emit8(0x48 | (vHi ? 0x05 : 0));
+                    buf.emit8(0x8B);
+                    buf.emit8(static_cast<uint8_t>(((vc & 7) << 3) | (vc & 7)));
+                    break;
+                }
             }
             
             return result;

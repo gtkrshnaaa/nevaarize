@@ -441,6 +441,32 @@ extern "C" JITArrayGetResult jit_string_index_get(void* strPtr, int64_t index) {
     return {reinterpret_cast<int64_t>(jit_string_char_at(strPtr, index)), static_cast<int64_t>(nevaarize::ValueType::STRING)};
 }
 
+namespace {
+thread_local std::vector<void*> jitPtrFreeList;
+}
+
+// GC-bypassing 16-byte cell allocator: [0]=value qword, [8]=type tag qword
+extern "C" void* jit_ptr_alloc() {
+    if (!jitPtrFreeList.empty()) {
+        void* cell = jitPtrFreeList.back();
+        jitPtrFreeList.pop_back();
+        std::memset(cell, 0, 16);
+        return cell;
+    }
+    void* cell = std::calloc(1, 16);
+    if (!cell) jit_raise_runtime_error("Out of memory allocating smart pointer cell");
+    return cell;
+}
+
+extern "C" void jit_ptr_free(void* cell) {
+    if (!cell) return;
+    if (jitPtrFreeList.size() < 4096) {
+        jitPtrFreeList.push_back(cell);
+    } else {
+        std::free(cell);
+    }
+}
+
 extern "C" JITArrayGetResult jit_index_get_typed(void* container, int64_t containerType, int64_t key, int64_t keyType) {
     if (containerType == static_cast<int64_t>(nevaarize::ValueType::STRING)) {
         if (keyType != 0) jit_raise_index_access_error();

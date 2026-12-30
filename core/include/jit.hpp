@@ -253,6 +253,7 @@ private:
     // Compile-time type tracking for optimization
     std::unordered_set<std::string> knownIntVars;
     std::unordered_set<std::string> knownNonNegVars;
+    std::unordered_set<std::string> jitOwnedPtrVars;
     std::unordered_set<std::string> knownPositiveVars;
     std::unordered_set<std::string> knownArrayVars;
     std::unordered_set<std::string> knownIntArrayVars;

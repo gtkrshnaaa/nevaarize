@@ -426,6 +426,33 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x49); code.emit8(0x89); code.emit8(0x13);         // mov [r11], rdx
     code.emit8(0xC3);                                             // ret
 
+    // ptrAlloc() -> rax=16B owned cell from userspace freelist (kElfBssAddr + 0x2080) or bump slab
+    // Cell layout: [0]=payload qword, [8]=next freelist link (when free)
+    stubs.ptrAlloc = code.offset();
+    code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2080ULL); // r11 = &freeHead
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x03);                     // rax = freeHead
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);                     // test rax, rax
+    code.emit8(0x0F); code.emit8(0x84); size_t jPaMiss = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x48); code.emit8(8);      // rcx = [rax+8] (next)
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0x0B);                     // freeHead = next
+    code.emit8(0x48); code.emit8(0xC7); code.emit8(0x00); code.emit32(0);     // [rax] = 0
+    code.emit8(0xC3);
+    code.patchRel32(jPaMiss, code.offset());
+    code.emit8(0xBF); code.emit32(16);
+    code.emit8(0xE9); size_t jPaTail = code.offset(); code.emit32(0);
+    code.patchRel32(jPaTail, stubs.allocBytes);
+
+    // ptrFree(rdi=cell) -> push cell onto userspace freelist (O(1), zero syscall)
+    stubs.ptrFree = code.offset();
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xFF);                     // test rdi, rdi
+    code.emit8(0x0F); code.emit8(0x84); size_t jPfNull = code.offset(); code.emit32(0);
+    code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2080ULL); // r11 = &freeHead
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x03);                     // rax = freeHead
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0x47); code.emit8(8);      // [rdi+8] = old head
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0x3B);                     // freeHead = rdi
+    code.patchRel32(jPfNull, code.offset());
+    code.emit8(0xC3);
+
     // printStr(rdi=StrObj*) -> SYS_write(1, s->ptr, s->len)
     stubs.printStr = code.offset();
     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x77); code.emit8(8); // mov rsi, [rdi+8] (len)

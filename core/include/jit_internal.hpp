@@ -599,6 +599,8 @@ extern "C" void* jit_string_replace_last(void* strPtr, void* oldPtr, void* newPt
 extern "C" void* jit_string_substring(void* strPtr, int64_t start, int64_t length);
 extern "C" void* jit_string_char_at(void* strPtr, int64_t index);
 extern "C" JITArrayGetResult jit_string_index_get(void* strPtr, int64_t index);
+extern "C" void* jit_ptr_alloc();
+extern "C" void jit_ptr_free(void* cell);
 extern "C" int64_t jit_string_char_code_at(void* strPtr, int64_t index);
 extern "C" int64_t jit_string_eq(void* strPtr1, void* strPtr2);
 extern "C" int64_t jit_string_contains(void* strPtr, void* subPtr);

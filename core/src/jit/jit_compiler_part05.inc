@@ -487,6 +487,7 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
             case NodeType::IDENTIFIER:
                 return std::find(allowedNames.begin(), allowedNames.end(), en.name) != allowedNames.end();
             case NodeType::UNARY_OP:
+                if (en.unaryOp == UnaryOp::ADDR_OF || en.unaryOp == UnaryOp::DEREF) return false;
                 return scanPureScalarExpr(calleeAst, en.left, allowedNames, visiting, budget);
             case NodeType::MEMBER_ACCESS:
                 return scanPureScalarExpr(calleeAst, en.left, allowedNames, visiting, budget);

@@ -35,6 +35,51 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
         case NodeType::THROW_STMT:
             compileThrow(ast, idx);
             break;
+
+        case NodeType::DEREF_ASSIGN: {
+            CodeBuffer& buf = codegen.getCode();
+            JITValue ptrVal = compileExpr(ast, node.left);
+            int32_t ptrSlot = allocateStackSlot();
+            emitStoreDisp32(buf, X64Reg::RBP, ptrSlot, ptrVal.valueReg);
+            freeReg(ptrVal.valueReg);
+            freeReg(ptrVal.typeReg);
+            JITValue rhsVal = compileExpr(ast, node.right);
+            X64Reg pReg = allocateReg();
+            emitLoadDisp32(buf, pReg, X64Reg::RBP, ptrSlot);
+            uint8_t pc = static_cast<uint8_t>(pReg);
+            uint8_t vc = static_cast<uint8_t>(rhsVal.valueReg);
+            uint8_t tc = static_cast<uint8_t>(rhsVal.typeReg);
+            bool pHi = pc >= 8;
+            bool vHi = vc >= 8;
+            bool tHi = tc >= 8;
+            // mov [pReg], rhsVal.valueReg
+            buf.emit8(0x48 | (vHi ? 0x04 : 0) | (pHi ? 0x01 : 0));
+            buf.emit8(0x89);
+            if ((pc & 7) == 5) {
+                buf.emit8(static_cast<uint8_t>(0x40 | ((vc & 7) << 3) | 5));
+                buf.emit8(0);
+            } else if ((pc & 7) == 4) {
+                buf.emit8(static_cast<uint8_t>(((vc & 7) << 3) | 4));
+                buf.emit8(0x24);
+            } else {
+                buf.emit8(static_cast<uint8_t>(((vc & 7) << 3) | (pc & 7)));
+            }
+            // mov [pReg + 8], rhsVal.typeReg
+            buf.emit8(0x48 | (tHi ? 0x04 : 0) | (pHi ? 0x01 : 0));
+            buf.emit8(0x89);
+            if ((pc & 7) == 4) {
+                buf.emit8(static_cast<uint8_t>(0x44 | ((tc & 7) << 3)));
+                buf.emit8(0x24);
+                buf.emit8(8);
+            } else {
+                buf.emit8(static_cast<uint8_t>(0x40 | ((tc & 7) << 3) | (pc & 7)));
+                buf.emit8(8);
+            }
+            freeReg(pReg);
+            freeReg(rhsVal.valueReg);
+            freeReg(rhsVal.typeReg);
+            break;
+        }
             
         case NodeType::INDEX_ASSIGN: {
             // map/array[idx] = value

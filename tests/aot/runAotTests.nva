@@ -365,8 +365,26 @@ function main(): void {
     sys.writeAtomic(s46, src46)
     checkTrueAot(bin, s46, o46, "parity_regression_b17", exp46)
 
+    s47 = sys.join(workDir, "g017_pointers.nva")
+    o47 = sys.join(workDir, "g017_pointers")
+    src47 = "struct Buffer {\n    size: int\n    label: string\n}\n"
+    src47 = src47 + "function makeBuffer(size: int): *Buffer {\n    p: *Buffer = Buffer(size, \"packet\")\n    return p\n}\n"
+    src47 = src47 + "function inspect(v: &Buffer): int { return v.size }\n"
+    src47 = src47 + "function consume(b: *Buffer): int {\n    if (b.size <= 0) { return 0 }\n    return b.size\n}\n"
+    src47 = src47 + "function addOne(n: &int): void { *n = *n + 1 }\n"
+    src47 = src47 + "function cycle(n: int): int {\n    p: *int = n\n    return *p\n}\n"
+    src47 = src47 + "function main(): void {\n"
+    src47 = src47 + "    buf: *Buffer = makeBuffer(256)\n"
+    src47 = src47 + "    print(str(inspect(&buf)) + \" \" + buf.label + \" \" + str(consume(buf)))\n"
+    src47 = src47 + "    x = 10\n    addOne(&x)\n    print(x)\n"
+    src47 = src47 + "    sum = 0\n    for (i in Range(0, 10000)) { sum = sum + cycle(i) }\n    print(sum)\n"
+    src47 = src47 + "}\nmain()\n"
+    exp47 = "256 packet 256\n11\n49995000"
+    sys.writeAtomic(s47, src47)
+    checkTrueAot(bin, s47, o47, "g017_smart_hybrid_pointers", exp47)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 46/46")
+    print("[SUMMARY] G011/G012 true AOT suite: 47/47")
 }
 
 main()

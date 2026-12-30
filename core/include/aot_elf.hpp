@@ -99,6 +99,8 @@ struct RuntimeStubs {
     size_t printSpace = 0;    // no args
     size_t exitZero = 0;      // no args
     size_t allocBytes = 0;    // rdi=size -> rax=ptr (16-byte aligned, SYS_mmap bump)
+    size_t ptrAlloc = 0;      // no args -> rax=16B cell from freelist or allocBytes
+    size_t ptrFree = 0;       // rdi=cell -> push onto userspace freelist (O(1), zero syscall)
     size_t printStr = 0;      // rdi=StrObj* {ptr, len}
     size_t strConcat = 0;     // rdi=StrObj* a, rsi=StrObj* b -> rax=StrObj*
     size_t strEq = 0;         // rdi=StrObj* a, rsi=StrObj* b -> rax=0/1

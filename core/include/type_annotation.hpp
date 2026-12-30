@@ -39,7 +39,9 @@ enum class TypeKind : uint8_t {
     BYTE,
     RESULT,
     TUPLE,
-    ENUM
+    ENUM,
+    PTR,
+    REF
 };
 
 struct TypeExpr {
@@ -64,6 +66,14 @@ struct TypeExpr {
 
     bool isNumericKind() const {
         return isIntegerKind() || isFloatKind();
+    }
+
+    bool isPointerKind() const {
+        return kind == TypeKind::PTR;
+    }
+
+    bool isBorrowKind() const {
+        return kind == TypeKind::REF;
     }
 
     bool operator==(const TypeExpr& other) const = default;
@@ -109,6 +119,12 @@ struct TypeExpr {
                 base += ")";
                 break;
             }
+            case TypeKind::PTR:
+                base = (args.size() == 1) ? ("*" + args[0].toString()) : "*?";
+                break;
+            case TypeKind::REF:
+                base = (args.size() == 1) ? ("&" + args[0].toString()) : "&?";
+                break;
             case TypeKind::FUNC: {
                 base = "(";
                 if (!args.empty()) {

@@ -136,6 +136,39 @@ void JIT::compileReturn(const AST& ast, NodeIndex idx) {
         buf.emit8(0xD2);
     }
 
+    // G017: Deterministic auto-free for still-owned GC-bypassing *T cells on return
+    if (!jitOwnedPtrVars.empty()) {
+        std::string skipName;
+        if (node.left != INVALID_NODE && ast.get(node.left).type == NodeType::IDENTIFIER) {
+            skipName = ast.get(node.left).name;
+        }
+        buf.emit8(0x50); // push rax (return value)
+        buf.emit8(0x52); // push rdx (return type)
+        for (const std::string& nm : jitOwnedPtrVars) {
+            if (nm == skipName) continue;
+            auto vit = variables.find(nm);
+            if (vit == variables.end() || vit->second.isXMMRegister) continue;
+            buf.emit8(0x53);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+            if (vit->second.isRegister) {
+                uint8_t src = static_cast<uint8_t>(vit->second.reg);
+                buf.emit8(0x48 | (src >= 8 ? 0x04 : 0));
+                buf.emit8(0x89);
+                buf.emit8(static_cast<uint8_t>(0xC7 | ((src & 7) << 3))); // mov rdi, src
+            } else {
+                emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, vit->second.stackOffset);
+            }
+            buf.emit8(0x48); buf.emit8(0xB8);
+            buf.emit64(reinterpret_cast<uint64_t>(jit_ptr_free));
+            buf.emit8(0xFF); buf.emit8(0xD0);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
+            buf.emit8(0x5B);
+        }
+        buf.emit8(0x5A); // pop rdx
+        buf.emit8(0x58); // pop rax
+    }
+
     if (!activeFinallyBlocks.empty()) {
         int32_t retValSlot = allocateStackSlot();
         int32_t retTypeSlot = allocateStackSlot();

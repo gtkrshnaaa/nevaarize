@@ -252,6 +252,7 @@ bool JIT::isStaticInt(const AST& ast, NodeIndex idx) const {
         }
         case NodeType::UNARY_OP:
             if (node.unaryOp == UnaryOp::NOT || node.unaryOp == UnaryOp::BIT_NOT) return true;
+            if (node.unaryOp == UnaryOp::ADDR_OF || node.unaryOp == UnaryOp::DEREF) return false;
             return isStaticInt(ast, node.left);
         case NodeType::CALL: {
             if (node.left == INVALID_NODE) return false;
@@ -293,7 +294,8 @@ bool JIT::isStaticNonNegative(const AST& ast, NodeIndex idx) const {
             return knownNonNegVars.count(node.name) > 0;
         case NodeType::UNARY_OP:
             if (node.unaryOp == UnaryOp::NOT) return true;
-            if (node.unaryOp == UnaryOp::BIT_NOT || node.unaryOp == UnaryOp::NEG) return false;
+            if (node.unaryOp == UnaryOp::BIT_NOT || node.unaryOp == UnaryOp::NEG ||
+                node.unaryOp == UnaryOp::ADDR_OF || node.unaryOp == UnaryOp::DEREF) return false;
             return isStaticNonNegative(ast, node.left);
         case NodeType::BINARY_OP:
             switch (node.binaryOp) {

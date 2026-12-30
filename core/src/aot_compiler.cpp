@@ -305,6 +305,9 @@ public:
 
 private:
     bool isSupportedType(const TypeExpr& t) const {
+        if (t.kind == TypeKind::PTR || t.kind == TypeKind::REF) {
+            return t.args.empty() || isSupportedType(t.args[0]);
+        }
         if (t.kind == TypeKind::ARRAY) {
             return t.args.empty() || isSupportedType(t.args[0]);
         }
@@ -440,6 +443,8 @@ private:
                 return checkNode(ast, n.left) && checkNode(ast, n.right);
             case NodeType::INDEX_ASSIGN:
                 return checkNode(ast, n.left) && checkNode(ast, n.right) && checkNode(ast, n.extra);
+            case NodeType::DEREF_ASSIGN:
+                return checkNode(ast, n.left) && checkNode(ast, n.right);
             case NodeType::UNARY_OP:
                 return checkNode(ast, n.left);
             case NodeType::BINARY_OP:
@@ -582,6 +587,9 @@ public:
                 }
                 sig.ret = fn.hasTypeAnnotations ? typeExprToKind(fn.declaredType) : ValKind::INT;
                 sig.retElem = fn.hasTypeAnnotations ? typeExprElemKind(fn.declaredType) : ValKind::INT;
+                if (fn.hasTypeAnnotations && fn.declaredType.kind == TypeKind::PTR) {
+                    fnReturnPtrs_.insert(fn.name);
+                }
                 fnSigs[fn.name] = sig;
                 funcs.push_back(ch);
             } else {
@@ -715,6 +723,23 @@ public:
             locals_ = &fnLocals;
             kinds_ = &fnKinds;
             elems_ = &fnElems;
+            ownedPtrVars_.clear();
+            ptrVars_.clear();
+            ptrInnerKinds_.clear();
+            for (size_t i = 0; i < fn.paramNames.size(); ++i) {
+                if (i < fn.paramTypes.size()) {
+                    const TypeExpr& pt = fn.paramTypes[i];
+                    if (pt.kind == TypeKind::PTR || pt.kind == TypeKind::REF) {
+                        ptrVars_.insert(fn.paramNames[i]);
+                        if (!pt.args.empty()) {
+                            ptrInnerKinds_[fn.paramNames[i]] = typeExprToValKind(pt.args[0]);
+                        }
+                        if (pt.kind == TypeKind::PTR) {
+                            ownedPtrVars_.insert(fn.paramNames[i]);
+                        }
+                    }
+                }
+            }
             forLimSlots_.clear();
             forIdxSlots_.clear();
             forDepth_ = 0;
@@ -726,6 +751,7 @@ public:
             } else {
                 code.emit8(0x31); code.emit8(0xC0);
             }
+            emitAutoFreeOwned("");
             code.emit8(0x48); code.emit8(0x89); code.emit8(0xEC);
             code.emit8(0x5D);
             code.emit8(0xC3);
@@ -791,6 +817,34 @@ private:
     std::vector<std::vector<size_t>> continuePatches_;
     std::vector<size_t> continueTargets_;
     std::unordered_set<std::string> catchVars_;
+    std::unordered_set<std::string> ownedPtrVars_;
+    std::unordered_set<std::string> ptrVars_;
+    std::unordered_set<std::string> fnReturnPtrs_;
+    std::unordered_map<std::string, ValKind> ptrInnerKinds_;
+
+    static ValKind typeExprToValKind(const TypeExpr& t) {
+        if (t.kind == TypeKind::FLOAT || t.kind == TypeKind::F32) return ValKind::FLOAT;
+        if (t.kind == TypeKind::STRING) return ValKind::STRING;
+        if (t.kind == TypeKind::BOOL) return ValKind::BOOL;
+        if (t.kind == TypeKind::ARRAY || t.kind == TypeKind::TUPLE || t.kind == TypeKind::ENUM) return ValKind::ARRAY;
+        if (t.kind == TypeKind::MAP) return ValKind::MAP;
+        if (t.kind == TypeKind::STRUCT) return ValKind::STRUCT;
+        return ValKind::INT;
+    }
+
+    void emitAutoFreeOwned(const std::string& skipVar) {
+        if (ownedPtrVars_.empty()) return;
+        code.emit8(0x50); // save return value rax
+        for (const std::string& name : ownedPtrVars_) {
+            if (name == skipVar) continue;
+            auto lit = locals_->find(name);
+            if (lit == locals_->end()) continue;
+            emitLoadSlot(lit->second);
+            code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7); // rdi = cell
+            code.emitRel32Call(stubs.ptrFree);
+        }
+        code.emit8(0x58); // restore return value rax
+    }
     std::vector<int32_t> forLimSlots_;
     std::vector<int32_t> forIdxSlots_;
     int32_t forDepth_ = 0;
@@ -1426,6 +1480,10 @@ private:
                 }
                 ValKind bk = ValKind::INT;
                 if (!emitExpr(ast, n.left, bk, err)) return false;
+                if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER &&
+                    ptrVars_.count(ast.get(n.left).name) > 0) {
+                    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x00); // auto-deref *Struct / &Struct
+                }
                 if (n.name == "length" || n.name == "len" || n.name == "Len") {
                     if (bk == ValKind::STRING) {
                         code.emit8(0x48); code.emit8(0x8B); code.emit8(0x40); code.emit8(8);
@@ -1580,6 +1638,43 @@ private:
                 return false;
             }
             case NodeType::UNARY_OP: {
+                if (n.unaryOp == UnaryOp::ADDR_OF) {
+                    if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER) {
+                        const std::string& targetName = ast.get(n.left).name;
+                        auto lit = locals_->find(targetName);
+                        if (lit != locals_->end()) {
+                            if (ptrVars_.count(targetName) > 0) {
+                                emitLoadSlot(lit->second); // borrowing *T yields &T directly
+                            } else {
+                                // Native stack address: lea rax, [rbp + slot]
+                                code.emit8(0x48); code.emit8(0x8D); code.emit8(0x85);
+                                code.emit32(static_cast<uint32_t>(lit->second));
+                            }
+                            outKind = ValKind::INT;
+                            return true;
+                        }
+                    }
+                    ValKind k = ValKind::INT;
+                    if (!emitExpr(ast, n.left, k, err)) return false;
+                    code.emit8(0x50);
+                    code.emitRel32Call(stubs.ptrAlloc);
+                    code.emit8(0x59);
+                    code.emit8(0x48); code.emit8(0x89); code.emit8(0x08); // [cell] = val
+                    outKind = ValKind::INT;
+                    return true;
+                }
+                if (n.unaryOp == UnaryOp::DEREF) {
+                    ValKind k = ValKind::INT;
+                    if (!emitExpr(ast, n.left, k, err)) return false;
+                    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x00); // mov rax, [rax]
+                    if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER) {
+                        auto ik = ptrInnerKinds_.find(ast.get(n.left).name);
+                        outKind = (ik != ptrInnerKinds_.end()) ? ik->second : ValKind::INT;
+                    } else {
+                        outKind = ValKind::INT;
+                    }
+                    return true;
+                }
                 ValKind k = ValKind::INT;
                 if (!emitExpr(ast, n.left, k, err)) return false;
                 if (n.unaryOp == UnaryOp::NEG) {
@@ -5086,6 +5181,33 @@ private:
             case NodeType::VAR_ASSIGN: {
                 ValKind k = ValKind::INT;
                 if (!emitExpr(ast, n.left, k, err)) return false;
+                const bool isPtrDecl = n.hasTypeAnnotations && n.declaredType.kind == TypeKind::PTR;
+                const bool isRefDecl = n.hasTypeAnnotations && n.declaredType.kind == TypeKind::REF;
+                if (isPtrDecl) {
+                    const ASTNode& rhsN = ast.get(n.left);
+                    const bool rhsIsPtrVar = (rhsN.type == NodeType::IDENTIFIER && ptrVars_.count(rhsN.name) > 0);
+                    const bool rhsIsPtrCall = (rhsN.type == NodeType::CALL && rhsN.left != INVALID_NODE &&
+                                               ast.get(rhsN.left).type == NodeType::IDENTIFIER &&
+                                               fnReturnPtrs_.count(ast.get(rhsN.left).name) > 0);
+                    if (!rhsIsPtrVar && !rhsIsPtrCall) {
+                        code.emit8(0x50);
+                        code.emitRel32Call(stubs.ptrAlloc);
+                        code.emit8(0x59);
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0x08); // [cell] = val
+                    } else if (rhsIsPtrVar) {
+                        ownedPtrVars_.erase(rhsN.name); // move ownership
+                    }
+                    ptrVars_.insert(n.name);
+                    ownedPtrVars_.insert(n.name);
+                    if (!n.declaredType.args.empty()) {
+                        ptrInnerKinds_[n.name] = typeExprToValKind(n.declaredType.args[0]);
+                    }
+                } else if (isRefDecl) {
+                    ptrVars_.insert(n.name);
+                    if (!n.declaredType.args.empty()) {
+                        ptrInnerKinds_[n.name] = typeExprToValKind(n.declaredType.args[0]);
+                    }
+                }
                 auto kit = kinds_->find(n.name);
                 ValKind targetKind = (kit != kinds_->end()) ? kit->second : k;
                 if (targetKind == ValKind::FLOAT && k != ValKind::FLOAT) {
@@ -5128,9 +5250,22 @@ private:
                 }
                 return true;
             }
+            case NodeType::DEREF_ASSIGN: {
+                ValKind pk = ValKind::INT, vk = ValKind::INT;
+                if (!emitExpr(ast, n.left, pk, err)) return false;
+                code.emit8(0x50); // push ptr
+                if (!emitExpr(ast, n.right, vk, err)) return false;
+                code.emit8(0x59); // pop rcx = ptr
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0x01); // mov [rcx], rax
+                return true;
+            }
             case NodeType::MEMBER_ASSIGN: {
                 ValKind bk = ValKind::INT, vk = ValKind::INT;
                 if (!emitExpr(ast, n.left, bk, err)) return false;
+                if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER &&
+                    ptrVars_.count(ast.get(n.left).name) > 0) {
+                    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x00); // auto-deref *Struct / &Struct
+                }
                 code.emit8(0x50); // push structPtr
                 if (!emitExpr(ast, n.right, vk, err)) return false;
                 code.emit8(0x59); // pop rcx = structPtr
@@ -5139,8 +5274,12 @@ private:
                 code.emit32(static_cast<uint32_t>(fIdx * 8));
                 return true;
             }
-            case NodeType::RETURN_STMT:
+            case NodeType::RETURN_STMT: {
+                std::string skipOwned;
                 if (n.left != INVALID_NODE) {
+                    if (ast.get(n.left).type == NodeType::IDENTIFIER) {
+                        skipOwned = ast.get(n.left).name;
+                    }
                     ValKind k = ValKind::INT;
                     if (!emitExpr(ast, n.left, k, err)) return false;
                     if (curRetKind_ == ValKind::FLOAT) {
@@ -5153,10 +5292,12 @@ private:
                         code.emit8(0x31); code.emit8(0xC0);
                     }
                 }
+                emitAutoFreeOwned(skipOwned);
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xEC);
                 code.emit8(0x5D);
                 code.emit8(0xC3);
                 return true;
+            }
             case NodeType::IF_STMT: {
                 ValKind ck = ValKind::INT;
                 if (!emitExpr(ast, n.left, ck, err)) return false;

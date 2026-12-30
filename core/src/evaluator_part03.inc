@@ -432,17 +432,34 @@ Value Evaluator::evalCall(const AST& ast, const ASTNode& node, const std::shared
 
     Value fnVal = env->get(fnName);
     std::vector<Value> args;
+    std::vector<std::pair<std::string, Value>> borrowWriteBacks;
     args.reserve(node.children.size());
     for (NodeIndex argIdx : node.children) {
-        args.push_back(evaluateExpression(ast, argIdx, env));
+        const ASTNode& argNode = ast.get(argIdx);
+        if (argNode.type == NodeType::UNARY_OP && argNode.unaryOp == UnaryOp::ADDR_OF &&
+            argNode.left != INVALID_NODE && ast.get(argNode.left).type == NodeType::IDENTIFIER) {
+            const std::string& targetName = ast.get(argNode.left).name;
+            Value cell = Value::fromArray({env->get(targetName)});
+            borrowWriteBacks.emplace_back(targetName, cell);
+            args.push_back(std::move(cell));
+        } else {
+            args.push_back(evaluateExpression(ast, argIdx, env));
+        }
     }
+    Value callRet = Value::nil();
     if (fnVal.isFunction() && fnVal.funcVal) {
-        return invokeFunction(*fnVal.funcVal, args);
+        callRet = invokeFunction(*fnVal.funcVal, args);
+    } else if (fnVal.isNative() && fnVal.nativeVal) {
+        callRet = (*fnVal.nativeVal)(*this, args);
+    } else {
+        throw RuntimeError("Attempted to call non-callable value: " + fnName);
     }
-    if (fnVal.isNative() && fnVal.nativeVal) {
-        return (*fnVal.nativeVal)(*this, args);
+    for (const auto& [targetName, cell] : borrowWriteBacks) {
+        if (cell.isArray() && cell.arrayVal && !cell.arrayVal->empty()) {
+            env->set(targetName, (*cell.arrayVal)[0]);
+        }
     }
-    throw RuntimeError("Attempted to call non-callable value: " + fnName);
+    return callRet;
 }
 
 Value Evaluator::evaluateExpression(const AST& ast, NodeIndex idx, const std::shared_ptr<Environment>& env) {
@@ -471,8 +488,19 @@ Value Evaluator::evaluateExpression(const AST& ast, NodeIndex idx, const std::sh
                 activeGlobalReads.back().insert(node.name);
             }
             return env->get(node.name);
-        case NodeType::UNARY_OP:
+        case NodeType::UNARY_OP: {
+            if (node.unaryOp == UnaryOp::ADDR_OF) {
+                return Value::fromArray({evaluateExpression(ast, node.left, env)});
+            }
+            if (node.unaryOp == UnaryOp::DEREF) {
+                Value ptr = evaluateExpression(ast, node.left, env);
+                if (ptr.isArray() && ptr.arrayVal && !ptr.arrayVal->empty()) {
+                    return (*ptr.arrayVal)[0];
+                }
+                return ptr;
+            }
             return evalUnary(node.unaryOp, evaluateExpression(ast, node.left, env));
+        }
         case NodeType::BINARY_OP: {
             if (node.binaryOp == BinaryOp::AND) {
                 Value l = evaluateExpression(ast, node.left, env);
@@ -546,6 +574,10 @@ Value Evaluator::evaluateExpression(const AST& ast, NodeIndex idx, const std::sh
             if (node.name == "length" && obj.isArray() && obj.arrayVal) {
                 return Value::fromInt(static_cast<int64_t>(obj.arrayVal->size()));
             }
+            while (obj.isArray() && obj.arrayVal && obj.arrayVal->size() == 1 &&
+                   ((*obj.arrayVal)[0].isStruct() || (*obj.arrayVal)[0].isArray())) {
+                obj = (*obj.arrayVal)[0];
+            }
             if (!obj.isStruct() || !obj.structVal) {
                 throw RuntimeError("Member access requires struct instance for field: " + node.name);
             }
@@ -565,6 +597,10 @@ Value Evaluator::evaluateExpression(const AST& ast, NodeIndex idx, const std::sh
 void Evaluator::assignMember(const AST& ast, const ASTNode& node, const Value& rhs,
                              const std::shared_ptr<Environment>& env) {
     Value obj = evaluateExpression(ast, node.left, env);
+    while (obj.isArray() && obj.arrayVal && obj.arrayVal->size() == 1 &&
+           ((*obj.arrayVal)[0].isStruct() || (*obj.arrayVal)[0].isArray())) {
+        obj = (*obj.arrayVal)[0];
+    }
     if (!obj.isStruct() || !obj.structVal) {
         throw RuntimeError("Member assignment requires struct instance");
     }
@@ -651,7 +687,15 @@ void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::share
                     case TypeKind::TASK: ok = true; break; // eval-oracle executes async eagerly
                     case TypeKind::FUNC: ok = (val.type == ValueType::FUNCTION); break;
                     case TypeKind::STRUCT: ok = (val.type == ValueType::STRUCT_INSTANCE); break;
+                    case TypeKind::PTR:
+                    case TypeKind::REF:
+                        ok = true;
+                        break;
                     default: break;
+                }
+                if (ok && node.declaredType.kind == TypeKind::PTR &&
+                    !(val.type == ValueType::ARRAY && val.arrayVal && val.arrayVal->size() == 1)) {
+                    val = Value::fromArray({std::move(val)});
                 }
                 if (!ok) {
                     throw ThrownValueSignal(
@@ -679,6 +723,16 @@ void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::share
         case NodeType::INDEX_ASSIGN:
             assignIndex(ast, node, evaluateExpression(ast, node.extra, env), env);
             break;
+
+        case NodeType::DEREF_ASSIGN: {
+            Value ptr = evaluateExpression(ast, node.left, env);
+            Value rhs = evaluateExpression(ast, node.right, env);
+            if (!ptr.isArray() || !ptr.arrayVal || ptr.arrayVal->empty()) {
+                throw RuntimeError("Cannot dereference non-pointer value in assignment");
+            }
+            (*ptr.arrayVal)[0] = std::move(rhs);
+            break;
+        }
 
         case NodeType::CALL:
             evalCall(ast, node, env);

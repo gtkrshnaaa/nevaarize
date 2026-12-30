@@ -83,15 +83,46 @@ void TypeChecker::addError(int32_t line, int32_t column, const std::string& mess
 
 void TypeChecker::pushScope() {
     scopes.emplace_back();
+    ownershipScopes.emplace_back();
 }
 
 void TypeChecker::popScope() {
     if (!scopes.empty()) scopes.pop_back();
+    if (!ownershipScopes.empty()) ownershipScopes.pop_back();
 }
 
 void TypeChecker::bindVar(const std::string& name, const TypeExpr& type) {
     if (scopes.empty()) pushScope();
     scopes.back()[name] = type;
+    ownershipScopes.back()[name] = OwnershipState::LIVE;
+}
+
+void TypeChecker::markMoved(const std::string& name) {
+    for (auto it = ownershipScopes.rbegin(); it != ownershipScopes.rend(); ++it) {
+        auto found = it->find(name);
+        if (found != it->end()) {
+            found->second = OwnershipState::MOVED;
+            return;
+        }
+    }
+}
+
+void TypeChecker::markLive(const std::string& name) {
+    for (auto it = ownershipScopes.rbegin(); it != ownershipScopes.rend(); ++it) {
+        auto found = it->find(name);
+        if (found != it->end()) {
+            found->second = OwnershipState::LIVE;
+            return;
+        }
+    }
+}
+
+bool TypeChecker::isMoved(const std::string& name) const {
+    for (auto it = ownershipScopes.rbegin(); it != ownershipScopes.rend(); ++it) {
+        auto found = it->find(name);
+        if (found != it->end()) return found->second == OwnershipState::MOVED;
+    }
+    return false;
 }
 
 TypeExpr TypeChecker::lookupVar(const std::string& name) const {
@@ -169,6 +200,18 @@ bool TypeChecker::validateTypeExpr(const TypeExpr& type, int32_t line, int32_t c
                 return false;
             }
             return validateTypeExpr(type.args[0], line, column);
+        case TypeKind::PTR:
+            if (type.args.size() != 1) {
+                addError(line, column, "pointer type requires exactly 1 target type", "type.invalidGenericArity");
+                return false;
+            }
+            return validateTypeExpr(type.args[0], line, column);
+        case TypeKind::REF:
+            if (type.args.size() != 1) {
+                addError(line, column, "borrow type requires exactly 1 target type", "type.invalidGenericArity");
+                return false;
+            }
+            return validateTypeExpr(type.args[0], line, column);
         case TypeKind::FUNC: {
             bool ok = true;
             for (const auto& arg : type.args) {
@@ -201,6 +244,19 @@ bool TypeChecker::isAssignable(const TypeExpr& target, const TypeExpr& source) c
     }
     if (target.kind == TypeKind::ENUM && source.kind == TypeKind::STRUCT) {
         return target.name == source.name;
+    }
+    if (target.kind == TypeKind::PTR && target.args.size() == 1) {
+        if (source.kind == TypeKind::PTR && source.args.size() == 1) {
+            return isAssignable(target.args[0], source.args[0]);
+        }
+        // Smart owned pointer auto-boxes a matching value expression (e.g. p: *Buffer = Buffer(...)).
+        return isAssignable(target.args[0], source);
+    }
+    if (target.kind == TypeKind::REF && target.args.size() == 1) {
+        if ((source.kind == TypeKind::REF || source.kind == TypeKind::PTR) && source.args.size() == 1) {
+            return isAssignable(target.args[0], source.args[0]);
+        }
+        return false;
     }
     if (target.kind == source.kind) {
         if (target.kind == TypeKind::STRUCT || target.kind == TypeKind::ENUM) {
@@ -504,10 +560,23 @@ void TypeChecker::checkNode(const AST& ast, NodeIndex idx) {
                              node.declaredType.toString() + "', got '" + rhs.toString() + "'",
                              "type.assignmentMismatch");
                 }
+                if (node.declaredType.kind != TypeKind::REF && node.left != INVALID_NODE) {
+                    const ASTNode& rhsNode = ast.get(node.left);
+                    if (rhsNode.type == NodeType::IDENTIFIER && rhs.kind == TypeKind::PTR && rhsNode.name != node.name) {
+                        markMoved(rhsNode.name);
+                    }
+                }
                 bindVar(node.name, node.declaredType);
             } else {
                 TypeExpr rhs = inferExpr(ast, node.left, nullptr);
+                if (node.left != INVALID_NODE) {
+                    const ASTNode& rhsNode = ast.get(node.left);
+                    if (rhsNode.type == NodeType::IDENTIFIER && rhs.kind == TypeKind::PTR && rhsNode.name != node.name) {
+                        markMoved(rhsNode.name);
+                    }
+                }
                 if (isVarDeclaredInCurrentOrOuter(node.name)) {
+                    markLive(node.name);
                     TypeExpr existing = lookupVar(node.name);
                     if (inTypedFunction || (existing.isSpecified() && existing.kind != TypeKind::ANY)) {
                         if (!isAssignable(existing, rhs)) {
@@ -527,6 +596,9 @@ void TypeChecker::checkNode(const AST& ast, NodeIndex idx) {
 
         case NodeType::MEMBER_ASSIGN: {
             TypeExpr objType = inferExpr(ast, node.left, nullptr);
+            if ((objType.kind == TypeKind::PTR || objType.kind == TypeKind::REF) && objType.args.size() == 1) {
+                objType = objType.args[0];
+            }
             TypeExpr valType = inferExpr(ast, node.right, nullptr);
             if (objType.kind == TypeKind::STRUCT) {
                 auto sit = structs.find(objType.name);
@@ -544,6 +616,24 @@ void TypeChecker::checkNode(const AST& ast, NodeIndex idx) {
                                  "type.assignmentMismatch");
                     }
                 }
+            }
+            return;
+        }
+
+        case NodeType::DEREF_ASSIGN: {
+            TypeExpr ptrType = inferExpr(ast, node.left, nullptr);
+            TypeExpr valType = inferExpr(ast, node.right, nullptr);
+            if ((ptrType.kind == TypeKind::PTR || ptrType.kind == TypeKind::REF) && ptrType.args.size() == 1) {
+                if (!isAssignable(ptrType.args[0], valType)) {
+                    addError(node.line, node.column,
+                             "Cannot assign '" + valType.toString() + "' through pointer to '" +
+                             ptrType.args[0].toString() + "'",
+                             "type.assignmentMismatch");
+                }
+            } else if (ptrType.isSpecified() && ptrType.kind != TypeKind::ANY) {
+                addError(node.line, node.column,
+                         "Cannot dereference non-pointer type '" + ptrType.toString() + "'",
+                         "mem.invalidDeref");
             }
             return;
         }
@@ -599,8 +689,27 @@ void TypeChecker::checkNode(const AST& ast, NodeIndex idx) {
                          "type.voidReturnValue");
                 return;
             }
+            if (node.left != INVALID_NODE) {
+                const ASTNode& retNode = ast.get(node.left);
+                if (retNode.type == NodeType::UNARY_OP && retNode.unaryOp == UnaryOp::ADDR_OF &&
+                    retNode.left != INVALID_NODE && ast.get(retNode.left).type == NodeType::IDENTIFIER) {
+                    const std::string& targetName = ast.get(retNode.left).name;
+                    if (isVarDeclaredInCurrentOrOuter(targetName)) {
+                        addError(node.line, node.column,
+                                 "Cannot return borrow of local variable '" + targetName +
+                                 "' (would dangle after function return)",
+                                 "mem.danglingBorrow");
+                    }
+                }
+            }
             TypeExpr retType = inferExpr(ast, node.left,
                                          currentHasExplicitReturn ? &currentExpectedReturn : nullptr);
+            if (node.left != INVALID_NODE) {
+                const ASTNode& retNode = ast.get(node.left);
+                if (retNode.type == NodeType::IDENTIFIER && retType.kind == TypeKind::PTR) {
+                    markMoved(retNode.name);
+                }
+            }
             if (currentHasExplicitReturn) {
                 if (!isAssignable(currentExpectedReturn, retType)) {
                     addError(node.line, node.column,
@@ -691,6 +800,11 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
             if (node.name == "nil") {
                 return makeType(TypeKind::NIL);
             }
+            if (isMoved(node.name)) {
+                addError(node.line, node.column,
+                         "Use of moved pointer '" + node.name + "' (ownership was transferred)",
+                         "mem.useAfterMove");
+            }
             TypeExpr vt = lookupVar(node.name);
             if (vt.isSpecified()) return vt;
             auto fit = functions.find(node.name);
@@ -720,6 +834,29 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
         }
 
         case NodeType::UNARY_OP: {
+            if (node.unaryOp == UnaryOp::ADDR_OF) {
+                TypeExpr target = inferExpr(ast, node.left, nullptr);
+                TypeExpr refType;
+                refType.kind = TypeKind::REF;
+                if ((target.kind == TypeKind::PTR || target.kind == TypeKind::REF) && target.args.size() == 1) {
+                    refType.args.push_back(target.args[0]);
+                } else {
+                    refType.args.push_back(target);
+                }
+                return refType;
+            }
+            if (node.unaryOp == UnaryOp::DEREF) {
+                TypeExpr op = inferExpr(ast, node.left, nullptr);
+                if ((op.kind == TypeKind::PTR || op.kind == TypeKind::REF) && op.args.size() == 1) {
+                    return op.args[0];
+                }
+                if (op.isSpecified() && op.kind != TypeKind::ANY) {
+                    addError(node.line, node.column,
+                             "Cannot dereference non-pointer type '" + op.toString() + "'",
+                             "mem.invalidDeref");
+                }
+                return makeType(TypeKind::ANY);
+            }
             TypeExpr op = inferExpr(ast, node.left, nullptr);
             if (node.unaryOp == UnaryOp::NOT) return makeType(TypeKind::BOOL);
             if (node.unaryOp == UnaryOp::BIT_NOT) {
@@ -934,6 +1071,9 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
                 }
             }
             TypeExpr obj = inferExpr(ast, node.left, nullptr);
+            if ((obj.kind == TypeKind::PTR || obj.kind == TypeKind::REF) && obj.args.size() == 1) {
+                obj = obj.args[0];
+            }
             if (obj.kind == TypeKind::STRUCT) {
                 auto sit = structs.find(obj.name);
                 if (sit != structs.end() && sit->second.isTyped) {
@@ -1096,6 +1236,12 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
                                              sig.paramTypes[i].toString() + "', got '" +
                                              atype.toString() + "'",
                                              "type.argMismatch");
+                                }
+                                if (sig.paramTypes[i].kind == TypeKind::PTR && atype.kind == TypeKind::PTR) {
+                                    const ASTNode& argNode = ast.get(node.children[i]);
+                                    if (argNode.type == NodeType::IDENTIFIER) {
+                                        markMoved(argNode.name);
+                                    }
                                 }
                             }
                         }

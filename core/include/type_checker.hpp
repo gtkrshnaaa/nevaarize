@@ -66,10 +66,16 @@ private:
         std::unordered_map<std::string, EnumVariantSig> variants;
     };
 
+    enum class OwnershipState : uint8_t {
+        LIVE,
+        MOVED
+    };
+
     std::unordered_map<std::string, FuncSig> functions;
     std::unordered_map<std::string, StructSig> structs;
     std::unordered_map<std::string, EnumSig> enums;
     std::vector<std::unordered_map<std::string, TypeExpr>> scopes;
+    std::vector<std::unordered_map<std::string, OwnershipState>> ownershipScopes;
     std::vector<TypeDiagnostic> diagnostics;
 
     bool inTypedFunction = false;
@@ -83,6 +89,9 @@ private:
     void bindVar(const std::string& name, const TypeExpr& type);
     TypeExpr lookupVar(const std::string& name) const;
     bool isVarDeclaredInCurrentOrOuter(const std::string& name) const;
+    void markMoved(const std::string& name);
+    void markLive(const std::string& name);
+    bool isMoved(const std::string& name) const;
 
     bool validateTypeExpr(const TypeExpr& type, int32_t line, int32_t column);
     bool isAssignable(const TypeExpr& target, const TypeExpr& source) const;

@@ -444,12 +444,67 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
     // Compile the value (returns pair: valueReg, typeReg)
     JITValue val = compileExpr(ast, node.left);
 
+    // G017: Box non-struct owned pointer bindings (*T) into GC-bypassing 16-byte freelist cells.
+    if (node.hasTypeAnnotations && node.declaredType.kind == TypeKind::PTR &&
+        node.declaredType.args.size() == 1 && node.declaredType.args[0].kind != TypeKind::STRUCT &&
+        node.left != INVALID_NODE) {
+        const ASTNode& rhsNode = ast.get(node.left);
+        bool rhsIsPtr = (rhsNode.type == NodeType::IDENTIFIER && jitOwnedPtrVars.count(rhsNode.name) > 0) ||
+                        (rhsNode.type == NodeType::UNARY_OP && rhsNode.unaryOp == UnaryOp::ADDR_OF);
+        if (!rhsIsPtr) {
+            const bool typeIsImplicitInt = (val.typeReg == X64Reg::RSP);
+            int32_t savedValSlot = allocateStackSlot();
+            int32_t savedTypeSlot = allocateStackSlot();
+            emitStoreDisp32(buf, X64Reg::RBP, savedValSlot, val.valueReg);
+            if (!typeIsImplicitInt) {
+                emitStoreDisp32(buf, X64Reg::RBP, savedTypeSlot, val.typeReg);
+            } else {
+                buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
+                buf.emit32(static_cast<uint32_t>(savedTypeSlot));
+                buf.emit32(0);
+            }
+            freeReg(val.valueReg);
+            if (!typeIsImplicitInt && val.typeReg != val.valueReg) freeReg(val.typeReg);
+            buf.emit8(0x53);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+            buf.emit8(0x48); buf.emit8(0xB8);
+            buf.emit64(reinterpret_cast<uint64_t>(jit_ptr_alloc));
+            buf.emit8(0xFF); buf.emit8(0xD0);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
+            buf.emit8(0x5B);
+            X64Reg cellReg = allocateReg();
+            X64Reg tmpReg = allocateReg();
+            uint8_t cc = static_cast<uint8_t>(cellReg);
+            uint8_t tc = static_cast<uint8_t>(tmpReg);
+            buf.emit8(0x48 | (cc >= 8 ? 0x01 : 0)); buf.emit8(0x89); buf.emit8(static_cast<uint8_t>(0xC0 | (cc & 7)));
+            emitLoadDisp32(buf, tmpReg, X64Reg::RBP, savedValSlot);
+            // mov [cellReg], tmpReg
+            buf.emit8(0x48 | (tc >= 8 ? 0x04 : 0) | (cc >= 8 ? 0x01 : 0));
+            buf.emit8(0x89);
+            if ((cc & 7) == 5) { buf.emit8(static_cast<uint8_t>(0x40 | ((tc & 7) << 3) | 5)); buf.emit8(0); }
+            else if ((cc & 7) == 4) { buf.emit8(static_cast<uint8_t>(((tc & 7) << 3) | 4)); buf.emit8(0x24); }
+            else { buf.emit8(static_cast<uint8_t>(((tc & 7) << 3) | (cc & 7))); }
+            emitLoadDisp32(buf, tmpReg, X64Reg::RBP, savedTypeSlot);
+            // mov [cellReg + 8], tmpReg
+            buf.emit8(0x48 | (tc >= 8 ? 0x04 : 0) | (cc >= 8 ? 0x01 : 0));
+            buf.emit8(0x89);
+            if ((cc & 7) == 4) { buf.emit8(static_cast<uint8_t>(0x44 | ((tc & 7) << 3))); buf.emit8(0x24); buf.emit8(8); }
+            else { buf.emit8(static_cast<uint8_t>(0x40 | ((tc & 7) << 3) | (cc & 7))); buf.emit8(8); }
+            emitXorReg(buf, tmpReg);
+            val.valueReg = cellReg;
+            val.typeReg = tmpReg;
+            jitOwnedPtrVars.insert(node.name);
+        }
+    }
+
     // G005/G006 Phase 3: checked runtime boundary on typed bindings receiving dynamic/any values.
     if (node.hasTypeAnnotations && node.declaredType.isSpecified() &&
         node.declaredType.kind != TypeKind::ANY && node.declaredType.kind != TypeKind::UNKNOWN &&
         !node.declaredType.nullable && node.declaredType.kind != TypeKind::VOID &&
         node.declaredType.kind != TypeKind::RESULT && node.declaredType.kind != TypeKind::TUPLE &&
-        node.declaredType.kind != TypeKind::ENUM) {
+        node.declaredType.kind != TypeKind::ENUM && node.declaredType.kind != TypeKind::PTR &&
+        node.declaredType.kind != TypeKind::REF) {
         bool provenSafe =
             (node.declaredType.isIntegerKind() && isStaticInt(ast, node.left)) ||
             (node.declaredType.isFloatKind() &&

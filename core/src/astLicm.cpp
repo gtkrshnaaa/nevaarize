@@ -104,7 +104,8 @@ bool analyzeLoopBody(const AST& ast, NodeIndex idx,
             mutatedVars.insert(n.name);
             return analyzeLoopBody(ast, n.left, pureFns, mutatedVars);
         case NodeType::MEMBER_ASSIGN:
-        case NodeType::INDEX_ASSIGN: {
+        case NodeType::INDEX_ASSIGN:
+        case NodeType::DEREF_ASSIGN: {
             if (n.left == INVALID_NODE || ast.get(n.left).type != NodeType::IDENTIFIER) return false;
             mutatedVars.insert(ast.get(n.left).name);
             return analyzeLoopBody(ast, n.right, pureFns, mutatedVars) &&

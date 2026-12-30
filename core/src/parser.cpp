@@ -786,6 +786,11 @@ NodeIndex Parser::assignmentOrExprStmt() {
             node.right = target.right;
             node.extra = value;
             return ast.addNode(std::move(node));
+        } else if (target.type == NodeType::UNARY_OP && target.unaryOp == UnaryOp::DEREF) {
+            ASTNode node(NodeType::DEREF_ASSIGN, target.line, target.column);
+            node.left = target.left;
+            node.right = value;
+            return ast.addNode(std::move(node));
         }
 
         error(previous(), "Invalid assignment target");
@@ -1012,7 +1017,8 @@ NodeIndex Parser::unary() {
         return INVALID_NODE;
     }
 
-    if (matchAny({TokenType::MINUS, TokenType::BANG, TokenType::NOT, TokenType::TILDE})) {
+    if (matchAny({TokenType::MINUS, TokenType::BANG, TokenType::NOT, TokenType::TILDE,
+                  TokenType::AMPERSAND, TokenType::STAR})) {
         Token op = previous();
         NodeIndex right = unary();
 
@@ -1021,6 +1027,10 @@ NodeIndex Parser::unary() {
             node.unaryOp = UnaryOp::NEG;
         } else if (op.type == TokenType::TILDE) {
             node.unaryOp = UnaryOp::BIT_NOT;
+        } else if (op.type == TokenType::AMPERSAND) {
+            node.unaryOp = UnaryOp::ADDR_OF;
+        } else if (op.type == TokenType::STAR) {
+            node.unaryOp = UnaryOp::DEREF;
         } else {
             node.unaryOp = UnaryOp::NOT;
         }
@@ -1217,7 +1227,21 @@ TypeExpr Parser::parseType(bool topLevel) {
         return result;
     }
 
-    if (match(TokenType::LPAREN)) {
+    if (match(TokenType::STAR)) {
+        result.kind = TypeKind::PTR;
+        TypeExpr inner = parseType(false);
+        if (inner.kind == TypeKind::VOID) {
+            error(peek(), "Pointer target type cannot be 'void'");
+        }
+        result.args.push_back(std::move(inner));
+    } else if (match(TokenType::AMPERSAND)) {
+        result.kind = TypeKind::REF;
+        TypeExpr inner = parseType(false);
+        if (inner.kind == TypeKind::VOID) {
+            error(peek(), "Borrow target type cannot be 'void'");
+        }
+        result.args.push_back(std::move(inner));
+    } else if (match(TokenType::LPAREN)) {
         std::vector<TypeExpr> items;
         if (!check(TokenType::RPAREN)) {
             do {

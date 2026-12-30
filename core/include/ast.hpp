@@ -54,6 +54,7 @@ enum class NodeType : uint8_t {
     TUPLE_ASSIGN,
     MEMBER_ASSIGN,
     INDEX_ASSIGN,
+    DEREF_ASSIGN,
     BLOCK,
     IF_STMT,
     FOR_STMT,
@@ -90,7 +91,9 @@ enum class BinaryOp : uint8_t {
 enum class UnaryOp : uint8_t {
     NEG,
     NOT,
-    BIT_NOT
+    BIT_NOT,
+    ADDR_OF,
+    DEREF
 };
 
 /**
@@ -234,6 +237,7 @@ inline constexpr const char* nodeTypeToString(NodeType type) {
         case NodeType::TUPLE_ASSIGN: return "TUPLE_ASSIGN";
         case NodeType::MEMBER_ASSIGN: return "MEMBER_ASSIGN";
         case NodeType::INDEX_ASSIGN: return "INDEX_ASSIGN";
+        case NodeType::DEREF_ASSIGN: return "DEREF_ASSIGN";
         case NodeType::BLOCK: return "BLOCK";
         case NodeType::IF_STMT: return "IF_STMT";
         case NodeType::FOR_STMT: return "FOR_STMT";

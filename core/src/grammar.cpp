@@ -466,6 +466,7 @@ void GrammarChecker::passNaming(const AST& ast, NodeIndex idx) {
 
         case NodeType::MEMBER_ASSIGN:
         case NodeType::INDEX_ASSIGN:
+        case NodeType::DEREF_ASSIGN:
             passNaming(ast, node.left);
             passNaming(ast, node.right);
             if (node.extra != INVALID_NODE) passNaming(ast, node.extra);
@@ -698,6 +699,7 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
             break;
 
         case NodeType::MEMBER_ASSIGN:
+        case NodeType::DEREF_ASSIGN:
             passSemantics(ast, node.left);
             passSemantics(ast, node.right);
             break;
