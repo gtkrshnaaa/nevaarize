@@ -152,6 +152,7 @@ struct RuntimeStubs {
     size_t csvParseString = 0;  // rdi=StrObj* -> rax=ArrObj* of ArrObj* of StrObj*
     size_t jsonParseString = 0; // rdi=StrObj* -> rax=MapObj*/ArrObj*/StrObj*/int64
     size_t jsonStringify = 0;   // rdi=val -> rax=StrObj*
+    size_t jsonCompact = 0;     // rdi=StrObj* -> rax=StrObj* (strip WS outside strings)
     size_t cryptoSha256Hex = 0; // rdi=StrObj* -> rax=StrObj* (64 lowercase hex chars)
     size_t aiFill = 0;          // rdi=count, rsi=doubleBits -> rax=ArrObj*
     size_t aiAdd = 0;           // rdi=ArrObj* a, rsi=ArrObj* b (in-place a += b)

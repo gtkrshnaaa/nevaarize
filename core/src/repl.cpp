@@ -20,7 +20,7 @@ Repl::Repl() {
 }
 
 void Repl::printBanner() {
-    nevaarize::console::out << "\033[1mNevaarize v0.8.0 Interactive REPL (x86-64 Native JIT)\033[0m" << nevaarize::console::endl;
+    nevaarize::console::out << "\033[1mNevaarize v0.8.1 Interactive REPL (x86-64 Native JIT)\033[0m" << nevaarize::console::endl;
     nevaarize::console::out << "Type 'exit' or press Ctrl+D to exit. Type 'help' for commands." << nevaarize::console::endl;
     nevaarize::console::out << nevaarize::console::endl;
 }

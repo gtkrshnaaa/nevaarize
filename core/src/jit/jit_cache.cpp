@@ -53,6 +53,14 @@ NEVAARIZE_HOT_CODE uint64_t checksumBytes(const uint8_t* data, size_t size) {
 
 NEVAARIZE_HOT_CODE uint64_t compilerFingerprint(bool allowFloatReassociation) {
     uint64_t h = mix64(kCacheEpoch ^ (allowFloatReassociation ? 0x100000001b3ull : 1ull));
+    struct stat selfSt {};
+    if (::stat("/proc/self/exe", &selfSt) == 0) {
+        h = mix64(h ^ static_cast<uint64_t>(selfSt.st_dev));
+        h = mix64(h ^ static_cast<uint64_t>(selfSt.st_ino));
+        h = mix64(h ^ static_cast<uint64_t>(selfSt.st_size));
+        h = mix64(h ^ static_cast<uint64_t>(selfSt.st_mtim.tv_sec));
+        h = mix64(h ^ static_cast<uint64_t>(selfSt.st_mtim.tv_nsec));
+    }
     auto mixPtr = [&](const void* ptr) { h = mix64(h ^ reinterpret_cast<uintptr_t>(ptr)); };
     mixPtr(reinterpret_cast<const void*>(&jit_string_concat));
     mixPtr(reinterpret_cast<const void*>(&jit_harness_read_line));

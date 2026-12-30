@@ -1093,7 +1093,7 @@ private:
                                 return ValKind::ARRAY;
                             }
                             if (mod == "json") {
-                                if (fn == "Stringify" || fn == "LastError") return ValKind::STRING;
+                                if (fn == "Stringify" || fn == "StringifyCompact" || fn == "LastError") return ValKind::STRING;
                                 if (fn == "IsValid") return ValKind::BOOL;
                                 return ValKind::MAP;
                             }
@@ -3867,12 +3867,16 @@ private:
                 outKind = ValKind::MAP;
                 return true;
             }
-            if (fn == "Stringify" && args.size() == 1) {
+            if ((fn == "Stringify" || fn == "StringifyCompact") && args.size() == 1) {
                 ValKind a = ValKind::INT;
                 if (!emitExpr(ast, args[0], a, err)) return false;
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
                 code.emit8(0xBE); code.emit32(static_cast<uint32_t>(a));
                 code.emitRel32Call(stubs.jsonStringify);
+                if (fn == "StringifyCompact") {
+                    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                    code.emitRel32Call(stubs.jsonCompact);
+                }
                 outKind = ValKind::STRING;
                 return true;
             }

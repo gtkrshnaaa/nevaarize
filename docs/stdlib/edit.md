@@ -24,7 +24,7 @@ Mutation and preview methods return a map with:
 - `replaceLast(path, target, replacement)`: Atomically replaces only the last occurrence.
 - `replaceNth(path, target, replacement, n)`: Atomically replaces the 1-indexed `n`-th occurrence (`-1` for last). Fails if out of range.
 - `replaceInRange(path, startLine, endLine, target, replacement)`: Scoped literal replace strictly within 1-indexed inclusive lines `startLine..endLine`.
-- `replaceBatch(path, targets, replacements)`: All-or-nothing atomic multi-edit in one write and one unified diff. Fails without touching disk if any target is missing.
+- `replaceBatch(path, targets, replacements)`: All-or-nothing atomic multi-edit applied sequentially in one write and one unified diff. Fails without touching disk if any target is missing. (Because pairs run sequentially, swapping `["a","b"] -> ["b","c"]` turns both into `"c"`; use a temporary placeholder for simultaneous swaps.)
 - `previewReplace(path, target, replacement)`: Dry-run replacement returning match count and unified diff without modifying disk.
 - `replaceRegex(path, pattern, replacement)`: Atomically replaces all non-overlapping matches using the bounded `regex` engine.
 - `replaceRange(path, startLine, endLine, replacement)`: Replaces 1-indexed inclusive lines `startLine..endLine`.
