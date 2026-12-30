@@ -1044,7 +1044,7 @@ private:
                     n.binaryOp == BinaryOp::LT || n.binaryOp == BinaryOp::LTE ||
                     n.binaryOp == BinaryOp::GT || n.binaryOp == BinaryOp::GTE ||
                     n.binaryOp == BinaryOp::AND || n.binaryOp == BinaryOp::OR) {
-                    return ValKind::BOOL;
+                    return ValKind::INT;
                 }
                 ValKind lk = exprKind(ast, n.left, kmap, emap);
                 ValKind rk = exprKind(ast, n.right, kmap, emap);
@@ -1598,7 +1598,7 @@ private:
                     code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
                     code.emit8(0x0F); code.emit8(0x94); code.emit8(0xC0);
                     code.emit8(0x0F); code.emit8(0xB6); code.emit8(0xC0);
-                    outKind = ValKind::BOOL;
+                    outKind = ValKind::INT;
                 }
                 return true;
             }
@@ -1618,7 +1618,7 @@ private:
                     code.patchRel32(jFalse, code.offset());
                     code.emit8(0x31); code.emit8(0xC0);
                     code.patchRel32(jEnd, code.offset());
-                    outKind = ValKind::BOOL;
+                    outKind = ValKind::INT;
                     return true;
                 }
                 if (n.binaryOp == BinaryOp::OR) {
@@ -1636,7 +1636,7 @@ private:
                     code.patchRel32(jTrue, code.offset());
                     emitMovRaxImm64(1);
                     code.patchRel32(jEnd, code.offset());
-                    outKind = ValKind::BOOL;
+                    outKind = ValKind::INT;
                     return true;
                 }
 
@@ -1729,7 +1729,7 @@ private:
                             else if (n.binaryOp == BinaryOp::GTE) setcc = 0x93;  // setae
                             code.emit8(0x0F); code.emit8(setcc); code.emit8(0xC0);
                             code.emit8(0x0F); code.emit8(0xB6); code.emit8(0xC0);
-                            outKind = ValKind::BOOL;
+                            outKind = ValKind::INT;
                             return true;
                         }
                         default:
@@ -1773,7 +1773,7 @@ private:
                         else if (n.binaryOp == BinaryOp::GTE) setcc = 0x9D;
                         code.emit8(0x0F); code.emit8(setcc); code.emit8(0xC0);
                         code.emit8(0x0F); code.emit8(0xB6); code.emit8(0xC0);
-                        outKind = ValKind::BOOL;
+                        outKind = ValKind::INT;
                         break;
                     }
                     default:

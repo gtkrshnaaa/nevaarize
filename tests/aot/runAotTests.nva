@@ -332,8 +332,20 @@ function main(): void {
     sys.writeAtomic(s44, src44)
     checkTrueAot(bin, s44, o44, "parity_regression_b15", exp44)
 
+    s45 = sys.join(workDir, "parity_b16.nva")
+    o45 = sys.join(workDir, "parity_b16")
+    src45 = "import stdlib json as j\ngCalls = 0\nfunction bump(): int {\n    gCalls = gCalls + 1\n    return 1\n}\nfunction main(): void {\n"
+    src45 = src45 + "    print(str(1.5 == 1.5) + \" \" + str(1 == 1.0) + \" \" + str(1 < 1.5))\n"
+    src45 = src45 + "    print(j.Stringify([1.5 == 1.5, 1.0 < 1.5, 1 == 1.0]))\n"
+    src45 = src45 + "    a = (0 == 1) && (bump() == 1)\n    b = (1 == 1) || (bump() == 1)\n    print(str(gCalls) + \" \" + str(a) + \" \" + str(b))\n"
+    src45 = src45 + "    print(str(true == true) + \" \" + str(true != false) + \" \" + str(type(true == true)))\n"
+    src45 = src45 + "}\nmain()\n"
+    exp45 = "1 1 1\n[1, 1, 1]\n0 0 1\n1 1 0"
+    sys.writeAtomic(s45, src45)
+    checkTrueAot(bin, s45, o45, "parity_regression_b16", exp45)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 44/44")
+    print("[SUMMARY] G011/G012 true AOT suite: 45/45")
 }
 
 main()
