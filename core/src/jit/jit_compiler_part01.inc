@@ -402,6 +402,7 @@ void JIT::ensureLazyBatchBuilt() {
     variables.clear();
     activeVisibleGlobals.clear();
     knownIntVars.clear();
+    jitOwnedPtrVars.clear();
     knownNonNegVars.clear();
     knownPositiveVars.clear();
     knownArrayVars.clear();

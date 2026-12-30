@@ -176,6 +176,7 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     variables.clear();
     visibleGlobalReads.clear();
     knownIntVars.clear();
+    jitOwnedPtrVars.clear();
     knownNonNegVars.clear();
     knownPositiveVars.clear();
     knownArrayVars.clear();
@@ -519,8 +520,36 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
         const FuncInfo& info = fnIt->second;
         if (info.isAsync || info.sourceAST == nullptr) return false;
         if (visiting.count(name)) return false;
+        {
+            const ASTNode& rootDecl = info.sourceAST->get(info.sourceAST->root());
+            for (NodeIndex child : rootDecl.children) {
+                const ASTNode& decl = info.sourceAST->get(child);
+                if ((decl.type == NodeType::FUNC_DECL || decl.type == NodeType::ASYNC_FUNC_DECL) &&
+                    decl.name == name) {
+                    if (decl.declaredType.kind == TypeKind::PTR || decl.declaredType.kind == TypeKind::REF) {
+                        return false;
+                    }
+                    for (const TypeExpr& pt : decl.paramTypes) {
+                        if (pt.kind == TypeKind::PTR || pt.kind == TypeKind::REF) return false;
+                    }
+                    break;
+                }
+            }
+        }
         InlineBody body;
         if (!extractInlineBody(*info.sourceAST, info.bodyIndex, body)) return false;
+        {
+            const ASTNode& bNode = info.sourceAST->get(info.bodyIndex);
+            if (bNode.type == NodeType::BLOCK) {
+                for (NodeIndex si : bNode.children) {
+                    const ASTNode& sn = info.sourceAST->get(si);
+                    if (sn.type == NodeType::VAR_ASSIGN && sn.hasTypeAnnotations &&
+                        (sn.declaredType.kind == TypeKind::PTR || sn.declaredType.kind == TypeKind::REF)) {
+                        return false;
+                    }
+                }
+            }
+        }
         if (info.paramNames.size() > 6 || body.assigns.size() > 8) return false;
         visiting.insert(name);
         int budget = 96;
@@ -734,6 +763,7 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
     // Callees can mutate global variables, so drop static type assumptions on globals
     if (!compilingStandaloneFn) {
         knownIntVars.clear();
+    jitOwnedPtrVars.clear();
         knownNonNegVars.clear();
     knownPositiveVars.clear();
         knownFloatVars.clear();

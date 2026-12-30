@@ -616,6 +616,7 @@ CompiledFunc JIT::compile(const AST& ast) {
     currentModulePrefix.clear();
     g_jitMainFrameRbp = nullptr;
     knownIntVars.clear();
+    jitOwnedPtrVars.clear();
     knownNonNegVars.clear();
     knownPositiveVars.clear();
     knownArrayVars.clear();

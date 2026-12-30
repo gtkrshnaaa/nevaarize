@@ -451,8 +451,27 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
         (!node.hasTypeAnnotations && jitOwnedPtrVars.count(node.name) > 0);
     if (isPtrBoxDecl && node.left != INVALID_NODE) {
         const ASTNode& rhsNode = ast.get(node.left);
+        bool rhsIsPtrCall = false;
+        if (rhsNode.type == NodeType::CALL && rhsNode.left != INVALID_NODE) {
+            const ASTNode& callee = ast.get(rhsNode.left);
+            if (callee.type == NodeType::IDENTIFIER) {
+                const ASTNode& rootNode = ast.get(ast.root());
+                for (NodeIndex child : rootNode.children) {
+                    const ASTNode& decl = ast.get(child);
+                    if ((decl.type == NodeType::FUNC_DECL || decl.type == NodeType::ASYNC_FUNC_DECL) &&
+                        decl.name == callee.name && decl.declaredType.kind == TypeKind::PTR) {
+                        rhsIsPtrCall = true;
+                        break;
+                    }
+                }
+            }
+        }
         bool rhsIsPtr = (rhsNode.type == NodeType::IDENTIFIER && jitOwnedPtrVars.count(rhsNode.name) > 0) ||
-                        (rhsNode.type == NodeType::UNARY_OP && rhsNode.unaryOp == UnaryOp::ADDR_OF);
+                        (rhsNode.type == NodeType::UNARY_OP && rhsNode.unaryOp == UnaryOp::ADDR_OF) ||
+                        rhsIsPtrCall;
+        if (rhsIsPtrCall) {
+            jitOwnedPtrVars.insert(node.name);
+        }
         if (!rhsIsPtr) {
             const bool typeIsImplicitInt = (val.typeReg == X64Reg::RSP);
             int32_t savedValSlot = allocateStackSlot();

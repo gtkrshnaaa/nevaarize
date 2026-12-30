@@ -445,8 +445,28 @@ function main(): void {
     sys.writeAtomic(s50, src50)
     checkTrueAot(bin, s50, o50, "audit_b2_callfn_arity_and_ptr_reassign", exp50)
 
+    s51 = sys.join(workDir, "audit_b3_ptr_pass.nva")
+    o51 = sys.join(workDir, "audit_b3_ptr_pass")
+    src51 = "struct Node {\n    val: int\n    label: string\n}\n"
+    src51 = src51 + "function makeIntPtr(v: int): *int {\n    p: *int = v\n    return p\n}\n"
+    src51 = src51 + "function passThrough(p: *int): *int { return p }\n"
+    src51 = src51 + "function mutateRef(r: &int, delta: int): void { *r = *r + delta }\n"
+    src51 = src51 + "function otherFn(p: int): int { return p + 1 }\n"
+    src51 = src51 + "function main(): void {\n"
+    src51 = src51 + "    a: *int = makeIntPtr(10)\n    b: *int = passThrough(a)\n"
+    src51 = src51 + "    acc = 0\n    for (i in Range(0, 100)) {\n        lp: *int = i\n        acc = acc + *lp\n    }\n"
+    src51 = src51 + "    c: *int = 5\n    *c = 42\n"
+    src51 = src51 + "    x: int = 100\n    mutateRef(&x, 23)\n"
+    src51 = src51 + "    m: *int = 1\n    m = 2\n    m = 3\n"
+    src51 = src51 + "    f: *float = 3.5\n    s: *string = \"neva\"\n    n: *Node = Node(77, \"ok\")\n"
+    src51 = src51 + "    print(str(*b) + \" \" + str(acc) + \" \" + str(*c) + \" \" + str(x) + \" \" + str(*m) + \" \" + str(*f) + \" \" + *s + \" \" + str(n.val) + \":\" + n.label + \" \" + str(otherFn(41)))\n"
+    src51 = src51 + "}\nmain()\n"
+    exp51 = "10 4950 42 123 3 3.5 neva 77:ok 42"
+    sys.writeAtomic(s51, src51)
+    checkTrueAot(bin, s51, o51, "audit_b3_ptr_return_passthrough_and_types", exp51)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 50/50")
+    print("[SUMMARY] G011/G012 true AOT suite: 51/51")
 }
 
 main()
