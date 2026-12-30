@@ -305,8 +305,22 @@ function main(): void {
     sys.writeAtomic(s42, src42)
     checkTrueAot(bin, s42, o42, "parity_regression_b13", exp42)
 
+    s43 = sys.join(workDir, "parity_b14.nva")
+    o43 = sys.join(workDir, "parity_b14")
+    src43 = "import stdlib json as j\nimport stdlib string as s\nfunction boom(): int {\n    throw \"oops\"\n}\nfunction main(): void {\n"
+    src43 = src43 + "    m = {\"only\": 42}\n    sum = 0\n    klen = 0\n    for (k in m) {\n        sum = sum + m[k]\n        klen = len(k)\n    }\n    print(str(sum) + \" \" + str(klen))\n"
+    src43 = src43 + "    print(str(m.has(\"only\")) + \" \" + str(m.has(\"miss\")))\n"
+    src43 = src43 + "    print(s.replaceFirst(\"aba\", \"a\", \"Z\") + \" \" + s.replaceLast(\"aba\", \"a\", \"Z\"))\n"
+    src43 = src43 + "    tag = \"\"\n    try { boom() } catch (e) { tag = \"C:\" + str(e) } finally { tag = tag + \":F\" }\n    print(tag)\n"
+    src43 = src43 + "    print(str(-7 % 3) + \" \" + str(7 % -3) + \" \" + str(-7 % -3))\n"
+    src43 = src43 + "    a = [10, 20, 30]\n    a[1] = 99\n    a.push(40)\n    a.remove(0)\n    print(str(len(a)) + \" \" + j.Stringify(a))\n"
+    src43 = src43 + "}\nmain()\n"
+    exp43 = "42 4\n1 0\nZba abZ\nC:oops:F\n-1 1 -1\n3 [99, 30, 40]"
+    sys.writeAtomic(s43, src43)
+    checkTrueAot(bin, s43, o43, "parity_regression_b14", exp43)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 42/42")
+    print("[SUMMARY] G011/G012 true AOT suite: 43/43")
 }
 
 main()

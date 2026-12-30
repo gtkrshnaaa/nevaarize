@@ -790,6 +790,7 @@ private:
     std::vector<std::vector<size_t>> breakPatches_;
     std::vector<std::vector<size_t>> continuePatches_;
     std::vector<size_t> continueTargets_;
+    std::unordered_set<std::string> catchVars_;
     std::vector<int32_t> forLimSlots_;
     std::vector<int32_t> forIdxSlots_;
     int32_t forDepth_ = 0;
@@ -1166,7 +1167,7 @@ private:
                     }
                     if (c.name == "push" || c.name == "Push" || c.name == "keys" || c.name == "values" ||
                         c.name == "add" || c.name == "sub" || c.name == "mul" || c.name == "scale") return ValKind::ARRAY;
-                    if (c.name == "has") return ValKind::BOOL;
+                    if (c.name == "has") return ValKind::INT;
                     return ValKind::INT;
                 }
                 if (c.type != NodeType::IDENTIFIER) return ValKind::INT;
@@ -1857,7 +1858,7 @@ private:
                         code.emit8(0x5F);
                         code.emit8(0xBA); code.emit32(kk == ValKind::STRING ? 1u : 0u);
                         code.emitRel32Call(stubs.mapHas);
-                        outKind = ValKind::BOOL;
+                        outKind = ValKind::INT;
                         return true;
                     }
                     if (callee.name == "keys" && n.children.empty()) {
@@ -2123,8 +2124,19 @@ private:
                         code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
                         code.emitRel32Call(stubs.floatToStr);
                     } else if (ak != ValKind::STRING) {
-                        code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
-                        code.emitRel32Call(stubs.intToStr);
+                        const ASTNode& argN = ast.get(n.children[0]);
+                        bool isCatchVar = (argN.type == NodeType::IDENTIFIER && catchVars_.count(argN.name) > 0);
+                        if (isCatchVar) {
+                            code.emit8(0x49); code.emit8(0xBB); code.emit64(kExcKindAddr);
+                            code.emit8(0x49); code.emit8(0x83); code.emit8(0x3B); code.emit8(static_cast<uint8_t>(ValKind::STRING));
+                            code.emit8(0x0F); code.emit8(0x84); size_t jKeepStr = code.offset(); code.emit32(0);
+                            code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                            code.emitRel32Call(stubs.intToStr);
+                            code.patchRel32(jKeepStr, code.offset());
+                        } else {
+                            code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                            code.emitRel32Call(stubs.intToStr);
+                        }
                     }
                     outKind = ValKind::STRING;
                     return true;
@@ -5244,7 +5256,9 @@ private:
                 // Array or map iteration: `for (x in arr)` / `for (k in map)`
                 ValKind ak = ValKind::INT;
                 if (!emitExpr(ast, n.left, ak, err)) return false;
+                bool isMapIter = false;
                 if (ak == ValKind::MAP) {
+                    isMapIter = true;
                     code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
                     code.emitRel32Call(stubs.mapKeys);
                     ak = ValKind::ARRAY;
@@ -5254,7 +5268,7 @@ private:
                     err = "for-in iterable must be Range(a, b), array, or map in true AOT build";
                     return false;
                 }
-                (*kinds_)[n.name] = exprElemKind(ast, n.left, *kinds_, *elems_);
+                (*kinds_)[n.name] = isMapIter ? ValKind::STRING : exprElemKind(ast, n.left, *kinds_, *elems_);
                 emitStoreSlot(limSlot); // limSlot holds ArrObj*
                 emitMovRaxImm64(0);
                 emitStoreSlot(idxSlot); // idxSlot holds index i = 0
@@ -5385,8 +5399,10 @@ private:
                         emitStoreSlot((*locals_)[n.name]);
                         // Default thrown value kind to STRING if last throw was string (runtime safe fallback: INT)
                         if (kinds_->count(n.name) == 0) (*kinds_)[n.name] = ValKind::INT;
+                        catchVars_.insert(n.name);
                     }
                     if (!emitStmt(ast, n.right, err)) return false;
+                    if (!n.name.empty()) catchVars_.erase(n.name);
                 }
                 code.patchRel32(jAfterCatch, code.offset());
 
