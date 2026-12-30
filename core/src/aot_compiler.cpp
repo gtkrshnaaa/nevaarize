@@ -558,10 +558,12 @@ public:
             }
             if (node.type == NodeType::STRUCT_DECL) {
                 std::unordered_map<std::string, size_t> fmap;
+                std::unordered_map<std::string, ValKind> fkmap;
                 for (size_t i = 0; i < node.paramNames.size(); ++i) {
                     fmap[node.paramNames[i]] = i;
                     if (i < node.paramTypes.size()) {
                         ValKind fk = typeExprToKind(node.paramTypes[i]);
+                        fkmap[node.paramNames[i]] = fk;
                         auto existing = fieldKinds_.find(node.paramNames[i]);
                         if (existing == fieldKinds_.end()) {
                             fieldKinds_[node.paramNames[i]] = fk;
@@ -571,6 +573,7 @@ public:
                     }
                 }
                 structFields_[node.name] = std::move(fmap);
+                structFieldKinds_[node.name] = std::move(fkmap);
                 continue;
             }
             if (node.type == NodeType::ENUM_DECL) {
@@ -726,13 +729,20 @@ public:
             ownedPtrVars_.clear();
             ptrVars_.clear();
             ptrInnerKinds_.clear();
+            varStructTypes_.clear();
             for (size_t i = 0; i < fn.paramNames.size(); ++i) {
                 if (i < fn.paramTypes.size()) {
                     const TypeExpr& pt = fn.paramTypes[i];
+                    if (pt.kind == TypeKind::STRUCT && !pt.name.empty()) {
+                        varStructTypes_[fn.paramNames[i]] = pt.name;
+                    }
                     if (pt.kind == TypeKind::PTR || pt.kind == TypeKind::REF) {
                         ptrVars_.insert(fn.paramNames[i]);
                         if (!pt.args.empty()) {
                             ptrInnerKinds_[fn.paramNames[i]] = typeExprToValKind(pt.args[0]);
+                            if (pt.args[0].kind == TypeKind::STRUCT && !pt.args[0].name.empty()) {
+                                varStructTypes_[fn.paramNames[i]] = pt.args[0].name;
+                            }
                         }
                         if (pt.kind == TypeKind::PTR) {
                             ownedPtrVars_.insert(fn.paramNames[i]);
@@ -790,8 +800,26 @@ private:
     std::unordered_map<std::string, ValKind>* kinds_ = nullptr;
     std::unordered_map<std::string, ValKind>* elems_ = nullptr;
     std::unordered_map<std::string, std::unordered_map<std::string, size_t>> structFields_;
+    std::unordered_map<std::string, std::unordered_map<std::string, ValKind>> structFieldKinds_;
+    mutable std::unordered_map<std::string, std::string> varStructTypes_;
     std::unordered_map<std::string, size_t> fieldOffsets_; // global fallback field->slot index
     std::unordered_map<std::string, ValKind> fieldKinds_;
+    ValKind lookupStructFieldKind(const std::string& structName, const std::string& fieldName) const {
+        auto sit = structFieldKinds_.find(structName);
+        if (sit != structFieldKinds_.end()) {
+            auto fit = sit->second.find(fieldName);
+            if (fit != sit->second.end()) return fit->second;
+        }
+        return lookupFieldKind(fieldName);
+    }
+    size_t lookupStructFieldOffset(const std::string& structName, const std::string& fieldName) {
+        auto sit = structFields_.find(structName);
+        if (sit != structFields_.end()) {
+            auto fit = sit->second.find(fieldName);
+            if (fit != sit->second.end()) return fit->second;
+        }
+        return lookupFieldOffset(fieldName);
+    }
     ValKind lookupFieldKind(const std::string& name) const {
         auto it = fieldKinds_.find(name);
         return it == fieldKinds_.end() ? ValKind::INT : it->second;
@@ -1047,13 +1075,43 @@ private:
             case NodeType::ARRAY_LITERAL: return ValKind::ARRAY;
             case NodeType::MAP_LITERAL: return ValKind::MAP;
             case NodeType::STRUCT_INIT: return ValKind::STRUCT;
-            case NodeType::MEMBER_ACCESS:
+            case NodeType::MEMBER_ACCESS: {
                 if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER) {
                     auto mit = stdlibAliases_.find(ast.get(n.left).name);
                     if (mit != stdlibAliases_.end() && mit->second == "math") return ValKind::FLOAT;
                 }
-                if (n.name == "length" || n.name == "len" || n.name == "Len") return ValKind::INT;
+                std::string recvStruct;
+                if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER) {
+                    auto vst = varStructTypes_.find(ast.get(n.left).name);
+                    if (vst != varStructTypes_.end()) recvStruct = vst->second;
+                } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::STRUCT_INIT) {
+                    recvStruct = ast.get(n.left).name;
+                }
+                if (!recvStruct.empty()) {
+                    auto sit = structFieldKinds_.find(recvStruct);
+                    if (sit != structFieldKinds_.end()) {
+                        auto fit = sit->second.find(n.name);
+                        if (fit != sit->second.end()) return fit->second;
+                    }
+                }
+                if (n.name == "length" || n.name == "len" || n.name == "Len") {
+                    ValKind bk = exprKind(ast, n.left, kmap, emap);
+                    bool isStructField = false;
+                    if (bk == ValKind::STRUCT ||
+                        (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER &&
+                         ptrVars_.count(ast.get(n.left).name) > 0)) {
+                        for (const auto& [sname, fields] : structFields_) {
+                            (void)sname;
+                            for (const auto& fld : fields) {
+                                if (fld.first == n.name) { isStructField = true; break; }
+                            }
+                            if (isStructField) break;
+                        }
+                    }
+                    if (!isStructField) return ValKind::INT;
+                }
                 return lookupFieldKind(n.name);
+            }
             case NodeType::INDEX_ACCESS: {
                 ValKind bk = exprKind(ast, n.left, kmap, emap);
                 if (bk == ValKind::STRING) return ValKind::STRING;
@@ -1317,6 +1375,19 @@ private:
         if (idx == INVALID_NODE || idx >= ast.size()) return;
         const ASTNode& n = ast.get(idx);
         if (n.type == NodeType::VAR_ASSIGN) {
+            if (n.hasTypeAnnotations && n.declaredType.kind == TypeKind::STRUCT && !n.declaredType.name.empty()) {
+                varStructTypes_[n.name] = n.declaredType.name;
+            } else if (n.hasTypeAnnotations &&
+                       (n.declaredType.kind == TypeKind::PTR || n.declaredType.kind == TypeKind::REF) &&
+                       !n.declaredType.args.empty() && n.declaredType.args[0].kind == TypeKind::STRUCT &&
+                       !n.declaredType.args[0].name.empty()) {
+                varStructTypes_[n.name] = n.declaredType.args[0].name;
+            } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::STRUCT_INIT) {
+                varStructTypes_[n.name] = ast.get(n.left).name;
+            } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER) {
+                auto vst = varStructTypes_.find(ast.get(n.left).name);
+                if (vst != varStructTypes_.end()) varStructTypes_[n.name] = vst->second;
+            }
             ValKind k = n.hasTypeAnnotations ? typeExprToKind(n.declaredType) : exprKind(ast, n.left, kmap, emap);
             if (kmap.count(n.name) == 0 || k != ValKind::INT) kmap[n.name] = k;
             if (k == ValKind::ARRAY) {
@@ -1515,10 +1586,17 @@ private:
                         return true;
                     }
                 }
-                size_t fIdx = lookupFieldOffset(n.name);
+                std::string recvStruct;
+                if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER) {
+                    auto vst = varStructTypes_.find(ast.get(n.left).name);
+                    if (vst != varStructTypes_.end()) recvStruct = vst->second;
+                } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::STRUCT_INIT) {
+                    recvStruct = ast.get(n.left).name;
+                }
+                size_t fIdx = recvStruct.empty() ? lookupFieldOffset(n.name) : lookupStructFieldOffset(recvStruct, n.name);
                 code.emit8(0x48); code.emit8(0x8B); code.emit8(0x80);
                 code.emit32(static_cast<uint32_t>(fIdx * 8));
-                outKind = lookupFieldKind(n.name);
+                outKind = recvStruct.empty() ? lookupFieldKind(n.name) : lookupStructFieldKind(recvStruct, n.name);
                 return true;
             }
             case NodeType::STRUCT_INIT: {
@@ -5556,6 +5634,19 @@ private:
                     emitXmm0ToRax();
                 }
                 (*kinds_)[n.name] = targetKind;
+                if (n.hasTypeAnnotations && n.declaredType.kind == TypeKind::STRUCT && !n.declaredType.name.empty()) {
+                    varStructTypes_[n.name] = n.declaredType.name;
+                } else if (n.hasTypeAnnotations &&
+                           (n.declaredType.kind == TypeKind::PTR || n.declaredType.kind == TypeKind::REF) &&
+                           !n.declaredType.args.empty() && n.declaredType.args[0].kind == TypeKind::STRUCT &&
+                           !n.declaredType.args[0].name.empty()) {
+                    varStructTypes_[n.name] = n.declaredType.args[0].name;
+                } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::STRUCT_INIT) {
+                    varStructTypes_[n.name] = ast.get(n.left).name;
+                } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER) {
+                    auto vst = varStructTypes_.find(ast.get(n.left).name);
+                    if (vst != varStructTypes_.end()) varStructTypes_[n.name] = vst->second;
+                }
                 if (targetKind == ValKind::ARRAY) {
                     (*elems_)[n.name] = exprElemKind(ast, n.left, *kinds_, *elems_);
                 }
@@ -5610,7 +5701,12 @@ private:
                 code.emit8(0x50); // push structPtr
                 if (!emitExpr(ast, n.right, vk, err)) return false;
                 code.emit8(0x59); // pop rcx = structPtr
-                size_t fIdx = lookupFieldOffset(n.name);
+                std::string assignStruct;
+                if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER) {
+                    auto vst = varStructTypes_.find(ast.get(n.left).name);
+                    if (vst != varStructTypes_.end()) assignStruct = vst->second;
+                }
+                size_t fIdx = assignStruct.empty() ? lookupFieldOffset(n.name) : lookupStructFieldOffset(assignStruct, n.name);
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0x81);
                 code.emit32(static_cast<uint32_t>(fIdx * 8));
                 return true;

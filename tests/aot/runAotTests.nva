@@ -482,8 +482,24 @@ function main(): void {
     sys.writeAtomic(s52, src52)
     checkTrueAot(bin, s52, o52, "audit_b6_hex_bitwise_and_borrow_ptr", exp52)
 
+    s53 = sys.join(workDir, "struct_len_collision.nva")
+    o53 = sys.join(workDir, "struct_len_collision")
+    src53 = "struct Meta {\n    id: int\n    len: string\n    length: float\n}\n"
+    src53 = src53 + "struct Packet {\n    id: int\n    len: int\n}\n"
+    src53 = src53 + "function bump(r: &Packet): void {\n    r.id = r.id + 1\n    r.len = r.len + 2\n}\n"
+    src53 = src53 + "function main(): void {\n"
+    src53 = src53 + "    m: Meta = Meta(1, \"abc\", 2.5)\n"
+    src53 = src53 + "    a = m.len\n    b = m.length\n"
+    src53 = src53 + "    sp: *Packet = Packet(32, 48)\n"
+    src53 = src53 + "    bump(&sp)\n"
+    src53 = src53 + "    print(a, b, sp.id, sp.len, len(\"hello\"))\n"
+    src53 = src53 + "}\nmain()\n"
+    exp53 = "abc 2.5 33 50 5"
+    sys.writeAtomic(s53, src53)
+    checkTrueAot(bin, s53, o53, "struct_field_len_collision_parity", exp53)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 52/52")
+    print("[SUMMARY] G011/G012 true AOT suite: 53/53")
 }
 
 main()
