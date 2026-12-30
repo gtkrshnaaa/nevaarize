@@ -256,8 +256,30 @@ function main(): void {
     sys.writeAtomic(s39, "import stdlib http as http\nfunction main(): void {\n    srv = http.Server(0)\n    port = http.ListenAsync(srv)\n    print(port > 0)\n    print(http.Stop(srv))\n}\nmain()\n")
     checkTrueAot(bin, s39, o39, "http_tcp_loopback_ephemeral", "1\n1")
 
+    s40 = sys.join(workDir, "parity_b6_b10.nva")
+    o40 = sys.join(workDir, "parity_b6_b10")
+    src40 = "import stdlib json as j\nimport stdlib string as s\nfunction main(): void {\n"
+    src40 = src40 + "    print(s.replaceFirst(\"a-b-c\", \"-\", \":\"))\n"
+    src40 = src40 + "    print(s.replaceLast(\"a-b-c\", \"-\", \":\"))\n"
+    src40 = src40 + "    print(type(nil))\n"
+    src40 = src40 + "    print(j.Stringify({\"a\": 1, \"b\": \"hi\", \"c\": true, \"d\": [1, 2]}))\n"
+    src40 = src40 + "    es = []\n    es.push(\"hi\")\n    es.push(\"ok\")\n    print(j.Stringify(es))\n"
+    src40 = src40 + "    ef = []\n    ef.push(1.5)\n    ef.push(2.5)\n    print(j.Stringify(ef))\n"
+    src40 = src40 + "    eb = []\n    eb.push(true)\n    eb.push(false)\n    print(j.Stringify(eb))\n"
+    src40 = src40 + "    print(j.Stringify(\"a\\\"b\\\\c\"))\n"
+    src40 = src40 + "    print(j.Stringify(\"a\\nb\\tc\\rd\"))\n"
+    src40 = src40 + "    print(j.Stringify([1.5, -2.25, 0.0, -0.5, 10.0]))\n"
+    src40 = src40 + "    print(j.StringifyCompact({\"x\": 1.25, \"y\": -0.75}))\n"
+    src40 = src40 + "    print(j.Stringify([1, \"x, y\", true, 2.5]))\n"
+    src40 = src40 + "    print(j.StringifyCompact({\"a\": [1, \"x, y\"], \"b\": {\"k\": true}}))\n"
+    src40 = src40 + "    print(j.Stringify([{\"k\": \"v\"}, [1, 2], \"z\", false, 3.25]))\n"
+    src40 = src40 + "}\nmain()\n"
+    exp40 = "a:b-c\na-b:c\n3\n{\"a\": 1, \"b\": \"hi\", \"c\": true, \"d\": [1, 2]}\n[\"hi\", \"ok\"]\n[1.5, 2.5]\n[true, false]\n\"a\\\"b\\\\c\"\n\"a\\nb\\tc\\rd\"\n[1.5, -2.25, 0.0, -0.5, 10.0]\n{\"x\":1.25,\"y\":-0.75}\n[1, \"x, y\", true, 2.5]\n{\"a\":[1,\"x, y\"],\"b\":{\"k\":true}}\n[{\"k\": \"v\"}, [1, 2], \"z\", false, 3.25]"
+    sys.writeAtomic(s40, src40)
+    checkTrueAot(bin, s40, o40, "parity_regression_b6_to_b10", exp40)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 39/39")
+    print("[SUMMARY] G011/G012 true AOT suite: 40/40")
 }
 
 main()
