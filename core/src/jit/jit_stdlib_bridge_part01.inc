@@ -442,29 +442,63 @@ extern "C" JITArrayGetResult jit_string_index_get(void* strPtr, int64_t index) {
 }
 
 namespace {
-thread_local std::vector<void*> jitPtrFreeList;
+constexpr size_t kPtrSizeClasses = 9; // 16, 32, 64, 128, 256, 512, 1024, 2048, 4096
+thread_local std::vector<void*> jitPtrFreeLists[kPtrSizeClasses];
+
+size_t ptrSizeClassIndex(size_t bytes) {
+    if (bytes <= 16) return 0;
+    size_t sz = 16;
+    for (size_t i = 0; i < kPtrSizeClasses; ++i, sz <<= 1) {
+        if (bytes <= sz) return i;
+    }
+    return kPtrSizeClasses;
+}
+
+size_t ptrClassSize(size_t idx) {
+    return static_cast<size_t>(16) << idx;
+}
+}
+
+extern "C" void* jit_ptr_alloc_sized(size_t bytes) {
+    size_t cls = ptrSizeClassIndex(bytes);
+    if (cls < kPtrSizeClasses) {
+        auto& list = jitPtrFreeLists[cls];
+        size_t allocBytes = ptrClassSize(cls);
+        if (!list.empty()) {
+            void* cell = list.back();
+            list.pop_back();
+            std::memset(cell, 0, allocBytes);
+            return cell;
+        }
+        void* cell = std::calloc(1, allocBytes);
+        if (!cell) jit_raise_runtime_error("Out of memory allocating smart pointer cell");
+        return cell;
+    }
+    void* cell = std::calloc(1, bytes);
+    if (!cell) jit_raise_runtime_error("Out of memory allocating smart pointer block");
+    return cell;
+}
+
+extern "C" void jit_ptr_free_sized(void* cell, size_t bytes) {
+    if (!cell) return;
+    size_t cls = ptrSizeClassIndex(bytes);
+    if (cls < kPtrSizeClasses) {
+        auto& list = jitPtrFreeLists[cls];
+        if (list.size() < 4096) {
+            list.push_back(cell);
+            return;
+        }
+    }
+    std::free(cell);
 }
 
 // GC-bypassing 16-byte cell allocator: [0]=value qword, [8]=type tag qword
 extern "C" void* jit_ptr_alloc() {
-    if (!jitPtrFreeList.empty()) {
-        void* cell = jitPtrFreeList.back();
-        jitPtrFreeList.pop_back();
-        std::memset(cell, 0, 16);
-        return cell;
-    }
-    void* cell = std::calloc(1, 16);
-    if (!cell) jit_raise_runtime_error("Out of memory allocating smart pointer cell");
-    return cell;
+    return jit_ptr_alloc_sized(16);
 }
 
 extern "C" void jit_ptr_free(void* cell) {
-    if (!cell) return;
-    if (jitPtrFreeList.size() < 4096) {
-        jitPtrFreeList.push_back(cell);
-    } else {
-        std::free(cell);
-    }
+    jit_ptr_free_sized(cell, 16);
 }
 
 extern "C" JITArrayGetResult jit_index_get_typed(void* container, int64_t containerType, int64_t key, int64_t keyType) {

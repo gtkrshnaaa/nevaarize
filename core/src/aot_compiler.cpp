@@ -1142,6 +1142,7 @@ private:
                             }
                             if (mod == "baremetal") {
                                 if (fn == "readF64" || fn == "readF32") return ValKind::FLOAT;
+                                if (fn == "readBytes") return ValKind::STRING;
                                 if (fn == "epollWait") return ValKind::ARRAY;
                                 return ValKind::INT;
                             }
@@ -2866,6 +2867,110 @@ private:
                     code.emit8(0x0F); code.emit8(0xB6); code.emit8(0x04); code.emit8(0x0A);
                     outKind = ValKind::INT;
                 }
+                return true;
+            }
+            if (fn == "zeroRegion" && args.size() == 1) {
+                ValKind hk = ValKind::INT;
+                if (!emitExpr(ast, args[0], hk, err)) return false;
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x38); // rdi = addr
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x48); code.emit8(8); // rcx = len
+                code.emit8(0x31); code.emit8(0xC0);                   // al = 0
+                code.emit8(0xF3); code.emit8(0xAA);                   // rep stosb
+                code.emit8(0xB8); code.emit32(1);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "writeBytes" && args.size() == 3) {
+                ValKind hk = ValKind::INT, ok = ValKind::INT, sk = ValKind::STRING;
+                if (!emitExpr(ast, args[0], hk, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], ok, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[2], sk, err)) return false;
+                // rax = StrObj* {ptr, len}
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x30); // rsi = s->ptr
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x48); code.emit8(8); // rcx = s->len
+                code.emit8(0x5A);                                     // rdx = off
+                code.emit8(0x5F);                                     // rdi = desc
+                code.emit8(0x4C); code.emit8(0x8B); code.emit8(0x47); code.emit8(8); // r8 = region len
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x3F); // rdi = region addr
+                code.emit8(0x48); code.emit8(0x85); code.emit8(0xD2); // off < 0?
+                code.emit8(0x0F); code.emit8(0x88); size_t jWbBad1 = code.offset(); code.emit32(0);
+                code.emit8(0x4C); code.emit8(0x39); code.emit8(0xC2); // off > region len?
+                code.emit8(0x0F); code.emit8(0x87); size_t jWbBad2 = code.offset(); code.emit32(0);
+                code.emit8(0x4D); code.emit8(0x89); code.emit8(0xC1); // r9 = region len
+                code.emit8(0x49); code.emit8(0x29); code.emit8(0xD1); // r9 = region len - off
+                code.emit8(0x4C); code.emit8(0x39); code.emit8(0xC9); // s->len > rem?
+                code.emit8(0x0F); code.emit8(0x87); size_t jWbBad3 = code.offset(); code.emit32(0);
+                code.emit8(0x48); code.emit8(0x01); code.emit8(0xD7); // rdi = addr + off
+                code.emit8(0x49); code.emit8(0x89); code.emit8(0xCA); // r10 = copied len
+                code.emit8(0xF3); code.emit8(0xA4);                   // rep movsb
+                code.emit8(0x4C); code.emit8(0x89); code.emit8(0xD0); // rax = copied len
+                code.emit8(0xE9); size_t jWbEnd = code.offset(); code.emit32(0);
+                code.patchRel32(jWbBad1, code.offset());
+                code.patchRel32(jWbBad2, code.offset());
+                code.patchRel32(jWbBad3, code.offset());
+                code.emit8(0x31); code.emit8(0xC0);
+                code.patchRel32(jWbEnd, code.offset());
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "readBytes" && args.size() == 3) {
+                ValKind hk = ValKind::INT, ok = ValKind::INT, lk = ValKind::INT;
+                if (!emitExpr(ast, args[0], hk, err)) return false;
+                code.emit8(0x50); // [rsp+16] = desc
+                if (!emitExpr(ast, args[1], ok, err)) return false;
+                code.emit8(0x50); // [rsp+8]  = off
+                if (!emitExpr(ast, args[2], lk, err)) return false;
+                code.emit8(0x50); // [rsp+0]  = len
+                // Validate off >= 0, len >= 0, off + len <= regionLen
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x0C); code.emit8(0x24);       // rcx = len
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x54); code.emit8(0x24); code.emit8(8);  // rdx = off
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x74); code.emit8(0x24); code.emit8(16); // rsi = desc
+                code.emit8(0x4C); code.emit8(0x8B); code.emit8(0x46); code.emit8(8);          // r8 = regionLen
+                code.emit8(0x48); code.emit8(0x85); code.emit8(0xC9);                         // len < 0?
+                code.emit8(0x0F); code.emit8(0x88); size_t jRbBad1 = code.offset(); code.emit32(0);
+                code.emit8(0x48); code.emit8(0x85); code.emit8(0xD2);                         // off < 0?
+                code.emit8(0x0F); code.emit8(0x88); size_t jRbBad2 = code.offset(); code.emit32(0);
+                code.emit8(0x4C); code.emit8(0x39); code.emit8(0xC2);                         // off > regionLen?
+                code.emit8(0x0F); code.emit8(0x87); size_t jRbBad3 = code.offset(); code.emit32(0);
+                code.emit8(0x49); code.emit8(0x29); code.emit8(0xD0);                         // r8 = rem
+                code.emit8(0x4C); code.emit8(0x39); code.emit8(0xC1);                         // len > rem?
+                code.emit8(0x0F); code.emit8(0x87); size_t jRbBad4 = code.offset(); code.emit32(0);
+                // Allocate data buffer (len + 1)
+                code.emit8(0x48); code.emit8(0x8D); code.emit8(0x79); code.emit8(1);          // rdi = len + 1
+                code.emitRel32Call(stubs.allocBytes);
+                code.emit8(0x49); code.emit8(0x89); code.emit8(0xC2);                         // r10 = dst
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x0C); code.emit8(0x24);       // rcx = len
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x54); code.emit8(0x24); code.emit8(8);  // rdx = off
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x74); code.emit8(0x24); code.emit8(16); // rsi = desc
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x36);                         // rsi = regionAddr
+                code.emit8(0x48); code.emit8(0x01); code.emit8(0xD6);                         // rsi = regionAddr + off
+                code.emit8(0x4C); code.emit8(0x89); code.emit8(0xD7);                         // rdi = dst
+                code.emit8(0xF3); code.emit8(0xA4);                                           // rep movsb
+                code.emit8(0xC6); code.emit8(0x07); code.emit8(0);                            // NUL terminate
+                code.emit8(0x41); code.emit8(0x52);                                           // push r10 (dst)
+                // Allocate StrObj {dst, len}
+                code.emit8(0xBF); code.emit32(16);
+                code.emitRel32Call(stubs.allocBytes);
+                code.emit8(0x41); code.emit8(0x5A);                                           // pop r10 (dst)
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x0C); code.emit8(0x24);       // rcx = len
+                code.emit8(0x4C); code.emit8(0x89); code.emit8(0x10);                         // [rax+0] = dst
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0x48); code.emit8(8);          // [rax+8] = len
+                code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(24);         // pop desc, off, len
+                code.emit8(0xE9); size_t jRbEnd = code.offset(); code.emit32(0);
+                // Empty string on invalid bounds
+                code.patchRel32(jRbBad1, code.offset());
+                code.patchRel32(jRbBad2, code.offset());
+                code.patchRel32(jRbBad3, code.offset());
+                code.patchRel32(jRbBad4, code.offset());
+                code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(24);
+                code.emit8(0xBF); code.emit32(16);
+                code.emitRel32Call(stubs.allocBytes);
+                code.emit8(0x48); code.emit8(0xC7); code.emit8(0x00); code.emit32(0);
+                code.emit8(0x48); code.emit8(0xC7); code.emit8(0x40); code.emit8(8); code.emit32(0);
+                code.patchRel32(jRbEnd, code.offset());
+                outKind = ValKind::STRING;
                 return true;
             }
             if (fn == "eventfd" && args.size() == 2) {
