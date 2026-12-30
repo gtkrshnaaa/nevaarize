@@ -593,6 +593,14 @@ public:
                 if (fn.hasTypeAnnotations && fn.declaredType.kind == TypeKind::PTR) {
                     fnReturnPtrs_.insert(fn.name);
                 }
+                if (fn.hasTypeAnnotations && fn.declaredType.kind == TypeKind::STRUCT && !fn.declaredType.name.empty()) {
+                    fnReturnStructTypes_[fn.name] = fn.declaredType.name;
+                } else if (fn.hasTypeAnnotations &&
+                           (fn.declaredType.kind == TypeKind::PTR || fn.declaredType.kind == TypeKind::REF) &&
+                           !fn.declaredType.args.empty() && fn.declaredType.args[0].kind == TypeKind::STRUCT &&
+                           !fn.declaredType.args[0].name.empty()) {
+                    fnReturnStructTypes_[fn.name] = fn.declaredType.args[0].name;
+                }
                 fnSigs[fn.name] = sig;
                 funcs.push_back(ch);
             } else {
@@ -848,6 +856,7 @@ private:
     std::unordered_set<std::string> ownedPtrVars_;
     std::unordered_set<std::string> ptrVars_;
     std::unordered_set<std::string> fnReturnPtrs_;
+    std::unordered_map<std::string, std::string> fnReturnStructTypes_;
     std::unordered_map<std::string, ValKind> ptrInnerKinds_;
 
     static ValKind typeExprToValKind(const TypeExpr& t) {
@@ -1387,6 +1396,12 @@ private:
             } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER) {
                 auto vst = varStructTypes_.find(ast.get(n.left).name);
                 if (vst != varStructTypes_.end()) varStructTypes_[n.name] = vst->second;
+            } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::CALL) {
+                const ASTNode& cn = ast.get(n.left);
+                if (cn.left != INVALID_NODE && ast.get(cn.left).type == NodeType::IDENTIFIER) {
+                    auto rst = fnReturnStructTypes_.find(ast.get(cn.left).name);
+                    if (rst != fnReturnStructTypes_.end()) varStructTypes_[n.name] = rst->second;
+                }
             }
             ValKind k = n.hasTypeAnnotations ? typeExprToKind(n.declaredType) : exprKind(ast, n.left, kmap, emap);
             if (kmap.count(n.name) == 0 || k != ValKind::INT) kmap[n.name] = k;
@@ -5646,6 +5661,12 @@ private:
                 } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER) {
                     auto vst = varStructTypes_.find(ast.get(n.left).name);
                     if (vst != varStructTypes_.end()) varStructTypes_[n.name] = vst->second;
+                } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::CALL) {
+                    const ASTNode& cn = ast.get(n.left);
+                    if (cn.left != INVALID_NODE && ast.get(cn.left).type == NodeType::IDENTIFIER) {
+                        auto rst = fnReturnStructTypes_.find(ast.get(cn.left).name);
+                        if (rst != fnReturnStructTypes_.end()) varStructTypes_[n.name] = rst->second;
+                    }
                 }
                 if (targetKind == ValKind::ARRAY) {
                     (*elems_)[n.name] = exprElemKind(ast, n.left, *kinds_, *elems_);

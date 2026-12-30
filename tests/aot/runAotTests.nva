@@ -498,8 +498,22 @@ function main(): void {
     sys.writeAtomic(s53, src53)
     checkTrueAot(bin, s53, o53, "struct_field_len_collision_parity", exp53)
 
+    s54 = sys.join(workDir, "struct_ret_collision.nva")
+    o54 = sys.join(workDir, "struct_ret_collision")
+    src54 = "struct Alpha {\n    id: int\n    len: string\n}\n"
+    src54 = src54 + "struct Beta {\n    len: float\n    id: int\n}\n"
+    src54 = src54 + "function makeAlpha(): Alpha { return Alpha(1, \"hello\") }\n"
+    src54 = src54 + "function makeBeta(): Beta { return Beta(3.5, 2) }\n"
+    src54 = src54 + "function main(): void {\n"
+    src54 = src54 + "    ra = makeAlpha()\n    rb = makeBeta()\n"
+    src54 = src54 + "    print(ra.len, rb.len, rb.id)\n"
+    src54 = src54 + "}\nmain()\n"
+    exp54 = "hello 3.5 2"
+    sys.writeAtomic(s54, src54)
+    checkTrueAot(bin, s54, o54, "struct_return_field_collision_parity", exp54)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 53/53")
+    print("[SUMMARY] G011/G012 true AOT suite: 54/54")
 }
 
 main()
