@@ -199,8 +199,10 @@ void GrammarChecker::registerStdlibImport(const ASTNode& node) {
 void GrammarChecker::exposeModuleInfo(const std::string& alias,
                                       const ImportedModuleInfo& info) {
     if (!alias.empty()) {
-        // Direct imports take precedence over any transitively leaked alias.
+        // Direct imports take precedence over any transitively leaked alias
+        // (both local module aliases and leaked stdlib module names).
         importedModules[alias] = info;
+        stdlibAliasToModule.erase(alias);
         importAliases.insert(alias);
     }
 
@@ -216,7 +218,7 @@ void GrammarChecker::exposeModuleInfo(const std::string& alias,
     }
     for (const auto& [stdlibAlias, module] : info.exposedStdlibAliases) {
         if (stdlibAlias.empty()) continue;
-        if (!stdlibAliasToModule.count(stdlibAlias)) {
+        if (!stdlibAliasToModule.count(stdlibAlias) && !importedModules.count(stdlibAlias)) {
             stdlibAliasToModule[stdlibAlias] = module;
         }
         importAliases.insert(stdlibAlias);
