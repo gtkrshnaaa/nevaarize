@@ -577,22 +577,33 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x49); code.emit8(0x89); code.emit8(0xFC); // r12 = arr
     code.emit8(0x49); code.emit8(0x89); code.emit8(0xF5); // r13 = val
     code.emit8(0x49); code.emit8(0x8B); code.emit8(0x04); code.emit8(0x24); // rax = len
-    code.emit8(0x49); code.emit8(0x3B); code.emit8(0x44); code.emit8(0x24); code.emit8(8); // cmp len, cap
-    code.emit8(0x0F); code.emit8(0x82);                                     // jb .store
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x4C); code.emit8(0x24); code.emit8(8); // rcx = rawCap (elemKind in bits 56..63)
+    code.emit8(0x48); code.emit8(0xBA); code.emit64(0x00FFFFFFFFFFFFFFull);
+    code.emit8(0x48); code.emit8(0x21); code.emit8(0xD1);                 // rcx = cap only
+    code.emit8(0x48); code.emit8(0x39); code.emit8(0xC8);                 // cmp len, cap
+    code.emit8(0x0F); code.emit8(0x82);                                   // jb .store
     size_t jNoGrow = code.offset(); code.emit32(0);
-    // Grow cap = cap * 2 (or 8 if 0)
-    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x4C); code.emit8(0x24); code.emit8(8); // rcx = cap
-    code.emit8(0x48); code.emit8(0x01); code.emit8(0xC9);                                  // rcx *= 2
+    // Grow cap = cap * 2 (or 8 if 0), preserving top byte tag
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x4C); code.emit8(0x24); code.emit8(8); // rcx = rawCap
+    code.emit8(0x48); code.emit8(0xC1); code.emit8(0xE9); code.emit8(56); // rcx = tagByte
+    code.emit8(0x51);                                                     // push tagByte
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x4C); code.emit8(0x24); code.emit8(8); // rcx = rawCap
+    code.emit8(0x48); code.emit8(0xBA); code.emit64(0x00FFFFFFFFFFFFFFull);
+    code.emit8(0x48); code.emit8(0x21); code.emit8(0xD1);                 // rcx = cap only
+    code.emit8(0x48); code.emit8(0x01); code.emit8(0xC9);                 // rcx *= 2
     code.emit8(0x48); code.emit8(0x85); code.emit8(0xC9);
     code.emit8(0x0F); code.emit8(0x85);
     size_t jGCapOk = code.offset(); code.emit32(0);
     code.emit8(0xB9); code.emit32(8);
     code.patchRel32(jGCapOk, code.offset());
-    code.emit8(0x51);                                     // push newCap
+    code.emit8(0x51);                                                     // push newCap
     code.emit8(0x48); code.emit8(0x8D); code.emit8(0x3C); code.emit8(0xCD); code.emit32(0); // lea rdi, [rcx*8]
     code.emitRel32Call(stubs.allocBytes);
-    code.emit8(0x59);                                     // pop rcx (newCap)
-    code.emit8(0x49); code.emit8(0x89); code.emit8(0x4C); code.emit8(0x24); code.emit8(8);  // arr->cap = newCap
+    code.emit8(0x59);                                                     // pop newCap
+    code.emit8(0x5A);                                                     // pop tagByte
+    code.emit8(0x48); code.emit8(0xC1); code.emit8(0xE2); code.emit8(56); // tagByte <<= 56
+    code.emit8(0x48); code.emit8(0x09); code.emit8(0xD1);                 // rcx = newCap | (tagByte << 56)
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0x4C); code.emit8(0x24); code.emit8(8);  // arr->cap = taggedCap
     code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);                                   // rdi = newData
     code.emit8(0x49); code.emit8(0x8B); code.emit8(0x74); code.emit8(0x24); code.emit8(16); // rsi = oldData
     code.emit8(0x49); code.emit8(0x8B); code.emit8(0x0C); code.emit8(0x24);                 // rcx = len (qwords)
@@ -3719,7 +3730,16 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.patchRel32(jJaNoC, code.offset());
     code.emit8(0x49); code.emit8(0x8B); code.emit8(0x44); code.emit8(0x24); code.emit8(16);
     code.emit8(0x4A); code.emit8(0x8B); code.emit8(0x3C); code.emit8(0xF0); // rdi = data[r14]
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x74); code.emit8(0x24); code.emit8(8); // rsi = rawCap
+    code.emit8(0x48); code.emit8(0xC1); code.emit8(0xEE); code.emit8(56);   // rsi = elemKindEnc (0 or vk+1)
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xF6);
+    code.emit8(0x0F); code.emit8(0x84); size_t jJaDefInt = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xCE);                   // rsi = vk
+    code.emit8(0xE8); size_t jJaCallJson = code.offset(); code.emit32(0);   // call jsonStringify
+    code.emit8(0xE9); size_t jJaValDone = code.offset(); code.emit32(0);
+    code.patchRel32(jJaDefInt, code.offset());
     code.emitRel32Call(stubs.intToStr);
+    code.patchRel32(jJaValDone, code.offset());
     code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
     code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
     code.emitRel32Call(stubs.strConcat);
@@ -3819,6 +3839,7 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     // Handles INT(0), FLOAT(1), BOOL(2), STRING(3), ARRAY(4), MAP(5)
     // -------------------------------------------------------------------------
     stubs.jsonStringify = code.offset();
+    code.patchRel32(jJaCallJson, stubs.jsonStringify);
     code.patchRel32(jJmCallJson, stubs.jsonStringify);
     code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
     code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55);

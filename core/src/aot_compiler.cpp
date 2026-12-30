@@ -1472,15 +1472,30 @@ private:
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7); // mov rdi, len
                 code.emitRel32Call(stubs.arrAlloc);
                 code.emit8(0x50); // push ArrObj*
+                bool hasKind = false;
+                bool homogeneous = true;
+                ValKind firstKind = ValKind::INT;
                 for (size_t i = 0; i < n.children.size(); ++i) {
                     ValKind ek = ValKind::INT;
                     if (!emitExpr(ast, n.children[i], ek, err)) return false;
+                    if (!hasKind) {
+                        firstKind = ek;
+                        hasKind = true;
+                    } else if (ek != firstKind) {
+                        homogeneous = false;
+                    }
                     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x0C); code.emit8(0x24); // mov rcx, [rsp] (ArrObj*)
                     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x49); code.emit8(16);   // mov rcx, [rcx+16] (dataPtr)
                     code.emit8(0x48); code.emit8(0x89); code.emit8(0x81);                   // mov [rcx + i*8], rax
                     code.emit32(static_cast<uint32_t>(i * 8));
                 }
                 code.emit8(0x58); // pop rax (ArrObj*)
+                if (hasKind && homogeneous) {
+                    // Store (firstKind + 1) in top byte of ArrObj->cap for jsonArrStringify
+                    const uint64_t tagBits = (static_cast<uint64_t>(firstKind) + 1ULL) << 56;
+                    code.emit8(0x48); code.emit8(0xB9); code.emit64(tagBits);
+                    code.emit8(0x48); code.emit8(0x09); code.emit8(0x48); code.emit8(8);
+                }
                 outKind = ValKind::ARRAY;
                 return true;
             }
@@ -2050,6 +2065,14 @@ private:
                     else if (ak == ValKind::STRING) tag = 4;
                     else if (ak == ValKind::ARRAY) tag = 5;
                     else if (ak == ValKind::MAP) tag = 6;
+                    if (n.children[0] != INVALID_NODE) {
+                        const ASTNode& argN = ast.get(n.children[0]);
+                        if (argN.type == NodeType::LITERAL_NIL ||
+                            (argN.type == NodeType::IDENTIFIER && argN.name == "nil" &&
+                             (!locals_ || !locals_->count("nil")) && !globalAddrs_.count("nil"))) {
+                            tag = 3;
+                        }
+                    }
                     else if (ak == ValKind::STRUCT) tag = 7;
                     emitMovRaxImm64(static_cast<uint64_t>(tag));
                     outKind = ValKind::INT;
