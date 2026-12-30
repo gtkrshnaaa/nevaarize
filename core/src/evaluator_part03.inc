@@ -337,9 +337,35 @@ Value Evaluator::evalCall(const AST& ast, const ASTNode& node, const std::shared
                 }
                 if (importedASTs.count(receiver.name)) {
                     Value fnVal = env->get(receiver.name + "_" + callee.name);
-                    std::vector<Value> callArgs = evaluateArgs(ast, node, env);
-                    if (fnVal.isFunction() && fnVal.funcVal) return invokeFunction(*fnVal.funcVal, callArgs);
-                    if (fnVal.isNative() && fnVal.nativeVal) return (*fnVal.nativeVal)(*this, callArgs);
+                    std::vector<Value> callArgs;
+                    std::vector<std::pair<std::string, Value>> borrowWriteBacks;
+                    callArgs.reserve(node.children.size());
+                    for (NodeIndex argIdx : node.children) {
+                        const ASTNode& argNode = ast.get(argIdx);
+                        if (argNode.type == NodeType::UNARY_OP && argNode.unaryOp == UnaryOp::ADDR_OF &&
+                            argNode.left != INVALID_NODE && ast.get(argNode.left).type == NodeType::IDENTIFIER) {
+                            const std::string& targetName = ast.get(argNode.left).name;
+                            Value cur = env->get(targetName);
+                            if (cur.isArray() && cur.arrayVal && cur.arrayVal->size() == 1) {
+                                callArgs.push_back(cur);
+                            } else {
+                                Value cell = Value::fromArray({cur});
+                                borrowWriteBacks.emplace_back(targetName, cell);
+                                callArgs.push_back(std::move(cell));
+                            }
+                        } else {
+                            callArgs.push_back(evaluateExpression(ast, argIdx, env));
+                        }
+                    }
+                    Value retVal = Value::nil();
+                    if (fnVal.isFunction() && fnVal.funcVal) retVal = invokeFunction(*fnVal.funcVal, callArgs);
+                    else if (fnVal.isNative() && fnVal.nativeVal) retVal = (*fnVal.nativeVal)(*this, callArgs);
+                    for (const auto& [targetName, cell] : borrowWriteBacks) {
+                        if (cell.isArray() && cell.arrayVal && !cell.arrayVal->empty()) {
+                            env->set(targetName, (*cell.arrayVal)[0]);
+                        }
+                    }
+                    return retVal;
                 }
             }
         }
@@ -495,7 +521,11 @@ Value Evaluator::evaluateExpression(const AST& ast, NodeIndex idx, const std::sh
             return env->get(node.name);
         case NodeType::UNARY_OP: {
             if (node.unaryOp == UnaryOp::ADDR_OF) {
-                return Value::fromArray({evaluateExpression(ast, node.left, env)});
+                Value target = evaluateExpression(ast, node.left, env);
+                if (target.isArray() && target.arrayVal && target.arrayVal->size() == 1) {
+                    return target;
+                }
+                return Value::fromArray({target});
             }
             if (node.unaryOp == UnaryOp::DEREF) {
                 Value ptr = evaluateExpression(ast, node.left, env);

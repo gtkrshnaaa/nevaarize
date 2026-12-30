@@ -454,12 +454,23 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
         bool rhsIsPtrCall = false;
         if (rhsNode.type == NodeType::CALL && rhsNode.left != INVALID_NODE) {
             const ASTNode& callee = ast.get(rhsNode.left);
-            if (callee.type == NodeType::IDENTIFIER) {
-                const ASTNode& rootNode = ast.get(ast.root());
+            auto hasPtrReturn = [](const AST& searchAst, const std::string& fnName) -> bool {
+                const ASTNode& rootNode = searchAst.get(searchAst.root());
                 for (NodeIndex child : rootNode.children) {
-                    const ASTNode& decl = ast.get(child);
+                    const ASTNode& decl = searchAst.get(child);
                     if ((decl.type == NodeType::FUNC_DECL || decl.type == NodeType::ASYNC_FUNC_DECL) &&
-                        decl.name == callee.name && decl.declaredType.kind == TypeKind::PTR) {
+                        decl.name == fnName && decl.declaredType.kind == TypeKind::PTR) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            if (callee.type == NodeType::IDENTIFIER) {
+                rhsIsPtrCall = hasPtrReturn(ast, callee.name);
+            } else if (callee.type == NodeType::MEMBER_ACCESS) {
+                for (const auto& [impPath, impAst] : importedASTs) {
+                    (void)impPath;
+                    if (hasPtrReturn(impAst, callee.name)) {
                         rhsIsPtrCall = true;
                         break;
                     }
