@@ -788,6 +788,7 @@ private:
         return idx;
     }
     std::vector<std::vector<size_t>> breakPatches_;
+    std::vector<std::vector<size_t>> continuePatches_;
     std::vector<size_t> continueTargets_;
     std::vector<int32_t> forLimSlots_;
     std::vector<int32_t> forIdxSlots_;
@@ -2118,11 +2119,10 @@ private:
                         code.emit8(0x48); code.emit8(0xB8);
                         rodataFixups.push_back({code.offset(), trueOff});
                         code.emit64(0);
+                    } else if (ak == ValKind::FLOAT) {
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                        code.emitRel32Call(stubs.floatToStr);
                     } else if (ak != ValKind::STRING) {
-                        if (ak == ValKind::FLOAT) {
-                            emitRaxToXmm0(ValKind::FLOAT);
-                            code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2C); code.emit8(0xC0);
-                        }
                         code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
                         code.emitRel32Call(stubs.intToStr);
                     }
@@ -5166,6 +5166,7 @@ private:
             case NodeType::WHILE_STMT: {
                 size_t loopTop = code.offset();
                 continueTargets_.push_back(loopTop);
+                continuePatches_.emplace_back();
                 breakPatches_.emplace_back();
                 ValKind ck = ValKind::INT;
                 if (!emitExpr(ast, n.left, ck, err)) return false;
@@ -5180,6 +5181,7 @@ private:
                 code.patchRel32(jExit, exitPos);
                 for (size_t bp : breakPatches_.back()) code.patchRel32(bp, exitPos);
                 breakPatches_.pop_back();
+                continuePatches_.pop_back();
                 continueTargets_.pop_back();
                 return true;
             }
@@ -5219,7 +5221,11 @@ private:
                     size_t jExit = code.offset(); code.emit32(0);
 
                     continueTargets_.push_back(0);
+                    continuePatches_.emplace_back();
                     if (!emitStmt(ast, n.right, err)) return false;
+                    size_t contPos = code.offset();
+                    for (size_t cp : continuePatches_.back()) code.patchRel32(cp, contPos);
+                    continuePatches_.pop_back();
                     emitLoadSlot(iSlot);
                     code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC0);
                     emitStoreSlot(iSlot);
@@ -5267,7 +5273,11 @@ private:
                 emitStoreSlot(iSlot);
 
                 continueTargets_.push_back(0);
+                continuePatches_.emplace_back();
                 if (!emitStmt(ast, n.right, err)) return false;
+                size_t contPos = code.offset();
+                for (size_t cp : continuePatches_.back()) code.patchRel32(cp, contPos);
+                continuePatches_.pop_back();
                 emitLoadSlot(idxSlot);
                 code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC0);
                 emitStoreSlot(idxSlot);
@@ -5290,10 +5300,16 @@ private:
                 }
                 return true;
             case NodeType::CONTINUE_STMT:
-                if (!continueTargets_.empty() && continueTargets_.back() != 0) {
-                    code.emit8(0xE9);
-                    size_t jc = code.offset(); code.emit32(0);
-                    code.patchRel32(jc, continueTargets_.back());
+                if (!continueTargets_.empty()) {
+                    if (continueTargets_.back() != 0) {
+                        code.emit8(0xE9);
+                        size_t jc = code.offset(); code.emit32(0);
+                        code.patchRel32(jc, continueTargets_.back());
+                    } else if (!continuePatches_.empty()) {
+                        code.emit8(0xE9);
+                        continuePatches_.back().push_back(code.offset());
+                        code.emit32(0);
+                    }
                 }
                 return true;
             case NodeType::THROW_STMT: {

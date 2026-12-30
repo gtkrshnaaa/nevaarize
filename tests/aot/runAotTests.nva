@@ -278,8 +278,22 @@ function main(): void {
     sys.writeAtomic(s40, src40)
     checkTrueAot(bin, s40, o40, "parity_regression_b6_to_b10", exp40)
 
+    s41 = sys.join(workDir, "parity_b11_b12.nva")
+    o41 = sys.join(workDir, "parity_b11_b12")
+    src41 = "import stdlib json as j\nimport stdlib string as s\nimport stdlib math as m\nfunction main(): void {\n"
+    src41 = src41 + "    h = [1, \"two\", true, 4.5, 5, \"six\", false, 8.25]\n    h.push(9)\n    h.push(10)\n    print(j.Stringify(h))\n"
+    src41 = src41 + "    print(str(s.contains(\"nevaarize\", \"aar\")) + \" \" + str(s.startsWith(\"nevaarize\", \"nev\")) + \" \" + str(s.endsWith(\"nevaarize\", \"ize\")))\n"
+    src41 = src41 + "    print(str(type(s.contains(\"abc\", \"b\"))) + \" \" + str(type(s.startsWith(\"abc\", \"a\"))) + \" \" + str(type(s.endsWith(\"abc\", \"c\"))))\n"
+    src41 = src41 + "    print(j.Stringify(s.split(\",a,,b,\", \",\")))\n"
+    src41 = src41 + "    print(str(m.Floor(-1.2)) + \" \" + str(m.Ceil(-1.2)) + \" \" + str(m.Round(-1.5)) + \" \" + str(m.Abs(-3.5)))\n"
+    src41 = src41 + "    tot = 0\n    for (i in [0, 1, 2, 3, 4]) {\n        if (i == 2) { continue }\n        for (k in [0, 1, 2, 3, 4]) {\n            if (k == 3) { break }\n            tot = tot + 1\n        }\n    }\n    print(tot)\n"
+    src41 = src41 + "}\nmain()\n"
+    exp41 = "[1, \"two\", true, 4.5, 5, \"six\", false, 8.25, 9, 10]\n1 1 1\n0 0 0\n[\"\", \"a\", \"\", \"b\", \"\"]\n-2.0 -1.0 -2.0 3.5\n12"
+    sys.writeAtomic(s41, src41)
+    checkTrueAot(bin, s41, o41, "parity_regression_b11_to_b12", exp41)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 40/40")
+    print("[SUMMARY] G011/G012 true AOT suite: 41/41")
 }
 
 main()

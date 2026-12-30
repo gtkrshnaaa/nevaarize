@@ -1551,6 +1551,8 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x31); code.emit8(0xFF);                   // rdi = 0
     code.emitRel32Call(stubs.arrAlloc);
     code.emit8(0x49); code.emit8(0x89); code.emit8(0xC6); // r14 = out arr
+    code.emit8(0x48); code.emit8(0xB9); code.emit64((3ULL + 1ULL) << 56); // tag elemKind = STRING
+    code.emit8(0x49); code.emit8(0x09); code.emit8(0x4E); code.emit8(8);  // or [r14+8], rcx
     code.emit8(0x31); code.emit8(0xDB);                   // rbx = pos = 0
     // If delim.len == 0 push s and return
     code.emit8(0x49); code.emit8(0x83); code.emit8(0x7D); code.emit8(8); code.emit8(0);
