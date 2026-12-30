@@ -13,8 +13,6 @@
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
-#include <fstream>
-#include <sstream>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
@@ -37,18 +35,27 @@ bool readFileExact(const std::string& path, std::string& out, mode_t& mode, std:
         return false;
     }
     mode = st.st_mode & 07777;
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-        error = "Cannot open file for reading: " + path;
+    int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        error = "Cannot open file for reading: " + path + " (" + std::strerror(errno) + ")";
         return false;
     }
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    if (!in.good() && !in.eof()) {
-        error = "Failed while reading file: " + path;
+    out.clear();
+    if (st.st_size > 0) out.reserve(static_cast<size_t>(st.st_size));
+    char buf[16384];
+    for (;;) {
+        ssize_t n = ::read(fd, buf, sizeof(buf));
+        if (n > 0) {
+            out.append(buf, static_cast<size_t>(n));
+            continue;
+        }
+        if (n == 0) break;
+        if (errno == EINTR) continue;
+        error = "Failed while reading file: " + path + " (" + std::strerror(errno) + ")";
+        ::close(fd);
         return false;
     }
-    out = ss.str();
+    ::close(fd);
     return true;
 }
 
@@ -220,25 +227,25 @@ std::string editDiffText(const std::string& oldText,
     size_t newStart = newCount == 0 ? ctxStart : ctxStart + 1;
 
     std::string name = label.empty() ? "file" : label;
-    std::ostringstream out;
-    out << "--- a/" << name << "\n";
-    out << "+++ b/" << name << "\n";
-    out << "@@ -" << oldStart << "," << oldCount
-        << " +" << newStart << "," << newCount << " @@\n";
+    std::string out;
+    out += "--- a/" + name + "\n";
+    out += "+++ b/" + name + "\n";
+    out += "@@ -" + std::to_string(oldStart) + "," + std::to_string(oldCount) +
+           " +" + std::to_string(newStart) + "," + std::to_string(newCount) + " @@\n";
 
     for (size_t i = ctxStart; i < prefix; ++i) {
-        out << " " << a[i] << "\n";
+        out += " " + a[i] + "\n";
     }
     for (size_t i = prefix; i < aMidEnd; ++i) {
-        out << "-" << a[i] << "\n";
+        out += "-" + a[i] + "\n";
     }
     for (size_t i = prefix; i < bMidEnd; ++i) {
-        out << "+" << b[i] << "\n";
+        out += "+" + b[i] + "\n";
     }
     for (size_t i = aMidEnd; i < aCtxEnd; ++i) {
-        out << " " << a[i] << "\n";
+        out += " " + a[i] + "\n";
     }
-    return out.str();
+    return out;
 }
 
 std::string editDiffFile(const std::string& path, const std::string& newText) {
@@ -646,11 +653,11 @@ std::string editReadLines(const std::string& path,
         : static_cast<size_t>(endLine);
     if (start >= lines.size() || start >= end) return "";
 
-    std::ostringstream out;
+    std::string out;
     for (size_t i = start; i < end; ++i) {
-        out << (i + 1) << ": " << lines[i] << "\n";
+        out += std::to_string(i + 1) + ": " + lines[i] + "\n";
     }
-    return out.str();
+    return out;
 }
 
 } // namespace stdlib

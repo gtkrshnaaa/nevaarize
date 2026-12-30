@@ -25,7 +25,7 @@ extern "C" char* gettext(const char* msgid) {
 
 extern "C" __thread void* __libc_resp = nullptr;
 
-extern "C" long __isoc23_strtol(const char* text, char** endPtr, int base) {
+extern "C" __attribute__((weak)) long __isoc23_strtol(const char* text, char** endPtr, int base) {
     if (!text) return 0;
     const char* cursor = text;
     while (*cursor == ' ' || *cursor == '\t' || *cursor == '\n' || *cursor == '\r' ||
@@ -57,7 +57,7 @@ extern "C" long __isoc23_strtol(const char* text, char** endPtr, int base) {
     return negative ? -static_cast<long>(value) : static_cast<long>(value);
 }
 
-extern "C" unsigned long __isoc23_strtoul(const char* text, char** endPtr, int base) {
+extern "C" __attribute__((weak)) unsigned long __isoc23_strtoul(const char* text, char** endPtr, int base) {
     if (!text) return 0;
     const char* cursor = text;
     while (*cursor == ' ' || *cursor == '\t' || *cursor == '\n' || *cursor == '\r' ||
@@ -151,7 +151,7 @@ namespace __gnu_cxx {
 
 } // namespace __gnu_cxx
 
-extern "C" void nva_throw_system_error(int code) asm("_ZSt20__throw_system_errori") __attribute__((noreturn));
+extern "C" void nva_throw_system_error(int code) asm("_ZSt20__throw_system_errori") __attribute__((noreturn, weak));
 extern "C" void nva_throw_system_error(int code) {
     (void)code;
     std::abort();
@@ -196,7 +196,7 @@ void appendUnsigned(FormatSink& sink, uint64_t value, int base, bool upper) {
 
 }
 
-extern "C" int __snprintf(char* buffer, size_t size, const char* format, ...) {
+extern "C" __attribute__((weak)) int __snprintf(char* buffer, size_t size, const char* format, ...) {
     FormatSink sink{buffer, size};
     va_list args;
     va_start(args, format);
