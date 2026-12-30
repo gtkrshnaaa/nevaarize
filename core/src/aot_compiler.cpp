@@ -1486,13 +1486,34 @@ private:
                     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x00); // auto-deref *Struct / &Struct
                 }
                 if (n.name == "length" || n.name == "len" || n.name == "Len") {
-                    if (bk == ValKind::STRING) {
-                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x40); code.emit8(8);
-                    } else {
-                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x00);
+                    bool isStructField = false;
+                    if (bk == ValKind::STRUCT) {
+                        for (const auto& [sname, fields] : structFields_) {
+                            (void)sname;
+                            for (const auto& fld : fields) {
+                                if (fld.first == n.name) { isStructField = true; break; }
+                            }
+                            if (isStructField) break;
+                        }
+                    } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER &&
+                               ptrVars_.count(ast.get(n.left).name) > 0) {
+                        for (const auto& [sname, fields] : structFields_) {
+                            (void)sname;
+                            for (const auto& fld : fields) {
+                                if (fld.first == n.name) { isStructField = true; break; }
+                            }
+                            if (isStructField) break;
+                        }
                     }
-                    outKind = ValKind::INT;
-                    return true;
+                    if (!isStructField) {
+                        if (bk == ValKind::STRING) {
+                            code.emit8(0x48); code.emit8(0x8B); code.emit8(0x40); code.emit8(8);
+                        } else {
+                            code.emit8(0x48); code.emit8(0x8B); code.emit8(0x00);
+                        }
+                        outKind = ValKind::INT;
+                        return true;
+                    }
                 }
                 size_t fIdx = lookupFieldOffset(n.name);
                 code.emit8(0x48); code.emit8(0x8B); code.emit8(0x80);
