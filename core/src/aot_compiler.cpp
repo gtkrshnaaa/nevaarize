@@ -1095,6 +1095,12 @@ private:
                     if (vst != varStructTypes_.end()) recvStruct = vst->second;
                 } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::STRUCT_INIT) {
                     recvStruct = ast.get(n.left).name;
+                } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::CALL) {
+                    const ASTNode& cn = ast.get(n.left);
+                    if (cn.left != INVALID_NODE && ast.get(cn.left).type == NodeType::IDENTIFIER) {
+                        auto rst = fnReturnStructTypes_.find(ast.get(cn.left).name);
+                        if (rst != fnReturnStructTypes_.end()) recvStruct = rst->second;
+                    }
                 }
                 if (!recvStruct.empty()) {
                     auto sit = structFieldKinds_.find(recvStruct);
@@ -1570,19 +1576,34 @@ private:
                 if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER &&
                     ptrVars_.count(ast.get(n.left).name) > 0) {
                     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x00); // auto-deref *Struct / &Struct
+                } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::CALL) {
+                    const ASTNode& cn = ast.get(n.left);
+                    if (cn.left != INVALID_NODE && ast.get(cn.left).type == NodeType::IDENTIFIER &&
+                        fnReturnPtrs_.count(ast.get(cn.left).name) > 0) {
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x00); // auto-deref call().field
+                    }
+                }
+                std::string recvStruct;
+                if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER) {
+                    auto vst = varStructTypes_.find(ast.get(n.left).name);
+                    if (vst != varStructTypes_.end()) recvStruct = vst->second;
+                } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::STRUCT_INIT) {
+                    recvStruct = ast.get(n.left).name;
+                } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::CALL) {
+                    const ASTNode& cn = ast.get(n.left);
+                    if (cn.left != INVALID_NODE && ast.get(cn.left).type == NodeType::IDENTIFIER) {
+                        auto rst = fnReturnStructTypes_.find(ast.get(cn.left).name);
+                        if (rst != fnReturnStructTypes_.end()) recvStruct = rst->second;
+                    }
                 }
                 if (n.name == "length" || n.name == "len" || n.name == "Len") {
                     bool isStructField = false;
-                    if (bk == ValKind::STRUCT) {
-                        for (const auto& [sname, fields] : structFields_) {
-                            (void)sname;
-                            for (const auto& fld : fields) {
-                                if (fld.first == n.name) { isStructField = true; break; }
-                            }
-                            if (isStructField) break;
-                        }
-                    } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER &&
-                               ptrVars_.count(ast.get(n.left).name) > 0) {
+                    if (!recvStruct.empty()) {
+                        auto sit = structFields_.find(recvStruct);
+                        if (sit != structFields_.end() && sit->second.count(n.name) > 0) isStructField = true;
+                    } else if (bk == ValKind::STRUCT ||
+                               (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER &&
+                                ptrVars_.count(ast.get(n.left).name) > 0)) {
                         for (const auto& [sname, fields] : structFields_) {
                             (void)sname;
                             for (const auto& fld : fields) {
@@ -1600,13 +1621,6 @@ private:
                         outKind = ValKind::INT;
                         return true;
                     }
-                }
-                std::string recvStruct;
-                if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER) {
-                    auto vst = varStructTypes_.find(ast.get(n.left).name);
-                    if (vst != varStructTypes_.end()) recvStruct = vst->second;
-                } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::STRUCT_INIT) {
-                    recvStruct = ast.get(n.left).name;
                 }
                 size_t fIdx = recvStruct.empty() ? lookupFieldOffset(n.name) : lookupStructFieldOffset(recvStruct, n.name);
                 code.emit8(0x48); code.emit8(0x8B); code.emit8(0x80);
@@ -5641,6 +5655,13 @@ private:
                     if (!n.declaredType.args.empty()) {
                         ptrInnerKinds_[n.name] = typeExprToValKind(n.declaredType.args[0]);
                     }
+                } else if (!n.hasTypeAnnotations && n.left != INVALID_NODE && ast.get(n.left).type == NodeType::CALL) {
+                    const ASTNode& cn = ast.get(n.left);
+                    if (cn.left != INVALID_NODE && ast.get(cn.left).type == NodeType::IDENTIFIER &&
+                        fnReturnPtrs_.count(ast.get(cn.left).name) > 0) {
+                        ptrVars_.insert(n.name);
+                        ownedPtrVars_.insert(n.name);
+                    }
                 }
                 auto kit = kinds_->find(n.name);
                 ValKind targetKind = (kit != kinds_->end()) ? kit->second : k;
@@ -5718,6 +5739,12 @@ private:
                 if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::IDENTIFIER &&
                     ptrVars_.count(ast.get(n.left).name) > 0) {
                     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x00); // auto-deref *Struct / &Struct
+                } else if (n.left != INVALID_NODE && ast.get(n.left).type == NodeType::CALL) {
+                    const ASTNode& cn = ast.get(n.left);
+                    if (cn.left != INVALID_NODE && ast.get(cn.left).type == NodeType::IDENTIFIER &&
+                        fnReturnPtrs_.count(ast.get(cn.left).name) > 0) {
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x00); // auto-deref call().field
+                    }
                 }
                 code.emit8(0x50); // push structPtr
                 if (!emitExpr(ast, n.right, vk, err)) return false;

@@ -164,6 +164,8 @@ void GrammarChecker::initBuiltins() {
     });
     addMethods("baremetal", {
         "mmap", "munmap", "mprotect", "madvise", "memfdcreate", "regionsize",
+        "mmapexec", "protectrx", "protectrw", "munmapexec",
+        "callfn0", "callfn1", "callfn2", "callfn3", "callfn4",
         "readbyte", "writebyte", "readi32", "writei32", "readu32", "writeu32",
         "readu64", "writeu64", "readi64", "writei64", "readf32", "writef32",
         "readf64", "writef64", "zeroregion", "fillregion", "copyregion",

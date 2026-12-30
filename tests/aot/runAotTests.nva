@@ -512,8 +512,23 @@ function main(): void {
     sys.writeAtomic(s54, src54)
     checkTrueAot(bin, s54, o54, "struct_return_field_collision_parity", exp54)
 
+    s55 = sys.join(workDir, "broad_audit_call_member.nva")
+    o55 = sys.join(workDir, "broad_audit_call_member")
+    src55 = "struct Alpha {\n    id: int\n    len: string\n}\n"
+    src55 = src55 + "struct Beta {\n    len: float\n    id: int\n}\n"
+    src55 = src55 + "function makeAlpha(): Alpha { return Alpha(1, \"hi\") }\n"
+    src55 = src55 + "function makeBeta(): Beta { return Beta(2.25, 9) }\n"
+    src55 = src55 + "function makeAlphaPtr(): *Alpha {\n    p: *Alpha = Alpha(7, \"ptr\")\n    return p\n}\n"
+    src55 = src55 + "function main(): void {\n"
+    src55 = src55 + "    p = makeAlphaPtr()\n"
+    src55 = src55 + "    print(makeAlpha().len, makeBeta().len, p.id, p.len, makeAlphaPtr().len)\n"
+    src55 = src55 + "}\nmain()\n"
+    exp55 = "hi 2.25 7 ptr ptr"
+    sys.writeAtomic(s55, src55)
+    checkTrueAot(bin, s55, o55, "broad_audit_call_member_and_ptr_infer", exp55)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 54/54")
+    print("[SUMMARY] G011/G012 true AOT suite: 55/55")
 }
 
 main()
