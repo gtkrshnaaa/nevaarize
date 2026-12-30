@@ -50,3 +50,38 @@ function abort(status: int, title: string, message: string, req: any, hint: stri
     }
     return srv.Response(resp.status, mw.defaultSecurityHeaders(), resp.body)
 }
+
+// Returns a 202 Accepted JSON response for queued/async work.
+function accepted(payload: any): any {
+    return srv.Response(202, mw.jsonSecurityHeaders(), j.Stringify(payload))
+}
+
+// Returns a 401 Unauthorized JSON error envelope.
+function unauthorized(message: string): any {
+    return jsonError(401, message)
+}
+
+// Returns a 403 Forbidden JSON error envelope.
+function forbidden(message: string): any {
+    return jsonError(403, message)
+}
+
+// Returns a 404 Not Found JSON error envelope.
+function notFound(message: string): any {
+    return jsonError(404, message)
+}
+
+// Returns a 422 Unprocessable Entity JSON validation envelope.
+function unprocessable(message: string, fieldErrors: any): any {
+    body: string = j.Stringify({"error": message, "status": 422, "errors": fieldErrors})
+    return srv.Response(422, mw.jsonSecurityHeaders(), body)
+}
+
+// Returns a plain-text response with X-Content-Type-Options: nosniff.
+function text(status: int, body: string): any {
+    headers: map<string, string> = {
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-Content-Type-Options": "nosniff"
+    }
+    return srv.Response(status, headers, body)
+}

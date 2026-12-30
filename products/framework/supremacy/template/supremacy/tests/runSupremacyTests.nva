@@ -260,6 +260,18 @@ function main(): void {
     fails = fails + assertEqStr("model.find", model.find(mPath, "alpha")["name"], "Alpha v2")
     model.destroy(mPath, "beta")
     fails = fails + assertEqStr("model.destroy", str(model.count(mPath)), "1")
+    fails = fails + assertEqStr("model.first", model.first(mPath)["slug"], "alpha")
+    fails = fails + assertEqStr("model.firstWhere", model.firstWhere(mPath, "category", "Systems")["slug"], "alpha")
+    fofMiss = model.findOrFail(mPath, "missing")
+    fails = fails + assertEqStr("model.findOrFail.miss", str(fofMiss["found"]), "false")
+    model.upsert(mPath, "gamma", {"slug": "gamma", "category": "Tools", "name": "Gamma"})
+    fails = fails + assertEqStr("model.upsert.create", str(model.count(mPath)), "2")
+    model.upsert(mPath, "gamma", {"slug": "gamma", "category": "Tools", "name": "Gamma v2"})
+    fails = fails + assertEqStr("model.upsert.update", model.find(mPath, "gamma")["name"], "Gamma v2")
+    model.updateOrCreate(mPath, "category", "Tools", {"slug": "gamma", "category": "Tools", "name": "Gamma v3"})
+    fails = fails + assertEqStr("model.updateOrCreate", model.find(mPath, "gamma")["name"], "Gamma v3")
+    plucked = model.pluck(mPath, "slug")
+    fails = fails + assertEqStr("model.pluck.count", str(len(plucked)), "2")
 
     // schema builder DSL
     bp = schema.blueprint("items")

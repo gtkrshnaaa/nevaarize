@@ -64,3 +64,59 @@ function destroy(path: string, slug: string): any {
 function transaction(path: string, ops: any): any {
     return tx.runAtomicBatch(path, ops)
 }
+
+// Returns the first record in the collection, or an empty map when empty.
+function first(path: string): any {
+    items = store.loadCollection(path)
+    if (len(items) == 0) {
+        return {}
+    }
+    return items[0]
+}
+
+// Returns the first record matching field == value, or an empty map if absent.
+function firstWhere(path: string, field: string, value: string): any {
+    hits = queryEngine.filterEq(store.loadCollection(path), field, value)
+    if (len(hits) == 0) {
+        return {}
+    }
+    return hits[0]
+}
+
+// Finds a record by slug or returns a structured {found, item, error} envelope.
+function findOrFail(path: string, slug: string): any {
+    item = find(path, slug)
+    if (len(item) == 0) {
+        return {"found": false, "item": {}, "error": "Record not found: " + slug}
+    }
+    return {"found": true, "item": item, "error": ""}
+}
+
+// Extracts a flat array of values for one field across all records.
+function pluck(path: string, field: string): any {
+    items = store.loadCollection(path)
+    out = []
+    i: int = 0
+    while (i < len(items)) {
+        out.push(items[i][field])
+        i = i + 1
+    }
+    return out
+}
+
+// Updates the record when slug exists, otherwise creates it atomically.
+function upsert(path: string, slug: string, record: any): any {
+    if (exists(path, slug)) {
+        return update(path, slug, record)
+    }
+    return create(path, record)
+}
+
+// Matches by field == value; updates the first match by slug or creates record atomically.
+function updateOrCreate(path: string, field: string, value: string, record: any): any {
+    found = firstWhere(path, field, value)
+    if (len(found) > 0) {
+        return update(path, str(found["slug"]), record)
+    }
+    return create(path, record)
+}
