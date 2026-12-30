@@ -404,8 +404,33 @@ function main(): void {
     sys.writeAtomic(s48, src48)
     checkTrueAot(bin, s48, o48, "phase2_5_baremetal_wx_and_slices", exp48)
 
+    s49 = sys.join(workDir, "audit_b1_hex_guard.nva")
+    o49 = sys.join(workDir, "audit_b1_hex_guard")
+    src49 = "import stdlib baremetal as bm\nfunction main(): void {\n"
+    src49 = src49 + "    h = bm.mmapExec(bm.pageSize())\n"
+    src49 = src49 + "    bm.zeroRegion(h)\n"
+    src49 = src49 + "    bm.writeByte(h, 0, 0x89)\n    bm.writeByte(h, 1, 0xF8)\n    bm.writeByte(h, 2, 0x01)\n    bm.writeByte(h, 3, 0xF0)\n    bm.writeByte(h, 4, 0xC3)\n"
+    src49 = src49 + "    rRw = bm.callFn2(h, 0x0A, 0x14)\n"
+    src49 = src49 + "    bm.protectRx(h)\n"
+    src49 = src49 + "    rRx = bm.callFn2(h, 0x0A, 0x14)\n"
+    src49 = src49 + "    bm.protectRw(h)\n"
+    src49 = src49 + "    rRw2 = bm.callFn2(h, 0x0A, 0x14)\n"
+    src49 = src49 + "    wOk = bm.writeBytes(h, 0x40, \"abc\")\n"
+    src49 = src49 + "    wNeg = bm.writeBytes(h, -1, \"x\")\n"
+    src49 = src49 + "    wOob = bm.writeBytes(h, bm.pageSize() - 1, \"xyz\")\n"
+    src49 = src49 + "    rZ = bm.readBytes(h, 0x40, 0)\n"
+    src49 = src49 + "    rN = bm.readBytes(h, -1, 2)\n"
+    src49 = src49 + "    rO = bm.readBytes(h, bm.pageSize() - 1, 4)\n"
+    src49 = src49 + "    rOk = bm.readBytes(h, 0x40, 3)\n"
+    src49 = src49 + "    bm.munmapExec(h)\n"
+    src49 = src49 + "    print(str(rRw) + \" \" + str(rRx) + \" \" + str(rRw2) + \" \" + str(0x464C457F) + \" \" + str(wOk) + \" \" + str(wNeg) + \" \" + str(wOob) + \" [\" + rZ + \"][\" + rN + \"][\" + rO + \"][\" + rOk + \"]\")\n"
+    src49 = src49 + "}\nmain()\n"
+    exp49 = "0 30 0 1179403647 3 -1 -1 [][][][abc]"
+    sys.writeAtomic(s49, src49)
+    checkTrueAot(bin, s49, o49, "audit_b1_hex_wx_guard_and_slice_bounds", exp49)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 48/48")
+    print("[SUMMARY] G011/G012 true AOT suite: 49/49")
 }
 
 main()

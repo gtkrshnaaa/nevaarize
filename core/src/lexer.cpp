@@ -235,6 +235,30 @@ Token Lexer::scanString() {
 }
 
 Token Lexer::scanNumber() {
+    if (source[start] == '0' && (peek() == 'x' || peek() == 'X')) {
+        advance(); // consume 'x' / 'X'
+        size_t hexStart = current;
+        while ((peek() >= '0' && peek() <= '9') ||
+               (peek() >= 'a' && peek() <= 'f') ||
+               (peek() >= 'A' && peek() <= 'F')) {
+            advance();
+        }
+        if (current == hexStart) {
+            return errorToken("Invalid hexadecimal literal: expected at least one hex digit");
+        }
+        if (isAlpha(peek()) || peek() == '_') {
+            while (isAlphaNumeric(peek()) || peek() == '_') advance();
+            return errorToken("Invalid numeric literal: unexpected suffix");
+        }
+        std::string_view hexDigits = source.substr(hexStart, current - hexStart);
+        uint64_t uval = 0;
+        auto res = std::from_chars(hexDigits.data(), hexDigits.data() + hexDigits.size(), uval, 16);
+        if (res.ec != std::errc()) {
+            return errorToken("Invalid hexadecimal literal: value out of range");
+        }
+        return Token::makeInt(source.substr(start, current - start), static_cast<int64_t>(uval), line, startColumn);
+    }
+
     while (isDigit(peek())) advance();
 
     bool isFloat = false;

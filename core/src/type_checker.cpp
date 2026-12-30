@@ -964,13 +964,11 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
                 case BinaryOp::ADD:
                     if (lhs.kind == TypeKind::ANY || rhs.kind == TypeKind::ANY) return makeType(TypeKind::ANY);
                     if (lhs.kind == TypeKind::STRING && rhs.kind == TypeKind::STRING) return makeType(TypeKind::STRING);
-                    if ((lhs.kind == TypeKind::PTR || lhs.kind == TypeKind::REF) && isIntKind(rhs.kind)) return lhs;
-                    if (isIntKind(lhs.kind) && (rhs.kind == TypeKind::PTR || rhs.kind == TypeKind::REF)) return rhs;
                     if (lhs.kind == TypeKind::PTR || lhs.kind == TypeKind::REF ||
                         rhs.kind == TypeKind::PTR || rhs.kind == TypeKind::REF) {
                         addError(node.line, node.column,
                                  "Invalid pointer arithmetic '+' on '" + lhs.toString() +
-                                 "' and '" + rhs.toString() + "'",
+                                 "' and '" + rhs.toString() + "' (owned pointers are single-cell; use baremetal offsets for raw byte arithmetic)",
                                  "mem.invalidPtrArith");
                         return makeType(TypeKind::ANY);
                     }
@@ -988,25 +986,11 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
                 case BinaryOp::DIV:
                 case BinaryOp::MOD:
                     if (lhs.kind == TypeKind::ANY || rhs.kind == TypeKind::ANY) return makeType(TypeKind::ANY);
-                    if (node.binaryOp == BinaryOp::SUB) {
-                        if ((lhs.kind == TypeKind::PTR || lhs.kind == TypeKind::REF) && isIntKind(rhs.kind)) return lhs;
-                        if ((lhs.kind == TypeKind::PTR || lhs.kind == TypeKind::REF) &&
-                            (rhs.kind == TypeKind::PTR || rhs.kind == TypeKind::REF)) {
-                            if (lhs.args.size() == 1 && rhs.args.size() == 1 && isAssignable(lhs.args[0], rhs.args[0])) {
-                                return makeType(TypeKind::INT);
-                            }
-                            addError(node.line, node.column,
-                                     "Cannot subtract pointers to incompatible types '" + lhs.toString() +
-                                     "' and '" + rhs.toString() + "'",
-                                     "mem.invalidPtrArith");
-                            return makeType(TypeKind::INT);
-                        }
-                    }
                     if (lhs.kind == TypeKind::PTR || lhs.kind == TypeKind::REF ||
                         rhs.kind == TypeKind::PTR || rhs.kind == TypeKind::REF) {
                         addError(node.line, node.column,
                                  "Invalid pointer arithmetic on '" + lhs.toString() +
-                                 "' and '" + rhs.toString() + "'",
+                                 "' and '" + rhs.toString() + "' (owned pointers are single-cell; use baremetal offsets for raw byte arithmetic)",
                                  "mem.invalidPtrArith");
                         return makeType(TypeKind::ANY);
                     }
