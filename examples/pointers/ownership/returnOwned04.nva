@@ -1,0 +1,13 @@
+function makeCell(v: int): *int {
+    p: *int = v
+    return p
+}
+function passCell(p: *int): *int {
+    return p
+}
+function main(): void {
+    a: *int = makeCell(48)
+    b: *int = passCell(a)
+    print(*b)
+}
+main()

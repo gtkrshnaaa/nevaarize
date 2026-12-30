@@ -1,0 +1,5 @@
+function main(): void {
+    p: *int = 20
+    print(*p)
+}
+main()

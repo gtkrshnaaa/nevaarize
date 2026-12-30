@@ -1,0 +1,17 @@
+function runCase(): int {
+    p: *int = 30
+    out = 0
+    try {
+        out = *p
+        throw "err"
+    } catch (e) {
+        out = out + 2
+    } finally {
+        out = out + *p
+    }
+    return out
+}
+function main(): void {
+    print(runCase())
+}
+main()

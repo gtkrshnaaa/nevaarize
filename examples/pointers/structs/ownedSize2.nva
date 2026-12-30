@@ -1,0 +1,13 @@
+struct Size2 {
+    w: int
+    h: int
+}
+function makeSize2(a: int, b: int): *Size2 {
+    p: *Size2 = Size2(a, b)
+    return p
+}
+function main(): void {
+    s: *Size2 = makeSize2(6, 10)
+    print(str(s.w) + ":" + str(s.h))
+}
+main()

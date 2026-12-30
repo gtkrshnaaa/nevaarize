@@ -1,0 +1,10 @@
+function incRef(r: &int): void {
+    *r = *r + 1
+}
+function main(): void {
+    p: *int = 40
+    incRef(&p)
+    incRef(&p)
+    print(*p)
+}
+main()

@@ -1,0 +1,13 @@
+struct Balance {
+    inflow: int
+    outflow: int
+}
+function makeBalance(a: int, b: int): *Balance {
+    p: *Balance = Balance(a, b)
+    return p
+}
+function main(): void {
+    s: *Balance = makeBalance(18, 30)
+    print(str(s.inflow) + ":" + str(s.outflow))
+}
+main()

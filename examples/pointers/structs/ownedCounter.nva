@@ -1,0 +1,13 @@
+struct Counter {
+    cur: int
+    step: int
+}
+function makeCounter(a: int, b: int): *Counter {
+    p: *Counter = Counter(a, b)
+    return p
+}
+function main(): void {
+    s: *Counter = makeCounter(30, 50)
+    print(str(s.cur) + ":" + str(s.step))
+}
+main()

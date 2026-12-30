@@ -1,0 +1,9 @@
+function scaleRef(r: &float, f: float): void {
+    *r = *r * f
+}
+function main(): void {
+    v: float = 2.5
+    scaleRef(&v, 4.0)
+    print(v)
+}
+main()

@@ -1,0 +1,13 @@
+function choose(flag: int): *int {
+    a: *int = 30
+    b: *int = 60
+    if (flag == 1) {
+        return a
+    }
+    return b
+}
+function main(): void {
+    p: *int = choose(1)
+    print(*p)
+}
+main()

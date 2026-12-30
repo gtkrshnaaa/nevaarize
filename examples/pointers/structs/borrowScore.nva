@@ -1,0 +1,14 @@
+struct Score {
+    base: int
+    bonus: int
+}
+function bumpScore(r: &Score): void {
+    r.base = r.base + 1
+    r.bonus = r.bonus + 2
+}
+function main(): void {
+    s: *Score = Score(20, 30)
+    bumpScore(&s)
+    print(str(s.base) + ":" + str(s.bonus))
+}
+main()

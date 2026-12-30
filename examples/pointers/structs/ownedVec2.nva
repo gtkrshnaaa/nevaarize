@@ -1,0 +1,13 @@
+struct Vec2 {
+    x: int
+    y: int
+}
+function makeVec2(a: int, b: int): *Vec2 {
+    p: *Vec2 = Vec2(a, b)
+    return p
+}
+function main(): void {
+    s: *Vec2 = makeVec2(3, 5)
+    print(str(s.x) + ":" + str(s.y))
+}
+main()

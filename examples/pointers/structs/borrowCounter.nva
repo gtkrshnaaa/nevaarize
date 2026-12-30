@@ -1,0 +1,14 @@
+struct Counter {
+    cur: int
+    step: int
+}
+function bumpCounter(r: &Counter): void {
+    r.cur = r.cur + 1
+    r.step = r.step + 2
+}
+function main(): void {
+    s: *Counter = Counter(40, 60)
+    bumpCounter(&s)
+    print(str(s.cur) + ":" + str(s.step))
+}
+main()

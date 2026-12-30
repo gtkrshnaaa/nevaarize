@@ -1,0 +1,14 @@
+struct RangePair {
+    lo: int
+    hi: int
+}
+function bumpRangePair(r: &RangePair): void {
+    r.lo = r.lo + 1
+    r.hi = r.hi + 2
+}
+function main(): void {
+    s: *RangePair = RangePair(12, 18)
+    bumpRangePair(&s)
+    print(str(s.lo) + ":" + str(s.hi))
+}
+main()

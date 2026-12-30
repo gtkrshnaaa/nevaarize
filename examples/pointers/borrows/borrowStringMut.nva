@@ -1,0 +1,9 @@
+function setTag(r: &string, v: string): void {
+    *r = v
+}
+function main(): void {
+    tag: string = "draft"
+    setTag(&tag, "final")
+    print(tag)
+}
+main()

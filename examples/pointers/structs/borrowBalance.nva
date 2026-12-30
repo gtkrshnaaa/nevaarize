@@ -1,0 +1,14 @@
+struct Balance {
+    inflow: int
+    outflow: int
+}
+function bumpBalance(r: &Balance): void {
+    r.inflow = r.inflow + 1
+    r.outflow = r.outflow + 2
+}
+function main(): void {
+    s: *Balance = Balance(24, 36)
+    bumpBalance(&s)
+    print(str(s.inflow) + ":" + str(s.outflow))
+}
+main()

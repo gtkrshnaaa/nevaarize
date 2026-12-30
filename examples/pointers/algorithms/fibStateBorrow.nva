@@ -1,0 +1,14 @@
+function fibNext(a: &int, b: &int): void {
+    nxt = *a + *b
+    *a = *b
+    *b = nxt
+}
+function main(): void {
+    a: int = 0
+    b: int = 1
+    for (i in Range(0, 10)) {
+        fibNext(&a, &b)
+    }
+    print(a)
+}
+main()

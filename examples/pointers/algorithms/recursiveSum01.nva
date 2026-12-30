@@ -1,0 +1,11 @@
+function accSum(r: &int, k: int): void {
+    if (k <= 0) { return }
+    *r = *r + k
+    accSum(r, k - 1)
+}
+function main(): void {
+    s: int = 0
+    accSum(&s, 6)
+    print(s)
+}
+main()

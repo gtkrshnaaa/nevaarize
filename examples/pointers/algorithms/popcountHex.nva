@@ -1,0 +1,13 @@
+function countBits(r: &int, v: int): void {
+    x = v
+    while (x > 0) {
+        *r = *r + (x & 1)
+        x = x >> 1
+    }
+}
+function main(): void {
+    bits: int = 0
+    countBits(&bits, 0xFF)
+    print(bits)
+}
+main()

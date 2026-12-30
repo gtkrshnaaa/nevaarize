@@ -1,0 +1,9 @@
+import stdlib baremetal as bm
+function main(): void {
+    h = bm.mmap(bm.pageSize(), 3)
+    bm.writeI64(h, 0x00, -9876543210)
+    bm.writeF64(h, 0x08, 3.25)
+    print(bm.readI64(h, 0x00), bm.readF64(h, 0x08))
+    bm.munmap(h)
+}
+main()

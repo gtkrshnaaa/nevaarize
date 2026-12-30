@@ -1,0 +1,14 @@
+struct Window {
+    start: int
+    span: int
+}
+function bumpWindow(r: &Window): void {
+    r.start = r.start + 1
+    r.span = r.span + 2
+}
+function main(): void {
+    s: *Window = Window(28, 42)
+    bumpWindow(&s)
+    print(str(s.start) + ":" + str(s.span))
+}
+main()

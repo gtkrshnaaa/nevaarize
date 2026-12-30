@@ -1,0 +1,14 @@
+struct Coord {
+    lat: int
+    lon: int
+}
+function bumpCoord(r: &Coord): void {
+    r.lat = r.lat + 1
+    r.lon = r.lon + 2
+}
+function main(): void {
+    s: *Coord = Coord(16, 24)
+    bumpCoord(&s)
+    print(str(s.lat) + ":" + str(s.lon))
+}
+main()

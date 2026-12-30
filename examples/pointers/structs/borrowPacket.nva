@@ -1,0 +1,14 @@
+struct Packet {
+    id: int
+    size: int
+}
+function bumpPacket(r: &Packet): void {
+    r.id = r.id + 1
+    r.size = r.size + 2
+}
+function main(): void {
+    s: *Packet = Packet(32, 48)
+    bumpPacket(&s)
+    print(str(s.id) + ":" + str(s.size))
+}
+main()

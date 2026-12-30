@@ -1,0 +1,13 @@
+import stdlib baremetal as bm
+function main(): void {
+    h = bm.mmapExec(bm.pageSize())
+    bm.writeByte(h, 0, 0x8D)
+    bm.writeByte(h, 1, 0x04)
+    bm.writeByte(h, 2, 0x7F)
+    bm.writeByte(h, 3, 0xC3)
+    bm.protectRx(h)
+    print(bm.callFn1(h, 14))
+    bm.protectRw(h)
+    bm.munmapExec(h)
+}
+main()

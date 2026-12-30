@@ -1,0 +1,12 @@
+function cycle(v: int): int {
+    p: *int = v
+    return *p
+}
+function main(): void {
+    s = 0
+    for (k in Range(0, 200)) {
+        s = s + cycle(k)
+    }
+    print(s)
+}
+main()

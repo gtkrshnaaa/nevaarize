@@ -1,0 +1,14 @@
+function gcdStep(a: &int, b: &int): void {
+    while (*b != 0) {
+        t = *a % *b
+        *a = *b
+        *b = t
+    }
+}
+function main(): void {
+    x: int = 144
+    y: int = 54
+    gcdStep(&x, &y)
+    print(x)
+}
+main()

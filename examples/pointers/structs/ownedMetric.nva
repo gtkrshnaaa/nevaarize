@@ -1,0 +1,13 @@
+struct Metric {
+    count: int
+    sum: int
+}
+function makeMetric(a: int, b: int): *Metric {
+    p: *Metric = Metric(a, b)
+    return p
+}
+function main(): void {
+    s: *Metric = makeMetric(27, 45)
+    print(str(s.count) + ":" + str(s.sum))
+}
+main()

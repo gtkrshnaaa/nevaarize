@@ -1,0 +1,13 @@
+struct Packet {
+    id: int
+    size: int
+}
+function makePacket(a: int, b: int): *Packet {
+    p: *Packet = Packet(a, b)
+    return p
+}
+function main(): void {
+    s: *Packet = makePacket(24, 40)
+    print(str(s.id) + ":" + str(s.size))
+}
+main()

@@ -1,0 +1,11 @@
+function accFact(r: &int, k: int): void {
+    if (k <= 1) { return }
+    *r = *r * k
+    accFact(r, k - 1)
+}
+function main(): void {
+    f: int = 1
+    accFact(&f, 7)
+    print(f)
+}
+main()

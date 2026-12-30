@@ -1,0 +1,13 @@
+struct Window {
+    start: int
+    span: int
+}
+function makeWindow(a: int, b: int): *Window {
+    p: *Window = Window(a, b)
+    return p
+}
+function main(): void {
+    s: *Window = makeWindow(21, 35)
+    print(str(s.start) + ":" + str(s.span))
+}
+main()

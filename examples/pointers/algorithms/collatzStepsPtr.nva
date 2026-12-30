@@ -1,0 +1,14 @@
+function stepCount(r: &int, n: int): void {
+    cur = n
+    while (cur != 1) {
+        if (cur % 2 == 0) { cur = cur / 2 }
+        else { cur = cur * 3 + 1 }
+        *r = *r + 1
+    }
+}
+function main(): void {
+    steps: int = 0
+    stepCount(&steps, 6)
+    print(steps)
+}
+main()

@@ -1,0 +1,9 @@
+function toggleRef(b: &bool): void {
+    *b = !*b
+}
+function main(): void {
+    flag: bool = false
+    toggleRef(&flag)
+    print(flag)
+}
+main()

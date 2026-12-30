@@ -1,0 +1,13 @@
+struct Score {
+    base: int
+    bonus: int
+}
+function makeScore(a: int, b: int): *Score {
+    p: *Score = Score(a, b)
+    return p
+}
+function main(): void {
+    s: *Score = makeScore(15, 25)
+    print(str(s.base) + ":" + str(s.bonus))
+}
+main()

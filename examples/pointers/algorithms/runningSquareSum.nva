@@ -1,0 +1,9 @@
+function main(): void {
+    total: *int = 0
+    for (i in Range(1, 11)) {
+        sq: *int = i * i
+        *total = *total + *sq
+    }
+    print(*total)
+}
+main()

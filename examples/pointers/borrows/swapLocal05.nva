@@ -1,0 +1,12 @@
+function swapRef(a: &int, b: &int): void {
+    tmp = *a
+    *a = *b
+    *b = tmp
+}
+function main(): void {
+    x: int = 55
+    y: int = 110
+    swapRef(&x, &y)
+    print(str(x) + ":" + str(y))
+}
+main()

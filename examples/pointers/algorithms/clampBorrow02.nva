@@ -1,0 +1,10 @@
+function clampRef(v: &int, lo: int, hi: int): void {
+    if (*v < lo) { *v = lo }
+    elif (*v > hi) { *v = hi }
+}
+function main(): void {
+    x: int = 50
+    clampRef(&x, 0, 50)
+    print(x)
+}
+main()

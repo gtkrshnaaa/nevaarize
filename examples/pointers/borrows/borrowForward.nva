@@ -1,0 +1,12 @@
+function leaf(r: &int, d: int): void {
+    *r = *r + d
+}
+function middle(r: &int, d: int): void {
+    leaf(r, d)
+}
+function main(): void {
+    x: int = 100
+    middle(&x, 23)
+    print(x)
+}
+main()

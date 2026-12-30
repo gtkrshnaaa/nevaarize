@@ -1,0 +1,9 @@
+function addInPlace(r: &int, d: int): void {
+    *r = *r + d
+}
+function main(): void {
+    x: int = 10
+    addInPlace(&x, 5)
+    print(x)
+}
+main()

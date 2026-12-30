@@ -1,0 +1,6 @@
+function main(): void {
+    bp: *bool = false
+    *bp = true
+    print(*bp)
+}
+main()

@@ -1,0 +1,7 @@
+function main(): void {
+    a: *int = 15
+    b: *int = *a
+    *b = 99
+    print(str(*a) + ":" + str(*b))
+}
+main()

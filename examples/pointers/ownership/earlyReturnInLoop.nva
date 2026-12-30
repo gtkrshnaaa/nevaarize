@@ -1,0 +1,13 @@
+function findTarget(t: int): int {
+    for (i in Range(0, 20)) {
+        cur: *int = i
+        if (*cur == t) {
+            return *cur
+        }
+    }
+    return -1
+}
+function main(): void {
+    print(findTarget(13))
+}
+main()

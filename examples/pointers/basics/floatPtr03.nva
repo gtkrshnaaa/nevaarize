@@ -1,0 +1,6 @@
+function main(): void {
+    fp: *float = 3.25
+    *fp = 5.5
+    print(*fp)
+}
+main()

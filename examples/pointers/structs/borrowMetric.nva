@@ -1,0 +1,14 @@
+struct Metric {
+    count: int
+    sum: int
+}
+function bumpMetric(r: &Metric): void {
+    r.count = r.count + 1
+    r.sum = r.sum + 2
+}
+function main(): void {
+    s: *Metric = Metric(36, 54)
+    bumpMetric(&s)
+    print(str(s.count) + ":" + str(s.sum))
+}
+main()

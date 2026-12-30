@@ -1,0 +1,6 @@
+function main(): void {
+    sp: *string = "init3"
+    *sp = "ready3"
+    print(*sp)
+}
+main()

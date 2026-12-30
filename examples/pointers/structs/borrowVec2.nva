@@ -1,0 +1,14 @@
+struct Vec2 {
+    x: int
+    y: int
+}
+function bumpVec2(r: &Vec2): void {
+    r.x = r.x + 1
+    r.y = r.y + 2
+}
+function main(): void {
+    s: *Vec2 = Vec2(4, 6)
+    bumpVec2(&s)
+    print(str(s.x) + ":" + str(s.y))
+}
+main()

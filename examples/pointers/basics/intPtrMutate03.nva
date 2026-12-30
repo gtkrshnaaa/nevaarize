@@ -1,0 +1,6 @@
+function main(): void {
+    p: *int = 9
+    *p = *p + 21
+    print(*p)
+}
+main()

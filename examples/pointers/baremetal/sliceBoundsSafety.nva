@@ -1,0 +1,7 @@
+import stdlib baremetal as bm
+function main(): void {
+    h = bm.mmap(bm.pageSize(), 3)
+    print(bm.writeBytes(h, -1, "x"), bm.writeBytes(h, bm.pageSize(), "y"), bm.readBytes(h, -1, 4))
+    bm.munmap(h)
+}
+main()

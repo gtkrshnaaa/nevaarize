@@ -1,0 +1,13 @@
+struct Coord {
+    lat: int
+    lon: int
+}
+function makeCoord(a: int, b: int): *Coord {
+    p: *Coord = Coord(a, b)
+    return p
+}
+function main(): void {
+    s: *Coord = makeCoord(12, 20)
+    print(str(s.lat) + ":" + str(s.lon))
+}
+main()
