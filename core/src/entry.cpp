@@ -11,7 +11,6 @@
 namespace {
 extern "C" char __ehdr_start[];
 extern "C" char _edata[];
-extern "C" int main(int argc, char** argv, char** envp);
 }
 
 extern "C" uintptr_t nva_main_stack_frame = 0;

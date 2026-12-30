@@ -116,10 +116,6 @@ struct DerReader {
     }
 };
 
-std::string rawFromSlice(const DerReader& r, Slice s) {
-    return std::string(reinterpret_cast<const char*>(r.data + s.begin), s.size());
-}
-
 std::string textFromSlice(const DerReader& r, Slice s) {
     return std::string(reinterpret_cast<const char*>(r.data + s.begin), s.size());
 }

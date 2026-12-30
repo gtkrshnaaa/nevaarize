@@ -1157,7 +1157,7 @@ private:
                                     fn == "toLowerCase" || fn == "toLower" || fn == "lower" ||
                                     fn == "trim" || fn == "replace" || fn == "replaceFirst" || fn == "replaceLast" || fn == "template" || fn == "format") return ValKind::STRING;
                                 if (fn == "split") return ValKind::ARRAY;
-                                if (fn == "contains" || fn == "startsWith" || fn == "endsWith") return ValKind::BOOL;
+                                if (fn == "contains" || fn == "startsWith" || fn == "endsWith") return ValKind::INT;
                                 return ValKind::INT;
                             }
                             return ValKind::INT;
@@ -3784,7 +3784,7 @@ private:
                     code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
                     code.emit8(0x0F); code.emit8(0x99); code.emit8(0xC0);
                     code.emit8(0x0F); code.emit8(0xB6); code.emit8(0xC0);
-                    outKind = ValKind::BOOL;
+                    outKind = ValKind::INT;
                 } else {
                     outKind = ValKind::INT;
                 }
@@ -3798,7 +3798,7 @@ private:
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
                 code.emit8(0x5F);
                 code.emitRel32Call(fn == "startsWith" ? stubs.strStartsWith : stubs.strEndsWith);
-                outKind = ValKind::BOOL;
+                outKind = ValKind::INT;
                 return true;
             }
             if ((fn == "toUpperCase" || fn == "toUpper" || fn == "upper" ||
