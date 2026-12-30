@@ -1685,7 +1685,7 @@ private:
                         if (n.binaryOp == BinaryOp::NEQ) {
                             code.emit8(0x48); code.emit8(0x83); code.emit8(0xF0); code.emit8(1); // xor rax, 1
                         }
-                        outKind = ValKind::BOOL;
+                        outKind = ValKind::INT;
                         return true;
                     }
                     // Fall through to integer arithmetic for heterogeneous arrays (e.g. ["int", 42])

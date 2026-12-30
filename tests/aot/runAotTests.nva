@@ -319,8 +319,21 @@ function main(): void {
     sys.writeAtomic(s43, src43)
     checkTrueAot(bin, s43, o43, "parity_regression_b14", exp43)
 
+    s44 = sys.join(workDir, "parity_b15.nva")
+    o44 = sys.join(workDir, "parity_b15")
+    src44 = "import stdlib json as j\nimport stdlib string as s\nfunction main(): void {\n"
+    src44 = src44 + "    print(s.charAt(\"abc\", 0) + s.charAt(\"abc\", 2))\n"
+    src44 = src44 + "    print(str(s.indexOf(\"abcabc\", \"bc\")) + \" \" + str(s.indexOf(\"abc\", \"z\")))\n"
+    src44 = src44 + "    a = [1, 2, 3, 4]\n    a.remove(3)\n    a.remove(1)\n    a.remove(0)\n    print(str(len(a)) + \" \" + j.Stringify(a))\n"
+    src44 = src44 + "    print(str(\"hi\" == \"hi\") + \" \" + str(\"hi\" != \"ho\") + \" \" + str(type(\"hi\" == \"hi\")))\n"
+    src44 = src44 + "    print(j.Stringify([\"a\" == \"a\", 1 == 1, 1 < 2]))\n"
+    src44 = src44 + "}\nmain()\n"
+    exp44 = "ac\n1 -1\n1 [3]\n1 1 0\n[1, 1, 1]"
+    sys.writeAtomic(s44, src44)
+    checkTrueAot(bin, s44, o44, "parity_regression_b15", exp44)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 43/43")
+    print("[SUMMARY] G011/G012 true AOT suite: 44/44")
 }
 
 main()

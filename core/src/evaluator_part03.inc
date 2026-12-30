@@ -720,15 +720,28 @@ void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::share
                 }
             } else {
                 Value seq = evaluateExpression(ast, node.left, env);
-                ensureArray(seq, "for loop");
-                for (const Value& elem : *seq.arrayVal) {
-                    env->define(node.name, elem);
-                    try {
-                        executeStatement(ast, node.right, env);
-                    } catch (const BreakSignal&) {
-                        break;
-                    } catch (const ContinueSignal&) {
-                        continue;
+                if (seq.isMap() && seq.mapVal) {
+                    for (const auto& [k, _] : seq.mapVal->entries) {
+                        env->define(node.name, k);
+                        try {
+                            executeStatement(ast, node.right, env);
+                        } catch (const BreakSignal&) {
+                            break;
+                        } catch (const ContinueSignal&) {
+                            continue;
+                        }
+                    }
+                } else {
+                    ensureArray(seq, "for loop");
+                    for (const Value& elem : *seq.arrayVal) {
+                        env->define(node.name, elem);
+                        try {
+                            executeStatement(ast, node.right, env);
+                        } catch (const BreakSignal&) {
+                            break;
+                        } catch (const ContinueSignal&) {
+                            continue;
+                        }
                     }
                 }
             }
