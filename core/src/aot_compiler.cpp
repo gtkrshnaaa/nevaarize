@@ -1381,7 +1381,9 @@ private:
                     code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2); // rdx = val
                     code.emit8(0x5E);                                     // rsi = key
                     code.emit8(0x48); code.emit8(0x8B); code.emit8(0x3C); code.emit8(0x24); // rdi = MapObj*
-                    code.emit8(0xB9); code.emit32(kk == ValKind::STRING ? 1u : 0u);
+                    const uint32_t meta = (kk == ValKind::STRING ? 1u : 0u) |
+                                          ((static_cast<uint32_t>(vk) + 1u) << 8);
+                    code.emit8(0xB9); code.emit32(meta);
                     code.emitRel32Call(stubs.mapSet);
                 }
                 code.emit8(0x58); // pop rax (MapObj*)
@@ -5054,7 +5056,9 @@ private:
                     code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2); // rdx = val
                     code.emit8(0x5E);                                     // rsi = key
                     code.emit8(0x5F);                                     // rdi = map
-                    code.emit8(0xB9); code.emit32(ik == ValKind::STRING ? 1u : 0u);
+                    const uint32_t meta = (ik == ValKind::STRING ? 1u : 0u) |
+                                          ((static_cast<uint32_t>(vk) + 1u) << 8);
+                    code.emit8(0xB9); code.emit32(meta);
                     code.emitRel32Call(stubs.mapSet);
                 } else {
                     code.emit8(0x59);                                     // rcx = idx

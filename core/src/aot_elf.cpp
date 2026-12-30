@@ -726,11 +726,13 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     // entryPtr = entries + i * 24 -> rax
     code.emit8(0x48); code.emit8(0x6B); code.emit8(0xC3); code.emit8(24);
     code.emit8(0x49); code.emit8(0x03); code.emit8(0x44); code.emit8(0x24); code.emit8(16);
-    // if isStrKey != entry->isStrKey continue
-    code.emit8(0x4C); code.emit8(0x3B); code.emit8(0x78); code.emit8(16);
+    // if (isStrKey & 1) != (entry->isStrKey & 1) continue
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x48); code.emit8(16); // rcx = entry->isStrKey (with optional valKind in bits 8..15)
+    code.emit8(0x4C); code.emit8(0x31); code.emit8(0xF9);                 // xor rcx, r15
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xE1); code.emit8(1);  // rcx &= 1
     code.emit8(0x0F); code.emit8(0x85);
     size_t jMsNext1 = code.offset(); code.emit32(0);
-    code.emit8(0x4D); code.emit8(0x85); code.emit8(0xFF); // isStrKey?
+    code.emit8(0x49); code.emit8(0xF7); code.emit8(0xC7); code.emit32(1); // test r15, 1
     code.emit8(0x0F); code.emit8(0x85);
     size_t jMsStr = code.offset(); code.emit32(0);
     code.emit8(0x4C); code.emit8(0x3B); code.emit8(0x28); // cmp r13, [rax]
@@ -754,10 +756,11 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0xE9);
     size_t jMsBack = code.offset(); code.emit32(0);
     code.patchRel32(jMsBack, msLoop);
-    // Found: update [rax+8] = r14
+    // Found: update [rax+8] = r14 and [rax+16] = r15 (refresh valKind tag)
     code.patchRel32(jMsFound1, code.offset());
     code.patchRel32(jMsFound2, code.offset());
     code.emit8(0x4C); code.emit8(0x89); code.emit8(0x70); code.emit8(8);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0x78); code.emit8(16);
     code.emit8(0xE9);
     size_t jMsDone1 = code.offset(); code.emit32(0);
     // Insert: grow if len == cap
@@ -815,10 +818,12 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     size_t jMgMiss = code.offset(); code.emit32(0);
     code.emit8(0x48); code.emit8(0x6B); code.emit8(0xC3); code.emit8(24);
     code.emit8(0x49); code.emit8(0x03); code.emit8(0x44); code.emit8(0x24); code.emit8(16);
-    code.emit8(0x4C); code.emit8(0x3B); code.emit8(0x70); code.emit8(16);
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x48); code.emit8(16); // rcx = entry->isStrKey (mask bit 0)
+    code.emit8(0x4C); code.emit8(0x31); code.emit8(0xF1);                 // xor rcx, r14
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xE1); code.emit8(1);  // rcx &= 1
     code.emit8(0x0F); code.emit8(0x85);
     size_t jMgNext1 = code.offset(); code.emit32(0);
-    code.emit8(0x4D); code.emit8(0x85); code.emit8(0xF6);
+    code.emit8(0x49); code.emit8(0xF7); code.emit8(0xC6); code.emit32(1); // test r14, 1
     code.emit8(0x0F); code.emit8(0x85);
     size_t jMgStr = code.offset(); code.emit32(0);
     code.emit8(0x4C); code.emit8(0x3B); code.emit8(0x28);
@@ -1140,9 +1145,11 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x0F); code.emit8(0x83); size_t jMhMiss = code.offset(); code.emit32(0);
     code.emit8(0x48); code.emit8(0x6B); code.emit8(0xC3); code.emit8(24);
     code.emit8(0x49); code.emit8(0x03); code.emit8(0x44); code.emit8(0x24); code.emit8(16);
-    code.emit8(0x4C); code.emit8(0x3B); code.emit8(0x70); code.emit8(16);
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x48); code.emit8(16); // rcx = entry->isStrKey (mask bit 0)
+    code.emit8(0x4C); code.emit8(0x31); code.emit8(0xF1);                 // xor rcx, r14
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xE1); code.emit8(1);  // rcx &= 1
     code.emit8(0x0F); code.emit8(0x85); size_t jMhN1 = code.offset(); code.emit32(0);
-    code.emit8(0x4D); code.emit8(0x85); code.emit8(0xF6);
+    code.emit8(0x49); code.emit8(0xF7); code.emit8(0xC6); code.emit32(1); // test r14, 1
     code.emit8(0x0F); code.emit8(0x85); size_t jMhS = code.offset(); code.emit32(0);
     code.emit8(0x4C); code.emit8(0x3B); code.emit8(0x28);
     code.emit8(0x0F); code.emit8(0x84); size_t jMhH1 = code.offset(); code.emit32(0);
@@ -3759,8 +3766,8 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x4D); code.emit8(0x6B); code.emit8(0xFE); code.emit8(24);
     code.emit8(0x4D); code.emit8(0x03); code.emit8(0x7C); code.emit8(0x24); code.emit8(16);
     code.emit8(0x49); code.emit8(0x8B); code.emit8(0x3F); // key
-    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x47); code.emit8(16); // isStrKey
-    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x47); code.emit8(16); // isStrKey (bit 0)
+    code.emit8(0x48); code.emit8(0xA9); code.emit32(1);                   // test rax, 1
     code.emit8(0x0F); code.emit8(0x85); size_t jJmStrK = code.offset(); code.emit32(0);
     code.emitRel32Call(stubs.intToStr);
     code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
@@ -3777,11 +3784,21 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
     code.emitRel32Call(stubs.strConcat);
     code.emit8(0x49); code.emit8(0x89); code.emit8(0xC5);
-    // val = entry->val
+    // val = entry->val; vkEnc = (entry->isStrKey >> 8) & 0xFF
     code.emit8(0x4D); code.emit8(0x6B); code.emit8(0xFE); code.emit8(24);
     code.emit8(0x4D); code.emit8(0x03); code.emit8(0x7C); code.emit8(0x24); code.emit8(16);
-    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x7F); code.emit8(8); // val
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x7F); code.emit8(8);  // rdi = val
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x77); code.emit8(16); // rsi = isStrKey | ((vk+1)<<8)
+    code.emit8(0x48); code.emit8(0xC1); code.emit8(0xEE); code.emit8(8);  // shr rsi, 8
+    code.emit8(0x48); code.emit8(0x81); code.emit8(0xE6); code.emit32(0xFFu);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xF6);
+    code.emit8(0x0F); code.emit8(0x84); size_t jJmDefInt = code.offset(); code.emit32(0);
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xCE);                 // rsi = vk
+    code.emit8(0xE8); size_t jJmCallJson = code.offset(); code.emit32(0); // call jsonStringify
+    code.emit8(0xE9); size_t jJmValDone = code.offset(); code.emit32(0);
+    code.patchRel32(jJmDefInt, code.offset());
     code.emitRel32Call(stubs.intToStr);
+    code.patchRel32(jJmValDone, code.offset());
     code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
     code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
     code.emitRel32Call(stubs.strConcat);
@@ -3802,6 +3819,7 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     // Handles INT(0), FLOAT(1), BOOL(2), STRING(3), ARRAY(4), MAP(5)
     // -------------------------------------------------------------------------
     stubs.jsonStringify = code.offset();
+    code.patchRel32(jJmCallJson, stubs.jsonStringify);
     code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
     code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55);
     // BOOL(2)
