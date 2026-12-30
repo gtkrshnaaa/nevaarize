@@ -86,7 +86,7 @@ static std::string evaluatorJsonEscape(const std::string& text) {
     return out;
 }
 
-static void evaluatorAppendJson(std::string& out, const Value& val, int depth) {
+static void evaluatorAppendJson(std::string& out, const Value& val, int depth, bool compact = false) {
     size_t limit = maxJsonDepthLimit();
     if (limit != 0 && static_cast<size_t>(depth) > limit) { out += "null"; return; }
     if (val.isNil()) { out += "null"; return; }
@@ -107,8 +107,8 @@ static void evaluatorAppendJson(std::string& out, const Value& val, int depth) {
         out.push_back('[');
         if (val.arrayVal) {
             for (size_t i = 0; i < val.arrayVal->size(); ++i) {
-                if (i > 0) out += ", ";
-                evaluatorAppendJson(out, (*val.arrayVal)[i], depth + 1);
+                if (i > 0) out += compact ? "," : ", ";
+                evaluatorAppendJson(out, (*val.arrayVal)[i], depth + 1, compact);
             }
         }
         out.push_back(']');
@@ -125,10 +125,10 @@ static void evaluatorAppendJson(std::string& out, const Value& val, int depth) {
             }
             std::sort(fields.begin(), fields.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
             for (size_t i = 0; i < fields.size(); ++i) {
-                if (i > 0) out += ", ";
+                if (i > 0) out += compact ? "," : ", ";
                 out += evaluatorJsonEscape(fields[i].first);
-                out += ": ";
-                evaluatorAppendJson(out, *fields[i].second, depth + 1);
+                out += compact ? ":" : ": ";
+                evaluatorAppendJson(out, *fields[i].second, depth + 1, compact);
             }
         }
         out.push_back('}');
@@ -137,9 +137,9 @@ static void evaluatorAppendJson(std::string& out, const Value& val, int depth) {
     out += "null";
 }
 
-static std::string evaluatorJsonStringify(const Value& value) {
+static std::string evaluatorJsonStringify(const Value& value, bool compact = false) {
     std::string out;
-    evaluatorAppendJson(out, value, 0);
+    evaluatorAppendJson(out, value, 0, compact);
     return out;
 }
 
@@ -416,7 +416,11 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         }
         if (lowerMethod == "stringify") {
             if (args.empty() || args[0].isNil()) return Value::fromString("null");
-            return Value::fromString(evaluatorJsonStringify(args[0]));
+            return Value::fromString(evaluatorJsonStringify(args[0], false));
+        }
+        if (lowerMethod == "stringifycompact") {
+            if (args.empty() || args[0].isNil()) return Value::fromString("null");
+            return Value::fromString(evaluatorJsonStringify(args[0], true));
         }
         if (lowerMethod == "streamcreate") return Value::fromInt(nevaarize::stdlib::jsonStreamCreate());
         if (lowerMethod == "streamfree") return Value::fromInt(nevaarize::stdlib::jsonStreamFree(argInt(0)));

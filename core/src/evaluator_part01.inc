@@ -745,6 +745,22 @@ Value Evaluator::evalCoreMemberCall(const std::string& memberName, const Value& 
             out.append(text, segmentStart, std::string::npos);
             return Value::fromString(std::move(out));
         }
+        if (memberName == "replaceFirst" || memberName == "ReplaceFirst") {
+            std::string oldStr = argString(0);
+            std::string newStr = argString(1);
+            if (oldStr.empty()) return Value::fromString(text);
+            size_t pos = text.find(oldStr);
+            if (pos == std::string::npos) return Value::fromString(text);
+            return Value::fromString(text.substr(0, pos) + newStr + text.substr(pos + oldStr.size()));
+        }
+        if (memberName == "replaceLast" || memberName == "ReplaceLast") {
+            std::string oldStr = argString(0);
+            std::string newStr = argString(1);
+            if (oldStr.empty()) return Value::fromString(text);
+            size_t pos = text.rfind(oldStr);
+            if (pos == std::string::npos) return Value::fromString(text);
+            return Value::fromString(text.substr(0, pos) + newStr + text.substr(pos + oldStr.size()));
+        }
         if (memberName == "substring" || memberName == "Substring") {
             int64_t start = args.size() > 0 ? args[0].intVal : 0;
             int64_t length = args.size() > 1 ? args[1].intVal : 0;
