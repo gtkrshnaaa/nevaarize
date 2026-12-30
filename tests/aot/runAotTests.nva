@@ -527,8 +527,16 @@ function main(): void {
     sys.writeAtomic(s55, src55)
     checkTrueAot(bin, s55, o55, "broad_audit_call_member_and_ptr_infer", exp55)
 
+    s56 = sys.join(workDir, "nested_try_rethrow_fin.nva")
+    o56 = sys.join(workDir, "nested_try_rethrow_fin")
+    src56 = "function testNestedTry(): string {\n    res = \"\"\n    try {\n        try {\n            throw \"inner\"\n        } catch (e) {\n            res = res + str(e) + \":\"\n            throw \"outer\"\n        } finally {\n            res = res + \"fin1:\"\n        }\n    } catch (e2) {\n        res = res + str(e2)\n    } finally {\n        res = res + \":fin2\"\n    }\n    return res\n}\n"
+    src56 = src56 + "function main(): void { print(testNestedTry()) }\nmain()\n"
+    exp56 = "inner:fin1:outer:fin2"
+    sys.writeAtomic(s56, src56)
+    checkTrueAot(bin, s56, o56, "nested_try_catch_rethrow_finally", exp56)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 55/55")
+    print("[SUMMARY] G011/G012 true AOT suite: 56/56")
 }
 
 main()

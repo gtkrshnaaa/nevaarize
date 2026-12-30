@@ -852,6 +852,7 @@ private:
     std::vector<std::vector<size_t>> breakPatches_;
     std::vector<std::vector<size_t>> continuePatches_;
     std::vector<size_t> continueTargets_;
+    std::vector<std::vector<NodeIndex>> activeFinallyBlocks_;
     std::unordered_set<std::string> catchVars_;
     std::unordered_set<std::string> ownedPtrVars_;
     std::unordered_set<std::string> ptrVars_;
@@ -5960,6 +5961,26 @@ private:
                 code.emit8(0x49); code.emit8(0x89); code.emit8(0x03);
                 code.emit8(0x49); code.emit8(0xBB); code.emit64(kExcKindAddr);
                 code.emit8(0x49); code.emit8(0xC7); code.emit8(0x03); code.emit32(static_cast<uint32_t>(tk));
+                if (!activeFinallyBlocks_.empty()) {
+                    auto savedFin = activeFinallyBlocks_.back();
+                    activeFinallyBlocks_.pop_back();
+                    code.emit8(0x49); code.emit8(0xBB); code.emit64(kExcValAddr);
+                    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x03);
+                    code.emit8(0x50); // save excVal
+                    code.emit8(0x49); code.emit8(0xBB); code.emit64(kExcKindAddr);
+                    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x03);
+                    code.emit8(0x50); // save excKind
+                    for (NodeIndex finIdx : savedFin) {
+                        if (!emitStmt(ast, finIdx, err)) return false;
+                    }
+                    code.emit8(0x58); // restore excKind
+                    code.emit8(0x49); code.emit8(0xBB); code.emit64(kExcKindAddr);
+                    code.emit8(0x49); code.emit8(0x89); code.emit8(0x03);
+                    code.emit8(0x58); // restore excVal
+                    code.emit8(0x49); code.emit8(0xBB); code.emit64(kExcValAddr);
+                    code.emit8(0x49); code.emit8(0x89); code.emit8(0x03);
+                    activeFinallyBlocks_.push_back(std::move(savedFin));
+                }
                 // Check excTop > 0; if 0 exit(1)
                 code.emit8(0x49); code.emit8(0xBB); code.emit64(kExcTopAddr);
                 code.emit8(0x49); code.emit8(0x8B); code.emit8(0x0B); // rcx = depth
@@ -6027,7 +6048,9 @@ private:
                         if (kinds_->count(n.name) == 0) (*kinds_)[n.name] = ValKind::INT;
                         catchVars_.insert(n.name);
                     }
+                    if (!n.children.empty()) activeFinallyBlocks_.push_back(n.children);
                     if (!emitStmt(ast, n.right, err)) return false;
+                    if (!n.children.empty()) activeFinallyBlocks_.pop_back();
                     if (!n.name.empty()) catchVars_.erase(n.name);
                 }
                 code.patchRel32(jAfterCatch, code.offset());
