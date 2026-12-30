@@ -97,10 +97,17 @@ void TypeChecker::bindVar(const std::string& name, const TypeExpr& type) {
     ownershipScopes.back()[name] = OwnershipState::LIVE;
 }
 
-void TypeChecker::markMoved(const std::string& name) {
-    for (auto it = ownershipScopes.rbegin(); it != ownershipScopes.rend(); ++it) {
-        auto found = it->find(name);
-        if (found != it->end()) {
+void TypeChecker::markMoved(const std::string& name, int32_t line, int32_t column) {
+    for (size_t idx = ownershipScopes.size(); idx > 0; --idx) {
+        size_t s = idx - 1;
+        auto found = ownershipScopes[s].find(name);
+        if (found != ownershipScopes[s].end()) {
+            if (!loopScopeStack.empty() && s < loopScopeStack.back()) {
+                addError(line, column,
+                         "Cannot move outer owned pointer '" + name +
+                         "' inside a loop (would leave it moved on subsequent iterations)",
+                         "mem.moveInLoop");
+            }
             found->second = OwnershipState::MOVED;
             return;
         }
@@ -117,12 +124,16 @@ void TypeChecker::markLive(const std::string& name) {
     }
 }
 
-bool TypeChecker::isMoved(const std::string& name) const {
+TypeChecker::OwnershipState TypeChecker::getOwnershipState(const std::string& name) const {
     for (auto it = ownershipScopes.rbegin(); it != ownershipScopes.rend(); ++it) {
         auto found = it->find(name);
-        if (found != it->end()) return found->second == OwnershipState::MOVED;
+        if (found != it->end()) return found->second;
     }
-    return false;
+    return OwnershipState::LIVE;
+}
+
+bool TypeChecker::isMoved(const std::string& name) const {
+    return getOwnershipState(name) == OwnershipState::MOVED;
 }
 
 TypeExpr TypeChecker::lookupVar(const std::string& name) const {
@@ -563,7 +574,7 @@ void TypeChecker::checkNode(const AST& ast, NodeIndex idx) {
                 if (node.declaredType.kind != TypeKind::REF && node.left != INVALID_NODE) {
                     const ASTNode& rhsNode = ast.get(node.left);
                     if (rhsNode.type == NodeType::IDENTIFIER && rhs.kind == TypeKind::PTR && rhsNode.name != node.name) {
-                        markMoved(rhsNode.name);
+                        markMoved(rhsNode.name, node.line, node.column);
                     }
                 }
                 bindVar(node.name, node.declaredType);
@@ -572,7 +583,7 @@ void TypeChecker::checkNode(const AST& ast, NodeIndex idx) {
                 if (node.left != INVALID_NODE) {
                     const ASTNode& rhsNode = ast.get(node.left);
                     if (rhsNode.type == NodeType::IDENTIFIER && rhs.kind == TypeKind::PTR && rhsNode.name != node.name) {
-                        markMoved(rhsNode.name);
+                        markMoved(rhsNode.name, node.line, node.column);
                     }
                 }
                 if (isVarDeclaredInCurrentOrOuter(node.name)) {
@@ -642,6 +653,20 @@ void TypeChecker::checkNode(const AST& ast, NodeIndex idx) {
             TypeExpr targetType = inferExpr(ast, node.left, nullptr);
             TypeExpr indexType = inferExpr(ast, node.right, nullptr);
             TypeExpr valueType = inferExpr(ast, node.extra, nullptr);
+            if ((targetType.kind == TypeKind::PTR || targetType.kind == TypeKind::REF) && targetType.args.size() == 1) {
+                if (indexType.isSpecified() && indexType.kind != TypeKind::ANY && !isIntKind(indexType.kind)) {
+                    addError(node.line, node.column,
+                             "Pointer index must be integer, got '" + indexType.toString() + "'",
+                             "type.indexMismatch");
+                }
+                if (!isAssignable(targetType.args[0], valueType)) {
+                    addError(node.line, node.column,
+                             "Cannot store '" + valueType.toString() + "' through pointer index '" +
+                             targetType.toString() + "'",
+                             "type.assignmentMismatch");
+                }
+                return;
+            }
             if (targetType.kind == TypeKind::ARRAY && targetType.args.size() == 1) {
                 if (indexType.isSpecified() && indexType.kind != TypeKind::ANY && indexType.kind != TypeKind::INT) {
                     addError(node.line, node.column,
@@ -707,7 +732,7 @@ void TypeChecker::checkNode(const AST& ast, NodeIndex idx) {
             if (node.left != INVALID_NODE) {
                 const ASTNode& retNode = ast.get(node.left);
                 if (retNode.type == NodeType::IDENTIFIER && retType.kind == TypeKind::PTR) {
-                    markMoved(retNode.name);
+                    markMoved(retNode.name, node.line, node.column);
                 }
             }
             if (currentHasExplicitReturn) {
@@ -739,14 +764,42 @@ void TypeChecker::checkNode(const AST& ast, NodeIndex idx) {
                     return;
                 }
             }
+            auto mergeOwnership = [](std::vector<std::unordered_map<std::string, OwnershipState>>& dst,
+                                     const std::vector<std::unordered_map<std::string, OwnershipState>>& a,
+                                     const std::vector<std::unordered_map<std::string, OwnershipState>>& b) {
+                for (size_t s = 0; s < dst.size() && s < a.size() && s < b.size(); ++s) {
+                    for (auto& [k, st] : dst[s]) {
+                        auto ia = a[s].find(k);
+                        auto ib = b[s].find(k);
+                        if (ia == a[s].end() || ib == b[s].end()) continue;
+                        if (ia->second == OwnershipState::MOVED && ib->second == OwnershipState::MOVED) {
+                            st = OwnershipState::MOVED;
+                        } else if (ia->second == OwnershipState::LIVE && ib->second == OwnershipState::LIVE) {
+                            st = OwnershipState::LIVE;
+                        } else {
+                            st = OwnershipState::MAYBE_MOVED;
+                        }
+                    }
+                }
+            };
+            auto preIf = ownershipScopes;
             checkNode(ast, node.right);
-            if (node.extra != INVALID_NODE) checkNode(ast, node.extra);
+            auto thenState = ownershipScopes;
+            ownershipScopes = preIf;
+            if (node.extra != INVALID_NODE) {
+                checkNode(ast, node.extra);
+            }
+            auto elseState = ownershipScopes;
+            ownershipScopes = preIf;
+            mergeOwnership(ownershipScopes, thenState, elseState);
             return;
         }
 
         case NodeType::WHILE_STMT:
             inferExpr(ast, node.left, nullptr);
+            loopScopeStack.push_back(ownershipScopes.size());
             checkNode(ast, node.right);
+            loopScopeStack.pop_back();
             return;
 
         case NodeType::FOR_STMT: {
@@ -759,7 +812,9 @@ void TypeChecker::checkNode(const AST& ast, NodeIndex idx) {
                 elemType = makeType(TypeKind::STRING);
             }
             bindVar(node.name, elemType);
+            loopScopeStack.push_back(ownershipScopes.size());
             checkNode(ast, node.right);
+            loopScopeStack.pop_back();
             popScope();
             return;
         }
@@ -800,10 +855,15 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
             if (node.name == "nil") {
                 return makeType(TypeKind::NIL);
             }
-            if (isMoved(node.name)) {
+            OwnershipState ost = getOwnershipState(node.name);
+            if (ost == OwnershipState::MOVED) {
                 addError(node.line, node.column,
                          "Use of moved pointer '" + node.name + "' (ownership was transferred)",
                          "mem.useAfterMove");
+            } else if (ost == OwnershipState::MAYBE_MOVED) {
+                addError(node.line, node.column,
+                         "Use of possibly moved pointer '" + node.name + "' (moved on at least one branch)",
+                         "mem.maybeMovedUse");
             }
             TypeExpr vt = lookupVar(node.name);
             if (vt.isSpecified()) return vt;
@@ -904,6 +964,16 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
                 case BinaryOp::ADD:
                     if (lhs.kind == TypeKind::ANY || rhs.kind == TypeKind::ANY) return makeType(TypeKind::ANY);
                     if (lhs.kind == TypeKind::STRING && rhs.kind == TypeKind::STRING) return makeType(TypeKind::STRING);
+                    if ((lhs.kind == TypeKind::PTR || lhs.kind == TypeKind::REF) && isIntKind(rhs.kind)) return lhs;
+                    if (isIntKind(lhs.kind) && (rhs.kind == TypeKind::PTR || rhs.kind == TypeKind::REF)) return rhs;
+                    if (lhs.kind == TypeKind::PTR || lhs.kind == TypeKind::REF ||
+                        rhs.kind == TypeKind::PTR || rhs.kind == TypeKind::REF) {
+                        addError(node.line, node.column,
+                                 "Invalid pointer arithmetic '+' on '" + lhs.toString() +
+                                 "' and '" + rhs.toString() + "'",
+                                 "mem.invalidPtrArith");
+                        return makeType(TypeKind::ANY);
+                    }
                     if (isIntKind(lhs.kind) && isIntKind(rhs.kind)) return makeType(lhs.kind == rhs.kind ? lhs.kind : TypeKind::INT);
                     if (isNumeric(lhs.kind) && isNumeric(rhs.kind)) return makeType((lhs.kind == TypeKind::F32 && rhs.kind == TypeKind::F32) ? TypeKind::F32 : TypeKind::FLOAT);
                     if (inTypedFunction) {
@@ -918,6 +988,28 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
                 case BinaryOp::DIV:
                 case BinaryOp::MOD:
                     if (lhs.kind == TypeKind::ANY || rhs.kind == TypeKind::ANY) return makeType(TypeKind::ANY);
+                    if (node.binaryOp == BinaryOp::SUB) {
+                        if ((lhs.kind == TypeKind::PTR || lhs.kind == TypeKind::REF) && isIntKind(rhs.kind)) return lhs;
+                        if ((lhs.kind == TypeKind::PTR || lhs.kind == TypeKind::REF) &&
+                            (rhs.kind == TypeKind::PTR || rhs.kind == TypeKind::REF)) {
+                            if (lhs.args.size() == 1 && rhs.args.size() == 1 && isAssignable(lhs.args[0], rhs.args[0])) {
+                                return makeType(TypeKind::INT);
+                            }
+                            addError(node.line, node.column,
+                                     "Cannot subtract pointers to incompatible types '" + lhs.toString() +
+                                     "' and '" + rhs.toString() + "'",
+                                     "mem.invalidPtrArith");
+                            return makeType(TypeKind::INT);
+                        }
+                    }
+                    if (lhs.kind == TypeKind::PTR || lhs.kind == TypeKind::REF ||
+                        rhs.kind == TypeKind::PTR || rhs.kind == TypeKind::REF) {
+                        addError(node.line, node.column,
+                                 "Invalid pointer arithmetic on '" + lhs.toString() +
+                                 "' and '" + rhs.toString() + "'",
+                                 "mem.invalidPtrArith");
+                        return makeType(TypeKind::ANY);
+                    }
                     if (isIntKind(lhs.kind) && isIntKind(rhs.kind)) return makeType(lhs.kind == rhs.kind ? lhs.kind : TypeKind::INT);
                     if (isNumeric(lhs.kind) && isNumeric(rhs.kind)) return makeType((lhs.kind == TypeKind::F32 && rhs.kind == TypeKind::F32) ? TypeKind::F32 : TypeKind::FLOAT);
                     if (inTypedFunction) {
@@ -1029,6 +1121,14 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
         case NodeType::INDEX_ACCESS: {
             TypeExpr target = inferExpr(ast, node.left, nullptr);
             TypeExpr index = inferExpr(ast, node.right, nullptr);
+            if ((target.kind == TypeKind::PTR || target.kind == TypeKind::REF) && target.args.size() == 1) {
+                if (index.isSpecified() && index.kind != TypeKind::ANY && !isIntKind(index.kind)) {
+                    addError(node.line, node.column,
+                             "Pointer index must be integer, got '" + index.toString() + "'",
+                             "type.indexMismatch");
+                }
+                return target.args[0];
+            }
             if (target.kind == TypeKind::ARRAY && target.args.size() == 1) {
                 if (index.isSpecified() && index.kind != TypeKind::ANY && index.kind != TypeKind::INT) {
                     addError(node.line, node.column,
@@ -1240,7 +1340,7 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
                                 if (sig.paramTypes[i].kind == TypeKind::PTR && atype.kind == TypeKind::PTR) {
                                     const ASTNode& argNode = ast.get(node.children[i]);
                                     if (argNode.type == NodeType::IDENTIFIER) {
-                                        markMoved(argNode.name);
+                                        markMoved(argNode.name, argNode.line, argNode.column);
                                     }
                                 }
                             }

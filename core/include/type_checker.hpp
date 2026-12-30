@@ -68,7 +68,8 @@ private:
 
     enum class OwnershipState : uint8_t {
         LIVE,
-        MOVED
+        MOVED,
+        MAYBE_MOVED
     };
 
     std::unordered_map<std::string, FuncSig> functions;
@@ -82,6 +83,7 @@ private:
     TypeExpr currentExpectedReturn;
     bool currentHasExplicitReturn = false;
     std::vector<TypeExpr> currentInferredReturns;
+    std::vector<size_t> loopScopeStack;
 
     void addError(int32_t line, int32_t column, const std::string& message, const std::string& ruleId);
     void pushScope();
@@ -89,8 +91,9 @@ private:
     void bindVar(const std::string& name, const TypeExpr& type);
     TypeExpr lookupVar(const std::string& name) const;
     bool isVarDeclaredInCurrentOrOuter(const std::string& name) const;
-    void markMoved(const std::string& name);
+    void markMoved(const std::string& name, int32_t line = 0, int32_t column = 0);
     void markLive(const std::string& name);
+    OwnershipState getOwnershipState(const std::string& name) const;
     bool isMoved(const std::string& name) const;
 
     bool validateTypeExpr(const TypeExpr& type, int32_t line, int32_t column);
