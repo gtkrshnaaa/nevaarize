@@ -64,6 +64,42 @@ extern "C" int64_t jit_bm_mprotect(int64_t handle, int64_t protFlags) {
     JITExecutionGuard guard;
     return BaremetalRuntime::instance().mprotectRegion(handle, protFlags);
 }
+extern "C" int64_t jit_bm_mmap_exec(int64_t size) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().mmapExec(size);
+}
+extern "C" int64_t jit_bm_protect_rx(int64_t handle) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().protectRx(handle);
+}
+extern "C" int64_t jit_bm_protect_rw(int64_t handle) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().protectRw(handle);
+}
+extern "C" int64_t jit_bm_munmap_exec(int64_t handle) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().munmapExec(handle);
+}
+extern "C" int64_t jit_bm_call_fn0(int64_t handle) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().callFn0(handle);
+}
+extern "C" int64_t jit_bm_call_fn1(int64_t handle, int64_t a0) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().callFn1(handle, a0);
+}
+extern "C" int64_t jit_bm_call_fn2(int64_t handle, int64_t a0, int64_t a1) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().callFn2(handle, a0, a1);
+}
+extern "C" int64_t jit_bm_call_fn3(int64_t handle, int64_t a0, int64_t a1, int64_t a2) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().callFn3(handle, a0, a1, a2);
+}
+extern "C" int64_t jit_bm_call_fn4(int64_t handle, int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().callFn4(handle, a0, a1, a2, a3);
+}
 extern "C" int64_t jit_bm_madvise(int64_t handle, int64_t advice) {
     JITExecutionGuard guard;
     return BaremetalRuntime::instance().madviseRegion(handle, advice);

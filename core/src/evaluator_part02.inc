@@ -947,6 +947,15 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         if (lowerMethod == "mmap") return Value::fromInt(bm.mmapRegion(argInt(0), argInt(1)));
         if (lowerMethod == "munmap") return Value::fromInt(bm.munmapRegion(argInt(0)));
         if (lowerMethod == "mprotect") return Value::fromInt(bm.mprotectRegion(argInt(0), argInt(1)));
+        if (lowerMethod == "mmapexec") return Value::fromInt(bm.mmapExec(argInt(0)));
+        if (lowerMethod == "protectrx") return Value::fromInt(bm.protectRx(argInt(0)));
+        if (lowerMethod == "protectrw") return Value::fromInt(bm.protectRw(argInt(0)));
+        if (lowerMethod == "munmapexec") return Value::fromInt(bm.munmapExec(argInt(0)));
+        if (lowerMethod == "callfn0") return Value::fromInt(bm.callFn0(argInt(0)));
+        if (lowerMethod == "callfn1") return Value::fromInt(bm.callFn1(argInt(0), argInt(1)));
+        if (lowerMethod == "callfn2") return Value::fromInt(bm.callFn2(argInt(0), argInt(1), argInt(2)));
+        if (lowerMethod == "callfn3") return Value::fromInt(bm.callFn3(argInt(0), argInt(1), argInt(2), argInt(3)));
+        if (lowerMethod == "callfn4") return Value::fromInt(bm.callFn4(argInt(0), argInt(1), argInt(2), argInt(3), argInt(4)));
         if (lowerMethod == "madvise") return Value::fromInt(bm.madviseRegion(argInt(0), argInt(1)));
         if (lowerMethod == "memfdcreate") return Value::fromInt(bm.memfdCreate(argString(0)));
         if (lowerMethod == "regionsize") return Value::fromInt(bm.regionSize(argInt(0)));

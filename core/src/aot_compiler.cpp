@@ -2656,6 +2656,159 @@ private:
                 outKind = ValKind::BOOL;
                 return true;
             }
+            if (fn == "mmapExec" && args.size() == 1) {
+                ValKind lk = ValKind::INT;
+                if (!emitExpr(ast, args[0], lk, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6); // rsi = len
+                code.emit8(0x56);                                     // save len
+                code.emit8(0xBA); code.emit32(3);                     // PROT_READ | PROT_WRITE
+                code.emit8(0x31); code.emit8(0xFF);                   // addr = 0
+                code.emit8(0x41); code.emit8(0xBA); code.emit32(0x22); // MAP_PRIVATE|MAP_ANON
+                code.emit8(0x49); code.emit8(0xC7); code.emit8(0xC0); code.emit32(0xFFFFFFFFu);
+                code.emit8(0x45); code.emit8(0x31); code.emit8(0xC9);
+                code.emit8(0xB8); code.emit32(9);                     // SYS_mmap
+                code.emit8(0x0F); code.emit8(0x05);
+                code.emit8(0x5E);                                     // pop len
+                code.emit8(0x50);                                     // push addr
+                code.emit8(0x56);                                     // push len
+                code.emit8(0xBF); code.emit32(16);
+                code.emitRel32Call(stubs.allocBytes);
+                code.emit8(0x5E);                                     // pop len
+                code.emit8(0x59);                                     // pop addr
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0x08);
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0x70); code.emit8(8);
+                code.emit8(0x49); code.emit8(0xBB); code.emit64(kBmActiveRegionsAddr);
+                code.emit8(0x49); code.emit8(0xFF); code.emit8(0x03);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "protectRx" || fn == "protectRw") && args.size() == 1) {
+                ValKind hk = ValKind::INT;
+                if (!emitExpr(ast, args[0], hk, err)) return false;
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x38); // rdi = addr
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x70); code.emit8(8); // rsi = len
+                code.emit8(0xBA); code.emit32(fn == "protectRx" ? 5 : 3);
+                code.emit8(0xB8); code.emit32(10);                    // SYS_mprotect
+                code.emit8(0x0F); code.emit8(0x05);
+                code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+                code.emit8(0x0F); code.emit8(0x94); code.emit8(0xC0); // sete al
+                code.emit8(0x0F); code.emit8(0xB6); code.emit8(0xC0); // movzx eax, al
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "mprotect" && args.size() == 2) {
+                ValKind hk = ValKind::INT, pk = ValKind::INT;
+                if (!emitExpr(ast, args[0], hk, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], pk, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2); // rdx = prot
+                code.emit8(0x5F);                                     // rdi = desc
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x77); code.emit8(8); // rsi = len
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x3F); // rdi = addr
+                // Reject W|X (prot & 6 == 6)
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xD1);
+                code.emit8(0x83); code.emit8(0xE1); code.emit8(6);
+                code.emit8(0x83); code.emit8(0xF9); code.emit8(6);
+                code.emit8(0x0F); code.emit8(0x85); size_t jWxOk = code.offset(); code.emit32(0);
+                code.emit8(0x31); code.emit8(0xC0);
+                code.emit8(0xE9); size_t jWxEnd = code.offset(); code.emit32(0);
+                code.patchRel32(jWxOk, code.offset());
+                code.emit8(0xB8); code.emit32(10);                    // SYS_mprotect
+                code.emit8(0x0F); code.emit8(0x05);
+                code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+                code.emit8(0x0F); code.emit8(0x94); code.emit8(0xC0);
+                code.emit8(0x0F); code.emit8(0xB6); code.emit8(0xC0);
+                code.patchRel32(jWxEnd, code.offset());
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "munmapExec" && args.size() == 1) {
+                ValKind hk = ValKind::INT;
+                if (!emitExpr(ast, args[0], hk, err)) return false;
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x38);
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x70); code.emit8(8);
+                code.emit8(0xB8); code.emit32(11);
+                code.emit8(0x0F); code.emit8(0x05);
+                code.emit8(0x49); code.emit8(0xBB); code.emit64(kBmActiveRegionsAddr);
+                code.emit8(0x49); code.emit8(0xFF); code.emit8(0x0B);
+                code.emit8(0xB8); code.emit32(1);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "callFn0" && args.size() == 1) {
+                ValKind hk = ValKind::INT;
+                if (!emitExpr(ast, args[0], hk, err)) return false;
+                code.emit8(0x4C); code.emit8(0x8B); code.emit8(0x10); // mov r10, [rax]
+                code.emit8(0x41); code.emit8(0xFF); code.emit8(0xD2); // call r10
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "callFn1" && args.size() == 2) {
+                ValKind k = ValKind::INT;
+                if (!emitExpr(ast, args[0], k, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], k, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7); // rdi = a0
+                code.emit8(0x41); code.emit8(0x5A);                   // pop r10
+                code.emit8(0x4D); code.emit8(0x8B); code.emit8(0x12); // r10 = [r10]
+                code.emit8(0x41); code.emit8(0xFF); code.emit8(0xD2); // call r10
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "callFn2" && args.size() == 3) {
+                ValKind k = ValKind::INT;
+                if (!emitExpr(ast, args[0], k, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], k, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[2], k, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6); // rsi = a1
+                code.emit8(0x5F);                                     // rdi = a0
+                code.emit8(0x41); code.emit8(0x5A);                   // pop r10
+                code.emit8(0x4D); code.emit8(0x8B); code.emit8(0x12); // r10 = [r10]
+                code.emit8(0x41); code.emit8(0xFF); code.emit8(0xD2); // call r10
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "callFn3" && args.size() == 4) {
+                ValKind k = ValKind::INT;
+                if (!emitExpr(ast, args[0], k, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], k, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[2], k, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[3], k, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2); // rdx = a2
+                code.emit8(0x5E);                                     // rsi = a1
+                code.emit8(0x5F);                                     // rdi = a0
+                code.emit8(0x41); code.emit8(0x5A);                   // pop r10
+                code.emit8(0x4D); code.emit8(0x8B); code.emit8(0x12); // r10 = [r10]
+                code.emit8(0x41); code.emit8(0xFF); code.emit8(0xD2); // call r10
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "callFn4" && args.size() == 5) {
+                ValKind k = ValKind::INT;
+                if (!emitExpr(ast, args[0], k, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], k, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[2], k, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[3], k, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[4], k, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC1); // rcx = a3
+                code.emit8(0x5A);                                     // rdx = a2
+                code.emit8(0x5E);                                     // rsi = a1
+                code.emit8(0x5F);                                     // rdi = a0
+                code.emit8(0x41); code.emit8(0x5A);                   // pop r10
+                code.emit8(0x4D); code.emit8(0x8B); code.emit8(0x12); // r10 = [r10]
+                code.emit8(0x41); code.emit8(0xFF); code.emit8(0xD2); // call r10
+                outKind = ValKind::INT;
+                return true;
+            }
             if ((fn == "writeI64" || fn == "writeU64" || fn == "writeF64" ||
                  fn == "writeI32" || fn == "writeU32" || fn == "writeF32" || fn == "writeByte") && args.size() == 3) {
                 ValKind hk = ValKind::INT, ok = ValKind::INT, vk = ValKind::INT;

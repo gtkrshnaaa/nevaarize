@@ -1047,6 +1047,15 @@ extern "C" void* jit_sys_capture(const char* program, void* argsPtr, int64_t tim
 extern "C" int64_t jit_bm_mmap(int64_t size, int64_t protFlags);
 extern "C" int64_t jit_bm_munmap(int64_t handle);
 extern "C" int64_t jit_bm_mprotect(int64_t handle, int64_t protFlags);
+extern "C" int64_t jit_bm_mmap_exec(int64_t size);
+extern "C" int64_t jit_bm_protect_rx(int64_t handle);
+extern "C" int64_t jit_bm_protect_rw(int64_t handle);
+extern "C" int64_t jit_bm_munmap_exec(int64_t handle);
+extern "C" int64_t jit_bm_call_fn0(int64_t handle);
+extern "C" int64_t jit_bm_call_fn1(int64_t handle, int64_t a0);
+extern "C" int64_t jit_bm_call_fn2(int64_t handle, int64_t a0, int64_t a1);
+extern "C" int64_t jit_bm_call_fn3(int64_t handle, int64_t a0, int64_t a1, int64_t a2);
+extern "C" int64_t jit_bm_call_fn4(int64_t handle, int64_t a0, int64_t a1, int64_t a2, int64_t a3);
 extern "C" int64_t jit_bm_madvise(int64_t handle, int64_t advice);
 extern "C" int64_t jit_bm_memfd_create(const char* name);
 extern "C" int64_t jit_bm_region_size(int64_t handle);

@@ -35,6 +35,15 @@ public:
     int64_t mmapRegion(int64_t size, int64_t protFlags);
     int64_t munmapRegion(int64_t handle);
     int64_t mprotectRegion(int64_t handle, int64_t protFlags);
+    int64_t mmapExec(int64_t size);
+    int64_t protectRx(int64_t handle);
+    int64_t protectRw(int64_t handle);
+    int64_t munmapExec(int64_t handle);
+    int64_t callFn0(int64_t handle) const;
+    int64_t callFn1(int64_t handle, int64_t a0) const;
+    int64_t callFn2(int64_t handle, int64_t a0, int64_t a1) const;
+    int64_t callFn3(int64_t handle, int64_t a0, int64_t a1, int64_t a2) const;
+    int64_t callFn4(int64_t handle, int64_t a0, int64_t a1, int64_t a2, int64_t a3) const;
     int64_t madviseRegion(int64_t handle, int64_t advice);
     int64_t memfdCreate(const std::string& name);
     int64_t regionSize(int64_t handle) const;

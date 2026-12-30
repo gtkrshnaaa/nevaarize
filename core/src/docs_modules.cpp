@@ -97,6 +97,9 @@ rejected, and all handles are cleaned up on shutdown or via munmap/closeFd.
 
 Methods:
 - Virtual memory: mmap(size, prot), munmap(h), mprotect(h, prot), madvise(h, adv),
+  mmapExec(size), protectRx(h), protectRw(h), munmapExec(h),
+  callFn0(h), callFn1(h, a0), callFn2(h, a0, a1), callFn3(h, a0, a1, a2),
+  callFn4(h, a0, a1, a2, a3),
   memfdCreate(name), regionSize(h), zeroRegion(h), fillRegion(h, off, len, byte),
   copyRegion(dst, dstOff, src, srcOff, len), writeBytes(h, off, data),
   readBytes(h, off, len)
@@ -110,14 +113,15 @@ Methods:
   sendfile, splice, ftruncateFd, lseekFd, closeFd, activeRegions, activeFds
 
 Registered method names (case-insensitive):
-activefds activeregions closefd copyregion cpucacheline cpucount epollcreate
-epollctl epollwait errnoname eventfd eventfdread eventfdwrite fillregion
-ftruncatefd getaffinity getrlimit lasterrno lseekfd madvise memfdcreate mmap
-monotonicns monotonicrawns mprotect munmap numanodes pagesize pipepair readbyte
-readbytes readf32 readf64 readfd readi32 readi64 readu32 readu64 realtimens
-regionsize sendfile setaffinity setrlimit signalfd sleepns splice timerfd
-timerfddrain writebyte writebytes writef32 writef64 writefd writei32 writei64
-writeu32 writeu64 yieldcpu zeroregion
+activefds activeregions callfn0 callfn1 callfn2 callfn3 callfn4 closefd
+copyregion cpucacheline cpucount epollcreate epollctl epollwait errnoname
+eventfd eventfdread eventfdwrite fillregion ftruncatefd getaffinity getrlimit
+lasterrno lseekfd madvise memfdcreate mmap mmapexec monotonicns monotonicrawns
+mprotect munmap munmapexec numanodes pagesize pipepair protectrw protectrx
+readbyte readbytes readf32 readf64 readfd readi32 readi64 readu32 readu64
+realtimens regionsize sendfile setaffinity setrlimit signalfd sleepns splice
+timerfd timerfddrain writebyte writebytes writef32 writef64 writefd writei32
+writei64 writeu32 writeu64 yieldcpu zeroregion
 
 Example:
   import stdlib baremetal as bm

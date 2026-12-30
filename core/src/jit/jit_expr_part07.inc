@@ -746,6 +746,15 @@
                                 if (lowerName == "mmap") return dispatch(reinterpret_cast<uint64_t>(jit_bm_mmap), 2, 0);
                                 if (lowerName == "munmap") return dispatch(reinterpret_cast<uint64_t>(jit_bm_munmap), 1, 0);
                                 if (lowerName == "mprotect") return dispatch(reinterpret_cast<uint64_t>(jit_bm_mprotect), 2, 0);
+                                if (lowerName == "mmapexec") return dispatch(reinterpret_cast<uint64_t>(jit_bm_mmap_exec), 1, 0);
+                                if (lowerName == "protectrx") return dispatch(reinterpret_cast<uint64_t>(jit_bm_protect_rx), 1, 0);
+                                if (lowerName == "protectrw") return dispatch(reinterpret_cast<uint64_t>(jit_bm_protect_rw), 1, 0);
+                                if (lowerName == "munmapexec") return dispatch(reinterpret_cast<uint64_t>(jit_bm_munmap_exec), 1, 0);
+                                if (lowerName == "callfn0") return dispatch(reinterpret_cast<uint64_t>(jit_bm_call_fn0), 1, 0);
+                                if (lowerName == "callfn1") return dispatch(reinterpret_cast<uint64_t>(jit_bm_call_fn1), 2, 0);
+                                if (lowerName == "callfn2") return dispatch(reinterpret_cast<uint64_t>(jit_bm_call_fn2), 3, 0);
+                                if (lowerName == "callfn3") return dispatch(reinterpret_cast<uint64_t>(jit_bm_call_fn3), 4, 0);
+                                if (lowerName == "callfn4") return dispatch(reinterpret_cast<uint64_t>(jit_bm_call_fn4), 5, 0);
                                 if (lowerName == "madvise") return dispatch(reinterpret_cast<uint64_t>(jit_bm_madvise), 2, 0);
                                 if (lowerName == "memfdcreate") return dispatch(reinterpret_cast<uint64_t>(jit_bm_memfd_create), 1, 0);
                                 if (lowerName == "regionsize") return dispatch(reinterpret_cast<uint64_t>(jit_bm_region_size), 1, 0);

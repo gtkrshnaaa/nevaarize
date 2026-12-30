@@ -168,6 +168,107 @@ int64_t BaremetalRuntime::mprotectRegion(int64_t handle, int64_t protFlags) {
     return 1;
 }
 
+int64_t BaremetalRuntime::mmapExec(int64_t size) {
+    return mmapRegion(size, 3); // PROT_READ | PROT_WRITE (caller flips to RX via protectRx)
+}
+
+int64_t BaremetalRuntime::protectRx(int64_t handle) {
+    return mprotectRegion(handle, 5); // PROT_READ | PROT_EXEC (W^X enforced)
+}
+
+int64_t BaremetalRuntime::protectRw(int64_t handle) {
+    return mprotectRegion(handle, 3); // PROT_READ | PROT_WRITE (W^X enforced)
+}
+
+int64_t BaremetalRuntime::munmapExec(int64_t handle) {
+    return munmapRegion(handle);
+}
+
+int64_t BaremetalRuntime::callFn0(int64_t handle) const {
+    void* ptr = nullptr;
+    {
+        std::shared_lock<std::shared_mutex> lock(mutex);
+        auto it = regions.find(handle);
+        if (it == regions.end() || !it->second.ptr ||
+            !(it->second.prot & PROT_EXEC) || (it->second.prot & PROT_WRITE)) {
+            return 0;
+        }
+        ptr = it->second.ptr;
+    }
+    using Fn0 = int64_t (*)();
+    Fn0 fn = nullptr;
+    std::memcpy(&fn, &ptr, sizeof(fn));
+    return fn();
+}
+
+int64_t BaremetalRuntime::callFn1(int64_t handle, int64_t a0) const {
+    void* ptr = nullptr;
+    {
+        std::shared_lock<std::shared_mutex> lock(mutex);
+        auto it = regions.find(handle);
+        if (it == regions.end() || !it->second.ptr ||
+            !(it->second.prot & PROT_EXEC) || (it->second.prot & PROT_WRITE)) {
+            return 0;
+        }
+        ptr = it->second.ptr;
+    }
+    using Fn1 = int64_t (*)(int64_t);
+    Fn1 fn = nullptr;
+    std::memcpy(&fn, &ptr, sizeof(fn));
+    return fn(a0);
+}
+
+int64_t BaremetalRuntime::callFn2(int64_t handle, int64_t a0, int64_t a1) const {
+    void* ptr = nullptr;
+    {
+        std::shared_lock<std::shared_mutex> lock(mutex);
+        auto it = regions.find(handle);
+        if (it == regions.end() || !it->second.ptr ||
+            !(it->second.prot & PROT_EXEC) || (it->second.prot & PROT_WRITE)) {
+            return 0;
+        }
+        ptr = it->second.ptr;
+    }
+    using Fn2 = int64_t (*)(int64_t, int64_t);
+    Fn2 fn = nullptr;
+    std::memcpy(&fn, &ptr, sizeof(fn));
+    return fn(a0, a1);
+}
+
+int64_t BaremetalRuntime::callFn3(int64_t handle, int64_t a0, int64_t a1, int64_t a2) const {
+    void* ptr = nullptr;
+    {
+        std::shared_lock<std::shared_mutex> lock(mutex);
+        auto it = regions.find(handle);
+        if (it == regions.end() || !it->second.ptr ||
+            !(it->second.prot & PROT_EXEC) || (it->second.prot & PROT_WRITE)) {
+            return 0;
+        }
+        ptr = it->second.ptr;
+    }
+    using Fn3 = int64_t (*)(int64_t, int64_t, int64_t);
+    Fn3 fn = nullptr;
+    std::memcpy(&fn, &ptr, sizeof(fn));
+    return fn(a0, a1, a2);
+}
+
+int64_t BaremetalRuntime::callFn4(int64_t handle, int64_t a0, int64_t a1, int64_t a2, int64_t a3) const {
+    void* ptr = nullptr;
+    {
+        std::shared_lock<std::shared_mutex> lock(mutex);
+        auto it = regions.find(handle);
+        if (it == regions.end() || !it->second.ptr ||
+            !(it->second.prot & PROT_EXEC) || (it->second.prot & PROT_WRITE)) {
+            return 0;
+        }
+        ptr = it->second.ptr;
+    }
+    using Fn4 = int64_t (*)(int64_t, int64_t, int64_t, int64_t);
+    Fn4 fn = nullptr;
+    std::memcpy(&fn, &ptr, sizeof(fn));
+    return fn(a0, a1, a2, a3);
+}
+
 int64_t BaremetalRuntime::madviseRegion(int64_t handle, int64_t advice) {
     int adv = mapAdvice(advice);
     if (adv < 0) return 0;
