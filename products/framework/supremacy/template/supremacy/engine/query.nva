@@ -153,3 +153,106 @@ function queryCollection(path: string, filterField: string, filterValue: string,
     items = sortBy(items, sortField, sortDir)
     return paginate(items, page, perPage)
 }
+
+function filterNotEq(items: any, field: string, value: string) {
+    if (len(field) == 0) {
+        return items
+    }
+    out = []
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        if (type(item) == 6 && str(item[field]) != value) {
+            out.push(item)
+        }
+        i = i + 1
+    }
+    return out
+}
+
+function filterIn(items: any, field: string, csvValues: string) {
+    if (len(field) == 0 || len(csvValues) == 0) {
+        return items
+    }
+    allowed = s.split(csvValues, ",")
+    out = []
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        if (type(item) == 6) {
+            target: string = str(item[field])
+            matched: bool = false
+            j: int = 0
+            while (j < len(allowed)) {
+                if (s.trim(str(allowed[j])) == target) {
+                    matched = true
+                }
+                j = j + 1
+            }
+            if (matched) {
+                out.push(item)
+            }
+        }
+        i = i + 1
+    }
+    return out
+}
+
+function take(items: any, limit: int) {
+    if (limit <= 0) {
+        return []
+    }
+    end: int = limit
+    if (end > len(items)) {
+        end = len(items)
+    }
+    out = []
+    i: int = 0
+    while (i < end) {
+        out.push(items[i])
+        i = i + 1
+    }
+    return out
+}
+
+function skip(items: any, offset: int) {
+    start: int = offset
+    if (start < 0) {
+        start = 0
+    }
+    if (start >= len(items)) {
+        return []
+    }
+    out = []
+    i: int = start
+    while (i < len(items)) {
+        out.push(items[i])
+        i = i + 1
+    }
+    return out
+}
+
+function uniqueBy(items: any, field: string) {
+    if (len(field) == 0) {
+        return items
+    }
+    seen = {}
+    out = []
+    i: int = 0
+    while (i < len(items)) {
+        item = items[i]
+        if (type(item) == 6) {
+            key: string = str(item[field])
+            if (str(seen[key]) != "1") {
+                seen[key] = "1"
+                out.push(item)
+            }
+        }
+        i = i + 1
+    }
+    return out
+}
+
+function countWhere(items: any, field: string, value: string): int {
+    return len(filterEq(items, field, value))
+}

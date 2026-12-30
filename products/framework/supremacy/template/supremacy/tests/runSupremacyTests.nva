@@ -1,3 +1,4 @@
+import stdlib system as sys
 import "../engine/bone.nva" as bone
 import "../engine/router.nva" as router
 import "../engine/http.nva" as shttp
@@ -32,6 +33,14 @@ function assertEqStr(label: string, got: string, expected: string): int {
 
 function main(): void {
     fails: int = 0
+    // Clean stale /tmp artifacts so this suite is 100% idempotent across repeated runs.
+    stale = sys.glob("/tmp/supremacy_*.json")
+    si: int = 0
+    while (si < len(stale)) {
+        sys.remove(str(stale[si]))
+        si = si + 1
+    }
+    sys.removeAll("/tmp/supremacy_cache_test")
 
     // bone escaping, raw, comments, @if/@else, @for, @section/@yield, @include, compileToNvaFunction
     fails = fails + assertEqStr("bone.renderVar", bone.renderVar("<h1>{{ t }}</h1>", "t", "A <B>"), "<h1>A &lt;B&gt;</h1>")
@@ -154,6 +163,11 @@ function main(): void {
         print("FAIL: validator.rules")
         fails = fails + 1
     }
+    vrNumOk = validator.checkRule("qty", "42", "required|numeric")
+    vrNumBad = validator.checkRule("qty", "4x2", "required|numeric")
+    vfRes = validator.validateFields({"email": "bad", "qty": "10"}, ["email", "qty"], ["required|email", "required|numeric"])
+    fails = fails + assertEqStr("validator.numeric", str(vrNumOk.ok && !vrNumBad.ok), "1")
+    fails = fails + assertEqStr("validator.validateFields.ok", str(vfRes["ok"]), "0")
     grouped = router.groupRoutes("/api/v1", [router.makeNamedRoute("itemShow", "GET", "/items/:id", "itemCtrl")])
     fails = fails + assertEqStr("router.groupUrl", router.routeUrl(grouped, "itemShow", "42"), "/api/v1/items/42")
     fails = fails + assertEqStr("bone.csrf", bone.renderCsrf("<form>@csrf</form>", "tok1"), "<form><input type=\"hidden\" name=\"csrf\" value=\"tok1\"></form>")
@@ -176,6 +190,12 @@ function main(): void {
     ]
     filteredEq = queryEngine.filterEq(rows, "category", "Systems")
     fails = fails + assertEqStr("query.filterEq", str(len(filteredEq)), "2")
+    fails = fails + assertEqStr("query.filterNotEq", str(len(queryEngine.filterNotEq(rows, "category", "Systems"))), "1")
+    fails = fails + assertEqStr("query.filterIn", str(len(queryEngine.filterIn(rows, "slug", "a, c"))), "2")
+    fails = fails + assertEqStr("query.take", str(len(queryEngine.take(rows, 2))), "2")
+    fails = fails + assertEqStr("query.skip", str(len(queryEngine.skip(rows, 1))), "2")
+    fails = fails + assertEqStr("query.uniqueBy", str(len(queryEngine.uniqueBy(rows, "category"))), "2")
+    fails = fails + assertEqStr("query.countWhere", str(queryEngine.countWhere(rows, "category", "Systems")), "2")
     filteredSearch = queryEngine.filterContains(rows, "title", "runtime")
     fails = fails + assertEqStr("query.filterContains", filteredSearch[0]["slug"], "a")
     sortedAsc = queryEngine.sortBy(rows, "rank", "asc")

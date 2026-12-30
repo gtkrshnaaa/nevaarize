@@ -77,8 +77,47 @@ function checkRule(fieldName: string, val: string, ruleSpec: string): RuleResult
             if (len(val) > 0 && !inList(val, allowed)) {
                 return RuleResult(false, fieldName + " must be one of: " + allowed)
             }
+        } elif (rule == "numeric") {
+            if (len(val) > 0) {
+                idx: int = 0
+                if (s.startsWith(val, "-")) {
+                    idx = 1
+                }
+                if (idx >= len(val)) {
+                    return RuleResult(false, fieldName + " must be numeric")
+                }
+                while (idx < len(val)) {
+                    ch: string = s.charAt(val, idx)
+                    if (s.contains("0123456789", ch) == 0) {
+                        return RuleResult(false, fieldName + " must be numeric")
+                    }
+                    idx = idx + 1
+                }
+            }
         }
         i = i + 1
     }
     return RuleResult(true, "")
+}
+
+// Validates a field->value map against parallel field/rule arrays.
+// Returns {ok, errors} ready for response.unprocessable().
+function validateFields(data: any, fields: array<string>, rules: array<string>): any {
+    errors = {}
+    ok: bool = true
+    i: int = 0
+    while (i < len(fields) && i < len(rules)) {
+        name: string = fields[i]
+        raw: string = ""
+        if (type(data) == 6) {
+            raw = str(data[name])
+        }
+        res = checkRule(name, raw, rules[i])
+        if (!res.ok) {
+            ok = false
+            errors[name] = res.error
+        }
+        i = i + 1
+    }
+    return {"ok": ok, "errors": errors}
 }
