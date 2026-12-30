@@ -383,8 +383,29 @@ function main(): void {
     sys.writeAtomic(s47, src47)
     checkTrueAot(bin, s47, o47, "g017_smart_hybrid_pointers", exp47)
 
+    s48 = sys.join(workDir, "phase2_5_baremetal_wx.nva")
+    o48 = sys.join(workDir, "phase2_5_baremetal_wx")
+    src48 = "import stdlib baremetal as bm\nfunction main(): void {\n"
+    src48 = src48 + "    h = bm.mmapExec(bm.pageSize())\n"
+    src48 = src48 + "    wxBlocked = bm.mprotect(h, 7)\n"
+    src48 = src48 + "    bm.zeroRegion(h)\n"
+    src48 = src48 + "    bm.writeByte(h, 0, 137)\n    bm.writeByte(h, 1, 248)\n    bm.writeByte(h, 2, 1)\n    bm.writeByte(h, 3, 240)\n    bm.writeByte(h, 4, 209)\n    bm.writeByte(h, 5, 224)\n    bm.writeByte(h, 6, 195)\n"
+    src48 = src48 + "    rxOk = bm.protectRx(h)\n"
+    src48 = src48 + "    res = bm.callFn2(h, 19, 23)\n"
+    src48 = src48 + "    rwOk = bm.protectRw(h)\n"
+    src48 = src48 + "    bm.writeByte(h, 16, 127)\n    bm.writeByte(h, 17, 69)\n    bm.writeByte(h, 18, 76)\n    bm.writeByte(h, 19, 70)\n"
+    src48 = src48 + "    magic = bm.readU32(h, 16)\n"
+    src48 = src48 + "    nw = bm.writeBytes(h, 32, \"nva!\")\n"
+    src48 = src48 + "    tag = bm.readBytes(h, 32, 4)\n"
+    src48 = src48 + "    bm.munmapExec(h)\n"
+    src48 = src48 + "    print(str(wxBlocked) + \" \" + str(rxOk) + \" \" + str(res) + \" \" + str(rwOk) + \" \" + str(magic) + \" \" + str(nw) + \" \" + tag)\n"
+    src48 = src48 + "}\nmain()\n"
+    exp48 = "0 1 84 1 1179403647 4 nva!"
+    sys.writeAtomic(s48, src48)
+    checkTrueAot(bin, s48, o48, "phase2_5_baremetal_wx_and_slices", exp48)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 47/47")
+    print("[SUMMARY] G011/G012 true AOT suite: 48/48")
 }
 
 main()
