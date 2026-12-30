@@ -159,14 +159,31 @@
                     buf.emit8(0x0F); buf.emit8(0x84);
                     size_t mapBranchPatch = buf.getOffset(); buf.emit32(0);
                     emitCmpRegImm32SignExt(buf, typeReg, 5);
+                    buf.emit8(0x0F); buf.emit8(0x84);
+                    size_t arrBranchPatch = buf.getOffset(); buf.emit32(0);
+                    emitCmpRegImm32SignExt(buf, typeReg, 4);
                     buf.emit8(0x0F); buf.emit8(0x85);
                     size_t errBranchPatch = buf.getOffset(); buf.emit32(0);
+                    JITValue strIdxRes = emitNativeCall(reinterpret_cast<uint64_t>(jit_string_index_get),
+                                                        {slowArrSlot, slowIdxSlot}, -1);
+                    emitMovRegRegRaw(buf, baseReg, strIdxRes.valueReg);
+                    emitMovRegRegRaw(buf, typeReg, strIdxRes.typeReg);
+                    freeReg(strIdxRes.valueReg);
+                    freeReg(strIdxRes.typeReg);
+                    buf.emit8(0xE9);
+                    size_t strDoneJump = buf.getOffset(); buf.emit32(0);
+                    size_t arrTarget = buf.getOffset();
+                    buf.patch32(arrBranchPatch, static_cast<uint32_t>(arrTarget - (arrBranchPatch + 4)));
                     JITValue arrayRes = emitNativeCall(reinterpret_cast<uint64_t>(jit_array_get),
                                                        {slowArrSlot, slowIdxSlot}, -1);
                     emitMovRegRegRaw(buf, baseReg, arrayRes.valueReg);
                     emitMovRegRegRaw(buf, typeReg, arrayRes.typeReg);
                     freeReg(arrayRes.valueReg);
                     freeReg(arrayRes.typeReg);
+                    buf.emit8(0xE9);
+                    size_t arrEndJump = buf.getOffset(); buf.emit32(0);
+                    buf.patch32(strDoneJump, static_cast<uint32_t>(buf.getOffset() - (strDoneJump + 4)));
+                    buf.patch32(arrEndJump, static_cast<uint32_t>(buf.getOffset() - (arrEndJump + 4)));
                     buf.emit8(0xE9);
                     size_t arrayDoneJump = buf.getOffset(); buf.emit32(0);
                     size_t errTarget = buf.getOffset();
@@ -431,17 +448,24 @@
             size_t isMapJump = buf.size();
             buf.emit32(0);
 
-            // Reject non-array index targets before entering the array fast path.
+            // Allow ARRAY (5) and STRING (4); reject other non-indexable targets.
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
             buf.emit32(static_cast<uint32_t>(arrTypeSlot));
             buf.emit8(5);
             buf.emit8(0x0F); buf.emit8(0x84);
             size_t arrayOkJump = buf.size();
             buf.emit32(0);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+            buf.emit32(static_cast<uint32_t>(arrTypeSlot));
+            buf.emit8(static_cast<uint8_t>(ValueType::STRING));
+            buf.emit8(0x0F); buf.emit8(0x84);
+            size_t strOkJump = buf.size();
+            buf.emit32(0);
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
             emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_raise_index_access_error));
             size_t arrayOkPos = buf.size();
             buf.patch32(arrayOkJump, static_cast<uint32_t>(arrayOkPos - (arrayOkJump + 4)));
+            buf.patch32(strOkJump, static_cast<uint32_t>(arrayOkPos - (strOkJump + 4)));
             
             // --- ARRAY GET ---
             std::vector<size_t> arrayGetFastDoneJumps;
@@ -536,9 +560,16 @@
             buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0xB5);
             buf.emit32(static_cast<uint32_t>(idxSlot));
             
-            // Call jit_array_get
+            // Call jit_array_get or jit_string_index_get depending on receiver type tag
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+            buf.emit32(static_cast<uint32_t>(arrTypeSlot));
+            buf.emit8(static_cast<uint8_t>(ValueType::STRING));
+            buf.emit8(0x74); buf.emit8(12); // je .strGet (mov rax, imm64 [10] + jmp rel8 [2])
             buf.emit8(0x48); buf.emit8(0xB8);
             buf.emit64(reinterpret_cast<uint64_t>(jit_array_get));
+            buf.emit8(0xEB); buf.emit8(10); // jmp .doCall (mov rax, imm64 [10])
+            buf.emit8(0x48); buf.emit8(0xB8);
+            buf.emit64(reinterpret_cast<uint64_t>(jit_string_index_get));
             buf.emit8(0xFF); buf.emit8(0xD0);
             
             // Restore Stack

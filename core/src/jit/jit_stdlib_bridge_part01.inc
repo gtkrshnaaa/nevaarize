@@ -437,7 +437,15 @@ extern "C" void* jit_map_set_string_fast(void* entriesPtr, void* keyPtr, int64_t
     return entriesPtr;
 }
 
+extern "C" JITArrayGetResult jit_string_index_get(void* strPtr, int64_t index) {
+    return {reinterpret_cast<int64_t>(jit_string_char_at(strPtr, index)), static_cast<int64_t>(nevaarize::ValueType::STRING)};
+}
+
 extern "C" JITArrayGetResult jit_index_get_typed(void* container, int64_t containerType, int64_t key, int64_t keyType) {
+    if (containerType == static_cast<int64_t>(nevaarize::ValueType::STRING)) {
+        if (keyType != 0) jit_raise_index_access_error();
+        return jit_string_index_get(container, key);
+    }
     if (containerType == 5) {
         if (keyType != 0) jit_raise_index_access_error();
         return jit_array_get(container, key);

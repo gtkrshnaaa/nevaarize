@@ -510,6 +510,11 @@ Value Evaluator::evaluateExpression(const AST& ast, NodeIndex idx, const std::sh
         case NodeType::INDEX_ACCESS: {
             Value container = evaluateExpression(ast, node.left, env);
             Value index = evaluateExpression(ast, node.right, env);
+            if (container.isString() && container.stringVal) {
+                int64_t i = index.intVal;
+                if (i < 0 || static_cast<size_t>(i) >= container.stringVal->size()) return Value::fromString("");
+                return Value::fromString(container.stringVal->substr(static_cast<size_t>(i), 1));
+            }
             if (container.isArray() && container.arrayVal) {
                 int64_t i = index.intVal;
                 if (i < 0 || static_cast<size_t>(i) >= container.arrayVal->size()) return Value::nil();
