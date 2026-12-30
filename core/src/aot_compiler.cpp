@@ -1475,9 +1475,12 @@ private:
                 bool hasKind = false;
                 bool homogeneous = true;
                 ValKind firstKind = ValKind::INT;
+                std::vector<ValKind> elemKinds;
+                elemKinds.reserve(n.children.size());
                 for (size_t i = 0; i < n.children.size(); ++i) {
                     ValKind ek = ValKind::INT;
                     if (!emitExpr(ast, n.children[i], ek, err)) return false;
+                    elemKinds.push_back(ek);
                     if (!hasKind) {
                         firstKind = ek;
                         hasKind = true;
@@ -1495,6 +1498,17 @@ private:
                     const uint64_t tagBits = (static_cast<uint64_t>(firstKind) + 1ULL) << 56;
                     code.emit8(0x48); code.emit8(0xB9); code.emit64(tagBits);
                     code.emit8(0x48); code.emit8(0x09); code.emit8(0x48); code.emit8(8);
+                } else if (hasKind) {
+                    // Heterogeneous array: tag cap top byte with 0xFE and write per-element kinds at data + cap*8
+                    code.emit8(0x48); code.emit8(0xB9); code.emit64(0xFEULL << 56);
+                    code.emit8(0x48); code.emit8(0x09); code.emit8(0x48); code.emit8(8);
+                    const uint64_t cap = std::max<uint64_t>(n.children.size(), 8);
+                    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x50); code.emit8(16);   // rdx = dataPtr
+                    for (size_t i = 0; i < elemKinds.size(); ++i) {
+                        code.emit8(0xC6); code.emit8(0x82);                                 // mov byte [rdx + disp32], imm8
+                        code.emit32(static_cast<uint32_t>(cap * 8 + i));
+                        code.emit8(static_cast<uint8_t>(elemKinds[i]));
+                    }
                 }
                 outKind = ValKind::ARRAY;
                 return true;
