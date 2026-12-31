@@ -497,32 +497,32 @@ pre code {
 
 .menu-toggle {
     display: none;
-    width: 34px;
-    height: 34px;
-    padding: 0;
+    width: auto;
+    height: auto;
+    padding: 4px 2px;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
     background-color: transparent;
     border: none;
-    border-radius: 6px;
     color: var(--color-gray-300);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    transition: color var(--transition-fast), background-color var(--transition-fast), transform var(--transition-fast);
+    transition: color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .menu-toggle:hover {
     color: var(--color-white);
-    background-color: rgba(255, 255, 255, 0.05);
+    background-color: transparent;
 }
 
 .menu-toggle:active {
-    transform: scale(0.92);
-    background-color: rgba(255, 255, 255, 0.09);
+    transform: scale(0.9);
+    opacity: 0.7;
+    background-color: transparent;
 }
 
-/* Minimalist 3-dot icon */
+/* Minimalist vertical 3-dot icon */
 .menu-toggle-icon {
     position: relative;
     display: block;
@@ -537,20 +537,20 @@ pre code {
 .menu-toggle-icon::after {
     content: '';
     position: absolute;
-    top: 0;
+    left: 0;
     width: 3px;
     height: 3px;
     border-radius: 50%;
     background-color: currentColor;
-    transition: transform var(--transition-fast), left var(--transition-fast), opacity var(--transition-fast);
+    transition: transform var(--transition-fast), top var(--transition-fast), opacity var(--transition-fast);
 }
 
 .menu-toggle-icon::before {
-    left: -6px;
+    top: -6px;
 }
 
 .menu-toggle-icon::after {
-    left: 6px;
+    top: 6px;
 }
 
 .menu-toggle[aria-expanded="true"] .menu-toggle-icon {
