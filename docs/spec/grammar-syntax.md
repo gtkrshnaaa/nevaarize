@@ -45,7 +45,11 @@ String literals are delimited by double quotes and may span only a single line. 
 \n  \t  \r  \\  \"  \'  \0
 ```
 
-Unknown escape sequences, a raw newline or raw control character inside a string, a newline immediately after a backslash, and a trailing backslash at end of file are lexical errors. Non-printable bytes in diagnostics are rendered as `byte 0xHH` or `\xHH` escapes so messages remain UTF-8 safe.
+Unknown escape sequences, a raw newline or raw control character inside a single-line string, a newline immediately after a backslash, and a trailing backslash at end of file are lexical errors. Non-printable bytes in diagnostics are rendered as `byte 0xHH` or `\xHH` escapes so messages remain UTF-8 safe.
+
+Multiline triple-quoted strings match Python semantics with zero breaking changes to single-line literals:
+- `"""..."""`: allows raw newlines, single `"`, and `""` without escaping while processing the standard Nevaarize escape sequences (`\n`, `\t`, `\r`, `\\`, `\"`, `\'`, `\0`). Leading newlines after the opening `"""` are preserved.
+- `r"""..."""`: raw multiline string; backslashes are kept verbatim (ideal for regex patterns, `stdlib edit` code blocks, and raw templates). Unterminated `"""` / `r"""` literals fail with a lexical diagnostic error.
 
 ### 2.6 Numeric Literals
 Integer literals consist of decimal digits or hexadecimal literals prefixed with `0x` / `0X` (e.g., `0x7F`, `0xDEADBEEF`). Hexadecimal literals require at least one hex digit (`0-9`, `a-f`, `A-F`) and must fit in a 64-bit unsigned range. Floating-point literals require digits after the decimal point and a complete exponent when `e` or `E` is present, such as `1.5`, `1e3`, or `2.5E-1`. Malformed forms such as `0x`, `1.`, `1e`, `1e+`, and numeric literals with alphabetic suffixes are rejected.

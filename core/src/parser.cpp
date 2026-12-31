@@ -1101,7 +1101,13 @@ NodeIndex Parser::primary() {
     if (match(TokenType::STRING)) {
         ASTNode node(NodeType::LITERAL_STRING, tok.line, tok.column);
         std::string_view str = tok.lexeme;
-        if (str.size() >= 2) {
+        if (str.size() >= 7 && str.substr(0, 4) == "r\"\"\"" && str.substr(str.size() - 3) == "\"\"\"") {
+            node.literal = LiteralValue(std::string(str.substr(4, str.size() - 7)));
+            return ast.addNode(std::move(node));
+        }
+        if (str.size() >= 6 && str.substr(0, 3) == "\"\"\"" && str.substr(str.size() - 3) == "\"\"\"") {
+            str = str.substr(3, str.size() - 6);
+        } else if (str.size() >= 2) {
             str = str.substr(1, str.size() - 2);
         }
         std::string unescaped;

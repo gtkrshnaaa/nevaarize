@@ -555,8 +555,34 @@ function main(): void {
     sys.writeAtomic(s58, src58)
     checkTrueAot(bin, s58, o58, "global_mutate_and_many_params_parity", exp58)
 
+    s59 = sys.join(workDir, "triple_strings.nva")
+    o59 = sys.join(workDir, "triple_strings")
+    src59 = """import stdlib json as j
+import stdlib csv as csv
+function main(): void {
+    m = \"\"\"line1
+\\t"quoted"
+line3\"\"\"
+    rx = r\"\"\"^\\d{4}-\\d{2}-\\d{2}$\"\"\"
+    cfg = j.ParseJSONString(\"\"\"{"x":42,"text":"ok"}\"\"\")
+    rows = csv.ParseCSVString(\"\"\"id,name
+1,Alice
+2,Bob\"\"\")
+    r = 99
+    q = r\"\"\"a "b" ""c"" d\"\"\"
+    print(m)
+    print(rx)
+    print(cfg["x"], cfg["text"], len(rows), rows[1][1], r)
+    print(q)
+}
+main()
+"""
+    exp59 = "line1\n\t\"quoted\"\nline3\n^\\d{4}-\\d{2}-\\d{2}$\n42 ok 3 Alice 99\na \"b\" \"\"c\"\" d"
+    sys.writeAtomic(s59, src59)
+    checkTrueAot(bin, s59, o59, "triple_quoted_and_raw_strings", exp59)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 58/58")
+    print("[SUMMARY] G011/G012 true AOT suite: 59/59")
 }
 
 main()

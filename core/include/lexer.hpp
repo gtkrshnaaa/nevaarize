@@ -76,6 +76,7 @@ private:
     void skipWhitespace();
     void skipLineComment();
     Token scanString();
+    Token scanTripleString(bool isRaw);
     Token scanNumber();
     Token scanIdentifier();
 

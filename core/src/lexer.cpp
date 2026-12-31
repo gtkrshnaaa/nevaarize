@@ -176,7 +176,51 @@ void Lexer::skipLineComment() {
     }
 }
 
+Token Lexer::scanTripleString(bool isRaw) {
+    bool invalidString = false;
+    bool reportedEscape = false;
+    while (!isAtEnd()) {
+        if (!isRaw && peek() == '\\') {
+            int32_t escLine = line;
+            int32_t escColumn = column;
+            size_t escOffset = current;
+            advance();
+            if (isAtEnd()) {
+                return errorToken("Unterminated multiline string: trailing escape at end of file");
+            }
+            char escaped = peek();
+            if (!isAllowedStringEscape(escaped)) {
+                if (!reportedEscape) {
+                    errorMessages.push_back(formatError(
+                        "Invalid escape sequence " + describeEscapeForError(escaped) + " in multiline string literal",
+                        escLine, escColumn, escOffset));
+                    reportedEscape = true;
+                }
+                invalidString = true;
+            }
+            advance();
+            continue;
+        }
+        if (peek() == '"' && peekNext() == '"' && current + 2 < source.size() && source[current + 2] == '"') {
+            advance();
+            advance();
+            advance();
+            if (invalidString) {
+                return Token::makeError(source.substr(start, current - start), line, startColumn);
+            }
+            return makeToken(TokenType::STRING);
+        }
+        advance();
+    }
+    return errorToken("Unterminated multiline string: reached end of file");
+}
+
 Token Lexer::scanString() {
+    if (peek() == '"' && peekNext() == '"') {
+        advance();
+        advance();
+        return scanTripleString(false);
+    }
     bool invalidString = false;
     bool reportedEscape = false;
     bool reportedControl = false;
@@ -393,6 +437,13 @@ Token Lexer::nextToken() {
 
     if (isDigit(c)) {
         return scanNumber();
+    }
+
+    if (c == 'r' && peek() == '"' && peekNext() == '"' && current + 2 < source.size() && source[current + 2] == '"') {
+        advance();
+        advance();
+        advance();
+        return scanTripleString(true);
     }
 
     if (isAlpha(c)) {
