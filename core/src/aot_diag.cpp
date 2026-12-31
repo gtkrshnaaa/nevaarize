@@ -139,7 +139,7 @@ void renderBuildDiagnostics(const std::vector<BuildDiagnostic>& diags,
 void renderIceReport(const IceReport& report, bool jsonMode) {
     if (jsonMode) {
         console::err << "[{\"severity\":\"error\",\"kind\":\"ice\",\"rule\":\"ice.engine\""
-                     << ",\"version\":\"v0.8.2\",\"target\":\"linux-x86_64\""
+                     << ",\"version\":\"v0.9.0\",\"target\":\"linux-x86_64\""
                      << ",\"phase\":\"" << jsonEscape(report.phase)
                      << "\",\"file\":\"" << jsonEscape(report.file)
                      << "\",\"mode\":\"" << jsonEscape(report.mode)
@@ -150,7 +150,7 @@ void renderIceReport(const IceReport& report, bool jsonMode) {
         return;
     }
     console::err << "internal compiler error[ice.engine]: unexpected failure in Nevaarize engine" << console::endl;
-    console::err << "  version : v0.8.2 (linux-x86_64)" << console::endl;
+    console::err << "  version : v0.9.0 (linux-x86_64)" << console::endl;
     console::err << "  phase   : " << report.phase << console::endl;
     console::err << "  file    : " << report.file << console::endl;
     console::err << "  mode    : " << report.mode << console::endl;
