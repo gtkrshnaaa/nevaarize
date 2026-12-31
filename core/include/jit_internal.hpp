@@ -555,6 +555,8 @@ extern "C" JITArrayGetResult jit_slice_value(void* container, int64_t containerT
 extern "C" void* jit_stdin_lines();
 extern "C" void* jit_array_spread_into(void* dstArr, void* srcArr);
 extern "C" void* jit_map_spread_into(void* dstEntries, void* srcEntries);
+extern "C" void* jit_array_map_fn(void* srcArrPtr, void* fnPtr);
+extern "C" void* jit_array_filter_fn(void* srcArrPtr, void* fnPtr);
 extern "C" int64_t jit_array_remove(void* dataPtr, int64_t index);
 extern "C" int64_t jit_remove_value(int64_t container, int64_t type, int64_t key);
 extern "C" int64_t jit_remove_value_typed(int64_t container, int64_t type, int64_t key, int64_t keyType);

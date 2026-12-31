@@ -20,7 +20,11 @@ namespace nevaarize {
 namespace {
 
 static bool isAllowedStringEscape(char c) {
-    return c == 'n' || c == 't' || c == 'r' || c == '\\' || c == '"' || c == '\'' || c == '0';
+    return c == 'n' || c == 't' || c == 'r' || c == '\\' || c == '"' || c == '\'' || c == '0' || c == 'x';
+}
+
+static bool isHexChar(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 }
 
 static std::string describeEscapeForError(char c) {
@@ -213,6 +217,21 @@ Token Lexer::scanTripleString(bool isRaw, char quote, bool isFString) {
                     reportedEscape = true;
                 }
                 invalidString = true;
+            } else if (escaped == 'x') {
+                advance(); // consume 'x'
+                if (isAtEnd() || !isHexChar(peek()) || current + 1 >= source.size() || !isHexChar(peekNext())) {
+                    if (!reportedEscape) {
+                        errorMessages.push_back(formatError(
+                            "Invalid hex escape sequence '\\xNN': expected two hexadecimal digits",
+                            escLine, escColumn, escOffset));
+                        reportedEscape = true;
+                    }
+                    invalidString = true;
+                    continue;
+                }
+                advance();
+                advance();
+                continue;
             }
             advance();
             continue;
@@ -292,6 +311,21 @@ Token Lexer::scanString(char quote, bool isRaw, bool isFString) {
                     reportedEscape = true;
                 }
                 invalidString = true;
+            } else if (escaped == 'x') {
+                advance(); // consume 'x'
+                if (isAtEnd() || !isHexChar(peek()) || current + 1 >= source.size() || !isHexChar(peekNext())) {
+                    if (!reportedEscape) {
+                        errorMessages.push_back(formatError(
+                            "Invalid hex escape sequence '\\xNN': expected two hexadecimal digits",
+                            escLine, escColumn, escOffset));
+                        reportedEscape = true;
+                    }
+                    invalidString = true;
+                    continue;
+                }
+                advance();
+                advance();
+                continue;
             }
             advance();
             continue;

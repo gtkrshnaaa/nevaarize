@@ -530,6 +530,50 @@ extern "C" void* jit_array_spread_into(void* dstArr, void* srcArr) {
     return dstRoot.get();
 }
 
+extern "C" void* jit_array_map_fn(void* srcArrPtr, void* fnPtr) {
+    JITExecutionGuard guard;
+    if (!srcArrPtr || !fnPtr) return jit_alloc_empty_array();
+    JITArray* src = jit_array_from_data(srcArrPtr);
+    if (!src) jit_raise_runtime_error("array.map requires an array receiver");
+    using UserFn = JITArrayGetResult(*)(int64_t*, int64_t);
+    auto fn = reinterpret_cast<UserFn>(fnPtr);
+    void* out = jit_alloc_empty_array();
+    nevaarize::RootHandle srcRoot(jitGC, src);
+    nevaarize::RootHandle outRoot(jitGC, out);
+    for (int64_t i = 0; i < src->size; ++i) {
+        src = static_cast<JITArray*>(srcRoot.get());
+        int64_t argBuf[2] = {jit_array_load_value(src, i), static_cast<int64_t>(jit_array_elem_type(src, i))};
+        JITArrayGetResult res = fn(argBuf, 1);
+        out = jit_array_push_typed(outRoot.get(), res.value, res.type);
+        outRoot.set(out);
+    }
+    return outRoot.get();
+}
+
+extern "C" void* jit_array_filter_fn(void* srcArrPtr, void* fnPtr) {
+    JITExecutionGuard guard;
+    if (!srcArrPtr || !fnPtr) return jit_alloc_empty_array();
+    JITArray* src = jit_array_from_data(srcArrPtr);
+    if (!src) jit_raise_runtime_error("array.filter requires an array receiver");
+    using UserFn = JITArrayGetResult(*)(int64_t*, int64_t);
+    auto fn = reinterpret_cast<UserFn>(fnPtr);
+    void* out = jit_alloc_empty_array();
+    nevaarize::RootHandle srcRoot(jitGC, src);
+    nevaarize::RootHandle outRoot(jitGC, out);
+    for (int64_t i = 0; i < src->size; ++i) {
+        src = static_cast<JITArray*>(srcRoot.get());
+        int64_t val = jit_array_load_value(src, i);
+        int64_t typ = static_cast<int64_t>(jit_array_elem_type(src, i));
+        int64_t argBuf[2] = {val, typ};
+        JITArrayGetResult res = fn(argBuf, 1);
+        if (res.value != 0) {
+            out = jit_array_push_typed(outRoot.get(), val, typ);
+            outRoot.set(out);
+        }
+    }
+    return outRoot.get();
+}
+
 extern "C" void* jit_map_spread_into(void* dstEntries, void* srcEntries) {
     JITExecutionGuard guard;
     if (!srcEntries) return dstEntries;

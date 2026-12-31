@@ -31,7 +31,7 @@ Unsupported constructs fail closed with `error[aot.unsupported]` rather than sil
 
 ## Supported Language & Stdlib Coverage
 
-Across the `1,748`-file `examples/` corpus, true AOT compiles **`1,748 / 1,748` (100%)** with `FAIL_CLOSED=0` and `ICE=0` (including `120/120` under `examples/pointers/`), verified by `tests/aot/runAotTests.nva` (`62/62` AOT-vs-JIT parity checks).
+Across the `1,748`-file `examples/` corpus, true AOT compiles **`1,748 / 1,748` (100%)** with `FAIL_CLOSED=0` and `ICE=0` (including `120/120` under `examples/pointers/`), verified by `tests/aot/runAotTests.nva` (`64/64` AOT-vs-JIT parity checks).
 
 ### Core Language
 - Unboxed `int` (64-bit, decimal and `0x...`/`0X...` hexadecimal literals), SSE2 `float` (`f64`), `bool`, `void`, `nil`, `string` (`"..."`, `'...'`, `"""..."""`, `'''...'''`, raw `r`-strings, and `f`-strings), `array` (including 2D element kind tracking, slicing, negative indexing), `map` (including map literal value element kinds, `m.get(key, default)`, `in`/`not in`), `struct` (with per-struct field offsets/kinds and return-type tracking), `tuple`, tagged `enum`, `result<T, E>`, `T?`.

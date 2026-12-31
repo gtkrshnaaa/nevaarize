@@ -929,7 +929,7 @@ DIAGNOSTICS & FAULT HANDLING (v0.11.0)
 VERIFIED COVERAGE
 -----------------
 - examples/ corpus: 1,748 / 1,748 compile (FAIL_CLOSED=0, ICE=0), incl. 120/120 examples/pointers/.
-- tests/aot/runAotTests.nva: 62 / 62 AOT-vs-JIT runtime parity checks PASS.
+- tests/aot/runAotTests.nva: 64 / 64 AOT-vs-JIT runtime parity checks PASS.
 - Core stdlib coverage: 21 / 22 modules have core lowering in True AOT (edit is JIT/evaluator).
 - Core language: int (decimal and 0x... hex literals), SSE2 float, bool, void, nil,
   string ("...", '...', """...""", '''...''', r"...", r'...', r"""...""", r'''...''',

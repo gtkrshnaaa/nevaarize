@@ -40,6 +40,7 @@ public:
         bytes_.insert(bytes_.end(), p, p + len);
     }
     size_t offset() const { return bytes_.size(); }
+    void patch8(size_t off, uint8_t v) { bytes_[off] = v; }
     void patch32(size_t off, uint32_t v) {
         bytes_[off] = static_cast<uint8_t>(v & 0xFFu);
         bytes_[off + 1] = static_cast<uint8_t>((v >> 8) & 0xFFu);

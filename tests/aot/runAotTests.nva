@@ -631,8 +631,41 @@ main()
     sys.writeAtomic(s62, src62)
     checkTrueAot(bin, s62, o62, "g018_default_args_and_destructuring", exp62)
 
+    s63 = sys.join(workDir, "g018_hex_escape.nva")
+    o63 = sys.join(workDir, "g018_hex_escape")
+    src63 = r'''function main(): void {
+    s = "\x41\x42\x43"
+    b = "\xB8\x2A\x00\x00\x00\xC3"
+    t = """a \"\"\"b\"\"\" c"""
+    print(s, len(s), len(b), r"\x41", len(r"\x41"))
+    print(t)
+}
+main()
+'''
+    exp63 = "ABC 3 6 \\x41 4\na \"\"\"b\"\"\" c"
+    sys.writeAtomic(s63, src63)
+    checkTrueAot(bin, s63, o63, "g018_hex_escape_and_escaped_triple", exp63)
+
+    s64 = sys.join(workDir, "g018_full_aot_parity.nva")
+    o64 = sys.join(workDir, "g018_full_aot_parity")
+    src64 = r'''function main(): void {
+    a = [1, 2]
+    b = [...a, 3, 4]
+    c = b.map(x => x + 10).filter(x => x >= 12)
+    m1 = {"x": 10, "y": 20}
+    m2 = {...m1, "y": 99, "z": 30}
+    names = ["alpha", "beta", "gamma"]
+    print(len(c), c[0], c[-1], m2["x"], m2["y"], m2["z"])
+    print((3 in b), (99 in b), ("beta" in names), ("zzz" not in names))
+}
+main()
+'''
+    exp64 = "3 12 14 10 99 30\n1 0 1 1"
+    sys.writeAtomic(s64, src64)
+    checkTrueAot(bin, s64, o64, "g018_aot_spread_contains_map_filter", exp64)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 62/62")
+    print("[SUMMARY] G011/G012 true AOT suite: 64/64")
 }
 
 main()

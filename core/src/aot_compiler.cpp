@@ -481,6 +481,10 @@ private:
                     if ((callee.name == "has" || callee.name == "contains") && n.children.size() == 1) {
                         return checkNode(ast, callee.left) && checkNode(ast, n.children[0]);
                     }
+                    if ((callee.name == "map" || callee.name == "filter") && n.children.size() == 1) {
+                        return checkNode(ast, callee.left) &&
+                               ast.get(n.children[0]).type == NodeType::IDENTIFIER;
+                    }
                     if (callee.name == "get" && n.children.size() >= 1 && n.children.size() <= 2) {
                         bool ok = checkNode(ast, callee.left) && checkNode(ast, n.children[0]);
                         if (n.children.size() > 1) ok = ok && checkNode(ast, n.children[1]);
@@ -514,6 +518,7 @@ private:
                     }
                     return true;
                 }
+                if (name == "stdinLines" && n.children.empty()) return true;
                 if ((name == "float" || name == "int" || name == "str" || name == "len" || name == "Len" || name == "length") &&
                     n.children.size() == 1) {
                     return checkNode(ast, n.children[0]);
@@ -1327,6 +1332,7 @@ private:
                 const std::string& nm = c.name;
                 if (nm == "float") return ValKind::FLOAT;
                 if (nm == "str") return ValKind::STRING;
+                if (nm == "stdinLines") return ValKind::ARRAY;
                 if (nm == "int" || nm == "len" || nm == "Len" || nm == "length") return ValKind::INT;
                 if (nm == "push" || nm == "Push") return ValKind::ARRAY;
                 auto it = fnSigs.find(nm);
@@ -1343,7 +1349,16 @@ private:
         if (idx == INVALID_NODE || idx >= ast.size()) return ValKind::INT;
         const ASTNode& n = ast.get(idx);
         if (n.type == NodeType::ARRAY_LITERAL && !n.children.empty()) {
+            const ASTNode& first = ast.get(n.children[0]);
+            if (first.type == NodeType::SPREAD) return exprElemKind(ast, first.left, kmap, emap);
             return exprKind(ast, n.children[0], kmap, emap);
+        }
+        if (n.type == NodeType::CALL && n.left != INVALID_NODE) {
+            const ASTNode& c = ast.get(n.left);
+            if (c.type == NodeType::IDENTIFIER && c.name == "stdinLines") return ValKind::STRING;
+            if (c.type == NodeType::MEMBER_ACCESS && (c.name == "map" || c.name == "filter")) {
+                return exprElemKind(ast, c.left, kmap, emap);
+            }
         }
         if (n.type == NodeType::MAP_LITERAL && n.children.size() >= 2) {
             return exprKind(ast, n.children[1], kmap, emap);
@@ -1670,6 +1685,47 @@ private:
                 code.emitRel32Call(stubs.mapAlloc);
                 code.emit8(0x50); // push MapObj*
                 for (size_t i = 0; i + 1 < n.children.size(); i += 2) {
+                    const ASTNode& kn = ast.get(n.children[i]);
+                    if (kn.type == NodeType::SPREAD) {
+                        ValKind sk = ValKind::INT;
+                        if (!emitExpr(ast, kn.left, sk, err)) return false;
+                        // r12 = srcMap, r13 = keysArr, r14 = i, r15 = keysLen
+                        code.emit8(0x41); code.emit8(0x54); // push r12
+                        code.emit8(0x41); code.emit8(0x55); // push r13
+                        code.emit8(0x41); code.emit8(0x56); // push r14
+                        code.emit8(0x41); code.emit8(0x57); // push r15
+                        code.emit8(0x49); code.emit8(0x89); code.emit8(0xC4); // r12 = srcMap
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7); // rdi = srcMap
+                        code.emitRel32Call(stubs.mapKeys);
+                        code.emit8(0x49); code.emit8(0x89); code.emit8(0xC5); // r13 = keysArr
+                        code.emit8(0x4D); code.emit8(0x31); code.emit8(0xF6); // r14 = 0
+                        code.emit8(0x4D); code.emit8(0x8B); code.emit8(0x7D); code.emit8(0x00); // r15 = keysArr->len
+                        size_t lpTop = code.offset();
+                        code.emit8(0x4D); code.emit8(0x39); code.emit8(0xFE); // cmp r14, r15
+                        code.emit8(0x0F); code.emit8(0x8D); size_t lpExit = code.offset(); code.emit32(0);
+                        // key = keysArr->data[r14]
+                        code.emit8(0x49); code.emit8(0x8B); code.emit8(0x45); code.emit8(16);
+                        code.emit8(0x4A); code.emit8(0x8B); code.emit8(0x34); code.emit8(0xF0); // mov rsi, [rax + r14*8]
+                        code.emit8(0x56); // push key
+                        code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE7); // rdi = srcMap
+                        code.emit8(0xBA); code.emit32(1); // isStrKey = 1
+                        code.emitRel32Call(stubs.mapGet);
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2); // rdx = val
+                        code.emit8(0x5E); // pop rsi (key)
+                        // dstMap is at [rsp + 32] (above 4 saved callee regs)
+                        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x7C); code.emit8(0x24); code.emit8(32);
+                        code.emit8(0xB9); code.emit32(1u | ((static_cast<uint32_t>(ValKind::ANY) + 1u) << 8));
+                        code.emitRel32Call(stubs.mapSet);
+                        code.emit8(0x49); code.emit8(0xFF); code.emit8(0xC6); // inc r14
+                        code.emit8(0xE9); size_t backP = code.offset(); code.emit32(0);
+                        code.patchRel32(backP, lpTop);
+                        code.patchRel32(lpExit, code.offset());
+                        code.emit8(0x41); code.emit8(0x5F); // pop r15
+                        code.emit8(0x41); code.emit8(0x5E); // pop r14
+                        code.emit8(0x41); code.emit8(0x5D); // pop r13
+                        code.emit8(0x41); code.emit8(0x5C); // pop r12
+                        continue;
+                    }
                     ValKind kk = ValKind::INT, vk = ValKind::INT;
                     if (!emitExpr(ast, n.children[i], kk, err)) return false;
                     code.emit8(0x50); // push key
@@ -1804,6 +1860,53 @@ private:
                 return true;
             }
             case NodeType::ARRAY_LITERAL: {
+                bool hasSpread = false;
+                for (NodeIndex ch : n.children) {
+                    if (ast.get(ch).type == NodeType::SPREAD) { hasSpread = true; break; }
+                }
+                if (hasSpread) {
+                    code.emit8(0x31); code.emit8(0xFF); // rdi = 0
+                    code.emitRel32Call(stubs.arrAlloc);
+                    code.emit8(0x50); // push dstArr
+                    for (NodeIndex ch : n.children) {
+                        const ASTNode& cn = ast.get(ch);
+                        if (cn.type == NodeType::SPREAD) {
+                            ValKind sk = ValKind::INT;
+                            if (!emitExpr(ast, cn.left, sk, err)) return false;
+                            code.emit8(0x41); code.emit8(0x54); // push r12 (srcArr)
+                            code.emit8(0x41); code.emit8(0x55); // push r13 (i)
+                            code.emit8(0x41); code.emit8(0x56); // push r14 (len)
+                            code.emit8(0x49); code.emit8(0x89); code.emit8(0xC4); // r12 = srcArr
+                            code.emit8(0x4D); code.emit8(0x31); code.emit8(0xED); // r13 = 0
+                            code.emit8(0x4D); code.emit8(0x8B); code.emit8(0x34); code.emit8(0x24); // r14 = src->len
+                            size_t lpTop = code.offset();
+                            code.emit8(0x4D); code.emit8(0x39); code.emit8(0xF5); // cmp r13, r14
+                            code.emit8(0x0F); code.emit8(0x8D); size_t lpExit = code.offset(); code.emit32(0);
+                            code.emit8(0x49); code.emit8(0x8B); code.emit8(0x44); code.emit8(0x24); code.emit8(16); // rax = src->data
+                            code.emit8(0x4A); code.emit8(0x8B); code.emit8(0x34); code.emit8(0xE8); // rsi = src->data[r13]
+                            code.emit8(0x48); code.emit8(0x8B); code.emit8(0x7C); code.emit8(0x24); code.emit8(24); // rdi = dstArr
+                            code.emitRel32Call(stubs.arrPush);
+                            code.emit8(0x48); code.emit8(0x89); code.emit8(0x44); code.emit8(0x24); code.emit8(24); // update dstArr
+                            code.emit8(0x49); code.emit8(0xFF); code.emit8(0xC5); // inc r13
+                            code.emit8(0xE9); size_t bp = code.offset(); code.emit32(0);
+                            code.patchRel32(bp, lpTop);
+                            code.patchRel32(lpExit, code.offset());
+                            code.emit8(0x41); code.emit8(0x5E);
+                            code.emit8(0x41); code.emit8(0x5D);
+                            code.emit8(0x41); code.emit8(0x5C);
+                        } else {
+                            ValKind ek = ValKind::INT;
+                            if (!emitExpr(ast, ch, ek, err)) return false;
+                            code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6); // rsi = val
+                            code.emit8(0x48); code.emit8(0x8B); code.emit8(0x3C); code.emit8(0x24); // rdi = dstArr
+                            code.emitRel32Call(stubs.arrPush);
+                            code.emit8(0x48); code.emit8(0x89); code.emit8(0x04); code.emit8(0x24); // update dstArr
+                        }
+                    }
+                    code.emit8(0x58); // pop rax (dstArr)
+                    outKind = ValKind::ARRAY;
+                    return true;
+                }
                 emitMovRaxImm64(static_cast<uint64_t>(n.children.size()));
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7); // mov rdi, len
                 code.emitRel32Call(stubs.arrAlloc);
@@ -2303,11 +2406,114 @@ private:
                         outKind = ValKind::INT;
                         return true;
                     }
+                    if (callee.name == "contains" && n.children.size() == 1 &&
+                        exprKind(ast, callee.left, *kinds_, *elems_) == ValKind::ARRAY) {
+                        ValKind ak = ValKind::INT, ik = ValKind::INT;
+                        if (!emitExpr(ast, callee.left, ak, err)) return false;
+                        code.emit8(0x50); // push arr
+                        if (!emitExpr(ast, n.children[0], ik, err)) return false;
+                        code.emit8(0x41); code.emit8(0x54); // push r12 (target)
+                        code.emit8(0x41); code.emit8(0x55); // push r13 (arr)
+                        code.emit8(0x41); code.emit8(0x56); // push r14 (i)
+                        code.emit8(0x41); code.emit8(0x57); // push r15 (len)
+                        code.emit8(0x49); code.emit8(0x89); code.emit8(0xC4); // r12 = target
+                        code.emit8(0x4C); code.emit8(0x8B); code.emit8(0x6C); code.emit8(0x24); code.emit8(32); // r13 = arr
+                        code.emit8(0x4D); code.emit8(0x31); code.emit8(0xF6); // r14 = 0
+                        code.emit8(0x4D); code.emit8(0x8B); code.emit8(0x7D); code.emit8(0x00); // r15 = arr->len
+                        size_t lpTop = code.offset();
+                        code.emit8(0x4D); code.emit8(0x39); code.emit8(0xFE); // cmp r14, r15
+                        code.emit8(0x0F); code.emit8(0x8D); size_t notFound = code.offset(); code.emit32(0);
+                        code.emit8(0x49); code.emit8(0x8B); code.emit8(0x45); code.emit8(16); // rax = arr->data
+                        code.emit8(0x4A); code.emit8(0x8B); code.emit8(0x3C); code.emit8(0xF0); // mov rdi, [rax + r14*8]
+                        if (ik == ValKind::STRING) {
+                            code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE6); // rsi = target
+                            code.emitRel32Call(stubs.strEq);
+                            code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0); // test rax, rax
+                            code.emit8(0x0F); code.emit8(0x85); size_t found = code.offset(); code.emit32(0);
+                            code.emit8(0x49); code.emit8(0xFF); code.emit8(0xC6);
+                            code.emit8(0xE9); size_t bp = code.offset(); code.emit32(0);
+                            code.patchRel32(bp, lpTop);
+                            code.patchRel32(found, code.offset());
+                        } else {
+                            code.emit8(0x4C); code.emit8(0x39); code.emit8(0xE7); // cmp rdi, r12
+                            code.emit8(0x0F); code.emit8(0x84); size_t found = code.offset(); code.emit32(0);
+                            code.emit8(0x49); code.emit8(0xFF); code.emit8(0xC6);
+                            code.emit8(0xE9); size_t bp = code.offset(); code.emit32(0);
+                            code.patchRel32(bp, lpTop);
+                            code.patchRel32(found, code.offset());
+                        }
+                        code.emit8(0xB8); code.emit32(1); // found -> 1
+                        code.emit8(0xE9); size_t doneP = code.offset(); code.emit32(0);
+                        code.patchRel32(notFound, code.offset());
+                        code.emit8(0x31); code.emit8(0xC0); // not found -> 0
+                        code.patchRel32(doneP, code.offset());
+                        code.emit8(0x41); code.emit8(0x5F);
+                        code.emit8(0x41); code.emit8(0x5E);
+                        code.emit8(0x41); code.emit8(0x5D);
+                        code.emit8(0x41); code.emit8(0x5C);
+                        code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(0x08); // drop arr
+                        outKind = ValKind::INT;
+                        return true;
+                    }
                     if (callee.name == "keys" && n.children.empty()) {
                         ValKind ak = ValKind::INT;
                         if (!emitExpr(ast, callee.left, ak, err)) return false;
                         code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
                         code.emitRel32Call(stubs.mapKeys);
+                        outKind = ValKind::ARRAY;
+                        return true;
+                    }
+                    if ((callee.name == "map" || callee.name == "filter") && n.children.size() == 1 &&
+                        ast.get(n.children[0]).type == NodeType::IDENTIFIER) {
+                        const std::string& fnName = ast.get(n.children[0]).name;
+                        if (fnSigs.find(fnName) == fnSigs.end()) {
+                            err = "unknown function '" + fnName + "' passed to " + callee.name;
+                            return false;
+                        }
+                        bool isFilter = (callee.name == "filter");
+                        ValKind ak = ValKind::INT;
+                        if (!emitExpr(ast, callee.left, ak, err)) return false;
+                        code.emit8(0x41); code.emit8(0x54); // push r12 (srcArr)
+                        code.emit8(0x41); code.emit8(0x55); // push r13 (dstArr)
+                        code.emit8(0x41); code.emit8(0x56); // push r14 (i)
+                        code.emit8(0x41); code.emit8(0x57); // push r15 (len)
+                        code.emit8(0x49); code.emit8(0x89); code.emit8(0xC4); // r12 = srcArr
+                        code.emit8(0x31); code.emit8(0xFF);                   // rdi = 0
+                        code.emitRel32Call(stubs.arrAlloc);
+                        code.emit8(0x49); code.emit8(0x89); code.emit8(0xC5); // r13 = dstArr
+                        code.emit8(0x4D); code.emit8(0x31); code.emit8(0xF6); // r14 = 0
+                        code.emit8(0x4D); code.emit8(0x8B); code.emit8(0x3C); code.emit8(0x24); // r15 = src->len
+                        size_t lpTop = code.offset();
+                        code.emit8(0x4D); code.emit8(0x39); code.emit8(0xFE); // cmp r14, r15
+                        code.emit8(0x0F); code.emit8(0x8D); size_t lpExit = code.offset(); code.emit32(0);
+                    // rdi = src->data[r14]
+                    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x44); code.emit8(0x24); code.emit8(16);
+                    code.emit8(0x4A); code.emit8(0x8B); code.emit8(0x3C); code.emit8(0xF0);
+                        code.emit8(0x57); // save elem
+                        callFixups.push_back({code.emitCallPlaceholder(), fnName});
+                        code.emit8(0x5E); // pop origElem into rsi
+                        if (isFilter) {
+                            code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0); // test rax, rax
+                            code.emit8(0x0F); code.emit8(0x84); size_t skipP = code.offset(); code.emit32(0);
+                            code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF); // rdi = dstArr
+                            code.emitRel32Call(stubs.arrPush);
+                            code.emit8(0x49); code.emit8(0x89); code.emit8(0xC5); // r13 = updated dstArr
+                            code.patchRel32(skipP, code.offset());
+                        } else {
+                            code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6); // rsi = mapped val
+                            code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF); // rdi = dstArr
+                            code.emitRel32Call(stubs.arrPush);
+                            code.emit8(0x49); code.emit8(0x89); code.emit8(0xC5); // r13 = updated dstArr
+                        }
+                        code.emit8(0x49); code.emit8(0xFF); code.emit8(0xC6); // inc r14
+                        code.emit8(0xE9); size_t bp = code.offset(); code.emit32(0);
+                        code.patchRel32(bp, lpTop);
+                        code.patchRel32(lpExit, code.offset());
+                        code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE8); // rax = dstArr
+                        code.emit8(0x41); code.emit8(0x5F);
+                        code.emit8(0x41); code.emit8(0x5E);
+                        code.emit8(0x41); code.emit8(0x5D);
+                        code.emit8(0x41); code.emit8(0x5C);
                         outKind = ValKind::ARRAY;
                         return true;
                     }
@@ -2498,6 +2704,96 @@ private:
                     return false;
                 }
                 const std::string& name = callee.name;
+                if (name == "stdinLines" && n.children.empty()) {
+                    // Allocate 64KB buffer via bump allocator, read(0, buf, 65536), split on '\n', strip '\r'
+                    code.emit8(0x41); code.emit8(0x54); // r12 = buf
+                    code.emit8(0x41); code.emit8(0x55); // r13 = totalBytes
+                    code.emit8(0x41); code.emit8(0x56); // r14 = outArr
+                    code.emit8(0x41); code.emit8(0x57); // r15 = pos
+                    code.emit8(0xBF); code.emit32(65536 + 32);
+                    code.emitRel32Call(stubs.allocBytes);
+                    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC4); // r12 = buf
+                    code.emit8(0x4D); code.emit8(0x31); code.emit8(0xED); // r13 = 0
+                    size_t rdTop = code.offset();
+                    code.emit8(0x31); code.emit8(0xFF); // edi = 0 (stdin)
+                    code.emit8(0x4B); code.emit8(0x8D); code.emit8(0x34); code.emit8(0x2C); // lea rsi, [r12 + r13]
+                    code.emit8(0xBA); code.emit32(65536);
+                    code.emit8(0x4C); code.emit8(0x29); code.emit8(0xEA); // rdx = 65536 - r13
+                    code.emit8(0x48); code.emit8(0x85); code.emit8(0xD2);
+                    code.emit8(0x0F); code.emit8(0x8E); size_t rdDone1 = code.offset(); code.emit32(0);
+                    code.emit8(0x31); code.emit8(0xC0); // eax = 0 (SYS_read)
+                    code.emit8(0x0F); code.emit8(0x05); // syscall
+                    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+                    code.emit8(0x0F); code.emit8(0x8E); size_t rdDone2 = code.offset(); code.emit32(0);
+                    code.emit8(0x49); code.emit8(0x01); code.emit8(0xC5); // r13 += rax
+                    code.emit8(0xE9); size_t rdBack = code.offset(); code.emit32(0);
+                    code.patchRel32(rdBack, rdTop);
+                    code.patchRel32(rdDone1, code.offset());
+                    code.patchRel32(rdDone2, code.offset());
+                    // Alloc outArr(0)
+                    code.emit8(0x31); code.emit8(0xFF);
+                    code.emitRel32Call(stubs.arrAlloc);
+                    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC6); // r14 = outArr
+                    code.emit8(0x4D); code.emit8(0x31); code.emit8(0xFF); // r15 = pos (0)
+                    // Loop while pos < totalBytes
+                    size_t lnTop = code.offset();
+                    code.emit8(0x4D); code.emit8(0x39); code.emit8(0xEF); // cmp r15, r13
+                    code.emit8(0x0F); code.emit8(0x8D); size_t lnDone = code.offset(); code.emit32(0);
+                    // Scan rcx from r15 until '\n' or r13
+                    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF9); // rcx = r15
+                    size_t scTop = code.offset();
+                    code.emit8(0x4C); code.emit8(0x39); code.emit8(0xE9); // cmp rcx, r13
+                    code.emit8(0x0F); code.emit8(0x8D); size_t scEnd = code.offset(); code.emit32(0);
+                    code.emit8(0x41); code.emit8(0x80); code.emit8(0x3C); code.emit8(0x0C); code.emit8(0x0A); // cmp byte [r12+rcx], '\n'
+                    code.emit8(0x0F); code.emit8(0x84); size_t scFound = code.offset(); code.emit32(0);
+                    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC1); // inc rcx
+                    code.emit8(0xE9); size_t scBack = code.offset(); code.emit32(0);
+                    code.patchRel32(scBack, scTop);
+                    code.patchRel32(scEnd, code.offset());
+                    code.patchRel32(scFound, code.offset());
+                    // rdx = lineLen = rcx - r15; save nextPos = rcx + 1
+                    code.emit8(0x48); code.emit8(0x89); code.emit8(0xCA); // rdx = rcx
+                    code.emit8(0x4C); code.emit8(0x29); code.emit8(0xFA); // rdx -= r15
+                    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC1); // rcx = nextPos
+                    code.emit8(0x51); // push nextPos
+                    // Strip trailing '\r' if lineLen > 0 && buf[r15 + lineLen - 1] == '\r'
+                    code.emit8(0x48); code.emit8(0x85); code.emit8(0xD2);
+                    code.emit8(0x74); size_t noCr1 = code.offset(); code.emit8(0);
+                    code.emit8(0x4B); code.emit8(0x8D); code.emit8(0x34); code.emit8(0x3C); // lea rsi, [r12 + r15]
+                    code.emit8(0x80); code.emit8(0x7C); code.emit8(0x16); code.emit8(0xFF); code.emit8(0x0D); // cmp byte [rsi+rdx-1], '\r'
+                    code.emit8(0x75); size_t noCr2 = code.offset(); code.emit8(0);
+                    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xCA); // dec rdx
+                    // Patch short jumps
+                    code.patch8(noCr1, static_cast<uint8_t>(code.offset() - (noCr1 + 1)));
+                    code.patch8(noCr2, static_cast<uint8_t>(code.offset() - (noCr2 + 1)));
+                    // Alloc StrObj (16 bytes header) pointing to r12 + r15 with length rdx
+                    code.emit8(0x52); // push lineLen
+                    code.emit8(0xBF); code.emit32(16);
+                    code.emitRel32Call(stubs.allocBytes);
+                    code.emit8(0x5A); // pop lineLen (rdx)
+                    code.emit8(0x4B); code.emit8(0x8D); code.emit8(0x34); code.emit8(0x3C); // lea rsi, [r12 + r15]
+                    code.emit8(0x48); code.emit8(0x89); code.emit8(0x30); // StrObj->data = rsi
+                    code.emit8(0x48); code.emit8(0x89); code.emit8(0x50); code.emit8(0x08); // StrObj->len = rdx
+                    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6); // rsi = StrObj*
+                    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF7); // rdi = outArr
+                    code.emitRel32Call(stubs.arrPush);
+                    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC6); // r14 = updated outArr
+                    code.emit8(0x5F); // pop nextPos into r15 (via rdi -> r15)
+                    code.emit8(0x49); code.emit8(0x89); code.emit8(0xFF);
+                    code.emit8(0xE9); size_t lnBack = code.offset(); code.emit32(0);
+                    code.patchRel32(lnBack, lnTop);
+                    code.patchRel32(lnDone, code.offset());
+                    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF0); // rax = outArr
+                    code.emit8(0x48); code.emit8(0xB9);
+                    code.emit64((static_cast<uint64_t>(ValKind::STRING) + 1ULL) << 56);
+                    code.emit8(0x48); code.emit8(0x09); code.emit8(0x48); code.emit8(8); // tag cap with STRING kind
+                    code.emit8(0x41); code.emit8(0x5F);
+                    code.emit8(0x41); code.emit8(0x5E);
+                    code.emit8(0x41); code.emit8(0x5D);
+                    code.emit8(0x41); code.emit8(0x5C);
+                    outKind = ValKind::ARRAY;
+                    return true;
+                }
                 if ((name == "len" || name == "Len" || name == "length") && n.children.size() == 1) {
                     ValKind bk = ValKind::INT;
                     if (!emitExpr(ast, n.children[0], bk, err)) return false;

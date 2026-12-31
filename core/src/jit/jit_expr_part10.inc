@@ -85,6 +85,34 @@
                     return emitNativeCall(reinterpret_cast<uint64_t>(jit_remove_value_typed), {objSlot, objTypeSlot, argSlot, argTypeSlot}, 0);
                 }
                 
+                if ((memberName == "map" || memberName == "filter") && node.children.size() == 1 &&
+                    ast.get(node.children[0]).type == NodeType::IDENTIFIER) {
+                    const std::string& fnName = ast.get(node.children[0]).name;
+                    auto fit = userFunctions.find(fnName);
+                    if (fit != userFunctions.end()) {
+                        if (!fit->second.isCompiled && !fit->second.queued) {
+                            fit->second.queued = true;
+                            pendingFunctionQueue.push_back(fnName);
+                        }
+                        int32_t objSlot = allocateStackSlot();
+                        emitStoreDisp32(buf, X64Reg::RBP, objSlot, objVal.valueReg);
+                        freeReg(objVal.valueReg);
+                        freeReg(objVal.typeReg);
+                        X64Reg fnReg = allocateReg();
+                        bool fnHigh = static_cast<uint8_t>(fnReg) >= 8;
+                        buf.emit8(0x48 | (fnHigh ? 0x01 : 0));
+                        buf.emit8(0xB8 + (static_cast<uint8_t>(fnReg) & 0x7));
+                        fit->second.addrPatches.push_back(buf.getOffset());
+                        buf.emit64(0);
+                        int32_t fnSlot = allocateStackSlot();
+                        emitStoreDisp32(buf, X64Reg::RBP, fnSlot, fnReg);
+                        freeReg(fnReg);
+                        uint64_t helper = (memberName == "filter")
+                            ? reinterpret_cast<uint64_t>(jit_array_filter_fn)
+                            : reinterpret_cast<uint64_t>(jit_array_map_fn);
+                        return emitNativeCall(helper, {objSlot, fnSlot}, 5, false);
+                    }
+                }
                 if (memberName == "keys") {
                     // map.keys() -> returns JITArray
                     int32_t retSlot = allocateStackSlot();

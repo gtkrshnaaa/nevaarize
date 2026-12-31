@@ -37,6 +37,25 @@ std::string unescapeStringSlice(std::string_view str) {
                 case '"': unescaped += '"'; break;
                 case '\'': unescaped += '\''; break;
                 case '0': unescaped += '\0'; break;
+                case 'x': {
+                    auto hexVal = [](char ch) -> int {
+                        if (ch >= '0' && ch <= '9') return ch - '0';
+                        if (ch >= 'a' && ch <= 'f') return 10 + (ch - 'a');
+                        if (ch >= 'A' && ch <= 'F') return 10 + (ch - 'A');
+                        return -1;
+                    };
+                    if (i + 2 < str.size()) {
+                        int hi = hexVal(str[i + 1]);
+                        int lo = hexVal(str[i + 2]);
+                        if (hi >= 0 && lo >= 0) {
+                            unescaped += static_cast<char>((hi << 4) | lo);
+                            i += 2;
+                            break;
+                        }
+                    }
+                    unescaped += "\\x";
+                    break;
+                }
                 default: unescaped += '\\'; unescaped += next; break;
             }
         } else {
