@@ -17,4 +17,5 @@ User-agent: Google-Extended
 Allow: /
 
 Sitemap: https://gtkrshnaaa.github.io/nevaarize/sitemap.xml
+# Machine-readable JSON manifest: https://gtkrshnaaa.github.io/nevaarize/nevaarize.json
 # LLM discovery manifest: https://gtkrshnaaa.github.io/nevaarize/llms.txt

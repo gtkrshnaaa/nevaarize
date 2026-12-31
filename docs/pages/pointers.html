@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Smart Hybrid Pointers &amp; Borrows - Nevaarize Documentation</title>
+    <meta name="description" content="Dedicated specification for Nevaarize smart hybrid pointers (*T) and scoped borrows (&amp;T): GC-bypassing freelist allocation, deterministic auto-free, static ownership checks (mem.*), and full JIT/AOT parity.">
+    <meta name="keywords" content="Nevaarize pointers, smart hybrid pointers, *T, &amp;T, scoped borrows, deterministic auto-free, GC bypass, freelist slab, mem.useAfterMove, mem.danglingBorrow, Linux x86-64, AOT, JIT">
+    <meta name="author" content="Gilang Teja Krishna">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/pages/pointers.html">
+    <link rel="alternate" type="application/json" title="Nevaarize JSON manifest" href="https://gtkrshnaaa.github.io/nevaarize/nevaarize.json">
+    <link rel="alternate" type="text/plain" title="LLMs manifest" href="https://gtkrshnaaa.github.io/nevaarize/llms.txt">
+
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Nevaarize Documentation">
+    <meta property="og:title" content="Smart Hybrid Pointers &amp; Borrows - Nevaarize Documentation">
+    <meta property="og:description" content="Opt-in owned pointers (*T) and scoped borrows (&amp;T) with GC-bypassing freelist allocation, deterministic auto-free, and static ownership diagnostics.">
+    <meta property="og:url" content="https://gtkrshnaaa.github.io/nevaarize/pages/pointers.html">
+    <meta property="og:image" content="https://gtkrshnaaa.github.io/nevaarize/assets/img/nvatextlogo.svg">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Smart Hybrid Pointers &amp; Borrows - Nevaarize Documentation">
+    <meta name="twitter:description" content="Opt-in owned pointers (*T) and scoped borrows (&amp;T) with GC-bypassing freelist allocation, deterministic auto-free, and static ownership diagnostics.">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Smart Hybrid Pointers and Scoped Borrows in Nevaarize",
+  "description": "Dedicated specification for opt-in owned pointers (*T), scoped borrows (&T), GC-bypassing freelist allocation, deterministic auto-free, and static ownership diagnostics (mem.*) across JIT and freestanding ELF64 AOT.",
+  "url": "https://gtkrshnaaa.github.io/nevaarize/pages/pointers.html",
+  "author": {
+    "@type": "Person",
+    "name": "Gilang Teja Krishna",
+    "alternateName": "gtkrshnaaa",
+    "url": "https://gtkrshnaaa.github.io/nevaarize/pages/creator.html"
+  },
+  "isPartOf": {
+    "@type": "TechArticle",
+    "name": "Nevaarize Documentation",
+    "url": "https://gtkrshnaaa.github.io/nevaarize/"
+  }
+}
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="topbar">
+        <div class="topbar-left">
+            <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open documentation navigation" aria-controls="docsSidebar" aria-expanded="false">
+                <span class="menu-toggle-icon" aria-hidden="true"></span>
+            </button>
+            <a href="../index.html" class="brand" aria-label="Nevaarize documentation home">
+                <span class="brand-name">Nevaarize</span>
+            </a>
+            <span class="topbar-divider" aria-hidden="true"></span>
+            <div class="topbar-context" aria-label="Breadcrumb">
+                <span class="topbar-section">Language Guide</span>
+                <span class="topbar-slash" aria-hidden="true">/</span>
+                <span class="topbar-page">Pointers</span>
+            </div>
+        </div>
+        <div class="topbar-actions">
+            <span class="topbar-version">v0.11.0</span>
+            <a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="topbar-link" target="_blank" rel="noopener" aria-label="Nevaarize documentation wiki">
+                <span>Wiki</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+            </a>
+            <a href="https://github.com/gtkrshnaaa/nevaarize" class="topbar-link" target="_blank" rel="noopener" aria-label="Nevaarize on GitHub">
+                <span>GitHub</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+            </a>
+        </div>
+    </header>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="layout">
+        <nav class="sidebar" id="docsSidebar" aria-label="Documentation navigation">
+            <div class="sidebar-tools">
+                <label class="nav-filter">
+                    <svg class="nav-filter-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input class="nav-filter-input" id="navFilter" type="text" role="searchbox" placeholder="Filter navigation" aria-label="Filter documentation navigation" autocomplete="off" spellcheck="false">
+                    <kbd class="nav-filter-key" aria-hidden="true">/</kbd>
+                </label>
+            </div>
+            <div class="nav-sections" id="navSections">
+                <div class="nav-section">
+                    <div class="nav-section-title">Getting Started</div>
+                    <ul class="nav-list">
+                    <li><a href="../index.html" class="nav-link">Introduction</a></li>
+                    <li><a href="installation.html" class="nav-link">Installation</a></li>
+                    <li><a href="quickstart.html" class="nav-link">Quick Start</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Language Guide</div>
+                    <ul class="nav-list">
+                    <li><a href="basics.html" class="nav-link">Basics</a></li>
+                    <li><a href="functions.html" class="nav-link">Functions</a></li>
+                    <li><a href="types.html" class="nav-link">Static Types</a></li>
+                    <li><a href="pointers.html" class="nav-link active" aria-current="page">Pointers</a></li>
+                    <li><a href="controlflow.html" class="nav-link">Control Flow</a></li>
+                    <li><a href="datastructures.html" class="nav-link">Data Structures</a></li>
+                    <li><a href="modules.html" class="nav-link">Modules</a></li>
+                    <li><a href="async.html" class="nav-link">Async/Await</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Advanced</div>
+                    <ul class="nav-list">
+                    <li><a href="jit.html" class="nav-link">JIT Compilation</a></li>
+                    <li><a href="aot.html" class="nav-link">AOT Compiler</a></li>
+                    <li><a href="simd.html" class="nav-link">SIMD &amp; Performance</a></li>
+                    <li><a href="stdlib.html" class="nav-link">Standard Library</a></li>
+                    <li><a href="baremetal.html" class="nav-link">Baremetal Stdlib</a></li>
+                    <li><a href="ai.html" class="nav-link">AI Library</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Reference</div>
+                    <ul class="nav-list">
+                    <li><a href="cli.html" class="nav-link">CLI Reference</a></li>
+                    <li><a href="security.html" class="nav-link">Security &amp; Sandbox</a></li>
+                    <li><a href="testing.html" class="nav-link">Testing &amp; Verification</a></li>
+                    <li><a href="troubleshooting.html" class="nav-link">Troubleshooting &amp; FAQ</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Resources</div>
+                    <ul class="nav-list">
+                    <li><a href="examples.html" class="nav-link">Examples</a></li>
+                    <li><a href="creator.html" class="nav-link">Creator</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="nav-link nav-link-external" target="_blank" rel="noopener"><span>Documentation Wiki</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize" class="nav-link nav-link-external" target="_blank" rel="noopener"><span>GitHub</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a></li>
+                    </ul>
+                </div>
+            </div>
+            <p class="nav-empty" id="navEmpty" hidden>No matching pages</p>
+            <div class="sidebar-meta">
+                <span>Nevaarize v0.11.0</span>
+                <span>MIT License</span>
+            </div>
+        </nav>
+
+        <main class="main" id="main-content">
+            <article class="content">
+                <header class="chapter-header">
+                    <span class="chapter-number">Language Guide</span>
+                    <h1 class="chapter-title">Smart Hybrid Pointers &amp; Scoped Borrows</h1>
+                    <p class="chapter-subtitle">Opt-in owned pointers (<code>*T</code>) and borrows (<code>&amp;T</code>) with deterministic auto-free and static ownership checks</p>
+                </header>
+
+                <p>Nevaarize provides opt-in smart hybrid pointers (<code>*T</code>) and scoped borrows (<code>&amp;T</code>) with zero breaking changes to dynamic or standard <a href="types.html">static-typed</a> code. Non-struct owned pointer cells allocate from a GC-bypassing freelist slab (<code>16B..4KB</code> in <a href="jit.html">JIT</a>; O(1) freelist slab in <a href="aot.html">True AOT</a>) and are freed deterministically on scope exit or return, with full parity across <code>JIT</code>, <code>--eval-oracle</code>, and <code>True AOT</code>.</p>
+
+                <h2>Syntax Overview</h2>
+                <div class="table-wrapper"><table>
+                    <thead>
+                        <tr><th>Form</th><th>Meaning</th><th>Lifetime</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><code>*T</code></td><td>Owned pointer cell storing a value of type <code>T</code>.</td><td>Freed deterministically when the owning scope exits or returns.</td></tr>
+                        <tr><td><code>&amp;T</code></td><td>Scoped borrow referencing an existing binding without taking ownership.</td><td>Statically bounded by the target variable's lifetime.</td></tr>
+                        <tr><td><code>&amp;value</code></td><td>Takes a scoped borrow of a binding or owned pointer.</td><td>Cannot escape its owning scope.</td></tr>
+                        <tr><td><code>*ptr</code> / <code>*ptr = v</code></td><td>Reads or mutates the value inside a pointer or borrow.</td><td>Verified at compile time against move and borrow rules.</td></tr>
+                    </tbody>
+                </table></div>
+
+                <h2>Owned Pointers &amp; Scoped Borrows</h2>
+                <p>Use <code>*T</code> when you want deterministic allocation outside the garbage collector, and pass <code>&amp;T</code> into helpers that mutate values in place without transferring ownership.</p>
+                <div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
+<pre data-lang="nevaarize"><code>function bump(target: &amp;int, delta: int): void {
+    *target = *target + delta
+}
+
+function main(): void {
+    owned: *int = 10
+    bump(&amp;owned, 32)
+    *owned = *owned * 2
+    print(f"ptr value={*owned}")
+}
+
+main()</code></pre>
+                </div>
+
+                <h2>Ownership Transfer &amp; Deterministic Auto-Free</h2>
+                <p>Assigning an owned pointer to another owned binding or passing it by value as <code>*T</code> moves ownership. The compiler tracks moved state across straight-line statements, branches, and loops so double-frees and use-after-move bugs are rejected before execution.</p>
+                <div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
+<pre data-lang="nevaarize"><code>function consume(cell: *int): int {
+    return *cell + 1
+}
+
+function main(): void {
+    first: *int = 41
+    total: int = consume(first)
+    print(f"total={total}")
+}
+
+main()</code></pre>
+                </div>
+
+                <h2>Static Ownership Diagnostics (<code>mem.*</code>)</h2>
+                <p>The type checker emits identical source-located <code>mem.*</code> diagnostics across <code>nevaarize -grammar</code>, JIT execution, <code>nevaarize build</code> (True AOT), and <code>nevaarize lsp</code>.</p>
+                <div class="table-wrapper"><table>
+                    <thead>
+                        <tr><th>Diagnostic</th><th>Meaning</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><code>mem.useAfterMove</code></td><td>Owned pointer used after ownership moved to another binding or call.</td></tr>
+                        <tr><td><code>mem.maybeMovedUse</code></td><td>Owned pointer may have been moved on one branch of <code>if</code>/<code>elif</code>/<code>else</code>.</td></tr>
+                        <tr><td><code>mem.moveInLoop</code></td><td>Owned pointer moved inside a <code>while</code> or <code>for</code> loop body.</td></tr>
+                        <tr><td><code>mem.danglingBorrow</code></td><td>Borrow outlives the target variable or returns a local address.</td></tr>
+                        <tr><td><code>mem.invalidDeref</code></td><td>Dereference applied to a non-pointer, non-borrow value.</td></tr>
+                        <tr><td><code>mem.invalidPtrArith</code></td><td>Arithmetic applied to a single-cell <code>*T</code> pointer (use <a href="baremetal.html"><code>stdlib baremetal</code></a> offsets for raw bytes).</td></tr>
+                    </tbody>
+                </table></div>
+
+                <h2>Single-Cell Pointers vs. Raw Memory</h2>
+                <p>Smart hybrid pointers (<code>*T</code>) represent typed single cells with compile-time lifetime safety and disallow raw pointer arithmetic. When you need contiguous virtual memory pages, byte-offset access, kernel event loops, or W^X executable code regions, pair pointers with <a href="baremetal.html">Baremetal Stdlib</a> (<code>mmap</code>, <code>mmapExec</code>, <code>protectRx</code>, <code>readU64</code>, <code>writeU64</code>).</p>
+
+                <h2>Examples &amp; CLI Verification</h2>
+                <p>Explore 120 verified pointer examples under <code>examples/pointers/</code> covering <code>basics</code>, <code>borrows</code>, <code>structs</code>, <code>ownership</code>, <code>baremetal</code>, and <code>algorithms</code>.</p>
+                <div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
+<pre data-lang="bash"><code># Check pointer ownership rules without executing
+nevaarize -grammar app.nva
+
+# Run with the native JIT compiler
+nevaarize app.nva
+
+# Compile to a freestanding static ELF64 binary with O(1) freelist slab
+nevaarize build app.nva -o app</code></pre>
+                </div>
+
+                <h2>Related Topics</h2>
+                <ul>
+                    <li><a href="types.html">Static Types &amp; Typed Style</a>: scalar types, generics, structs, callable types, and boundary semantics.</li>
+                    <li><a href="baremetal.html">Baremetal Stdlib</a>: virtual memory regions, typed raw accessors, hex literals, and W^X executable memory.</li>
+                    <li><a href="aot.html">AOT Compiler</a>: freestanding static ELF64 compilation with zero embedded runtime.</li>
+                    <li><a href="jit.html">JIT Compilation</a>: native Linux x86-64 JIT execution and parity verification.</li>
+                    <li><a href="datastructures.html">Data Structures</a>: structs, arrays, and maps used with static typing and pointers.</li>
+                </ul>
+
+                <nav class="page-nav">
+                    <a href="types.html" class="page-nav-link">
+                        <div>
+                            <span class="page-nav-label">Previous Chapter</span>
+                            <span class="page-nav-title">&lt; Static Types</span>
+                        </div>
+                    </a>
+                    <a href="controlflow.html" class="page-nav-link">
+                        <div>
+                            <span class="page-nav-label">Next Chapter</span>
+                            <span class="page-nav-title">Control Flow &gt;</span>
+                        </div>
+                    </a>
+                </nav>
+                <footer class="footer">
+                    <span>Nevaarize Documentation</span>
+                    <span>MIT License</span>
+                    <span class="footer-links">
+                        <a href="https://github.com/gtkrshnaaa/nevaarize">GitHub</a>
+                        <a href="https://github.com/gtkrshnaaa/nevaarize/wiki">Wiki</a>
+                    </span>
+                </footer>
+            </article>
+        </main>
+    </div>
+    <script src="../assets/js/menu.js"></script>
+    <script src="../assets/js/highlight.js"></script>
+    <script src="../assets/js/code-blocks.js"></script>
+</body>
+</html>

@@ -33,11 +33,13 @@ curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/i
 
 ## Documentation
 
+- [JSON Manifest (machine-readable)](https://gtkrshnaaa.github.io/nevaarize/nevaarize.json)
 - [Introduction](https://gtkrshnaaa.github.io/nevaarize/)
 - [Quick Start](https://gtkrshnaaa.github.io/nevaarize/pages/quickstart.html)
 - [Language Basics](https://gtkrshnaaa.github.io/nevaarize/pages/basics.html)
 - [Functions & Lambdas](https://gtkrshnaaa.github.io/nevaarize/pages/functions.html)
-- [Static Types & Smart Hybrid Pointers](https://gtkrshnaaa.github.io/nevaarize/pages/types.html)
+- [Static Types](https://gtkrshnaaa.github.io/nevaarize/pages/types.html)
+- [Smart Hybrid Pointers & Borrows](https://gtkrshnaaa.github.io/nevaarize/pages/pointers.html)
 - [Data Structures](https://gtkrshnaaa.github.io/nevaarize/pages/datastructures.html)
 - [JIT Compilation](https://gtkrshnaaa.github.io/nevaarize/pages/jit.html)
 - [AOT Compiler](https://gtkrshnaaa.github.io/nevaarize/pages/aot.html)

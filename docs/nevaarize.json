@@ -1,0 +1,361 @@
+{
+  "schemaVersion": "1.0.0",
+  "updatedAt": "2026-12-31",
+  "project": {
+    "name": "Nevaarize",
+    "alternateNames": ["Nevaarize Programming Language", "nva"],
+    "version": "0.11.0",
+    "releaseTrack": "v0.x",
+    "license": "MIT",
+    "targetPlatform": "Linux x86-64 (x86-64-v2 baseline)",
+    "summary": "A clean, high-performance programming language for Linux x86-64 designed to be both AI-agent friendly and human-friendly, with a dual-engine compiler (native JIT and freestanding static ELF64 AOT), complete one-liner scripting, opt-in static typing, smart hybrid pointers, 22 native stdlib modules, and zero external dependencies.",
+    "homepage": "https://gtkrshnaaa.github.io/nevaarize/",
+    "repository": "https://github.com/gtkrshnaaa/nevaarize",
+    "wiki": "https://github.com/gtkrshnaaa/nevaarize/wiki",
+    "installCommand": "curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh | bash"
+  },
+  "author": {
+    "name": "Gilang Teja Krishna",
+    "githubHandle": "@gtkrshnaaa",
+    "githubUrl": "https://github.com/gtkrshnaaa",
+    "role": "Founder and CEO",
+    "organization": {
+      "name": "PT Mayastra Nawaloka Nusantara",
+      "url": "https://www.mayastranawaloka.com"
+    },
+    "profilePage": "https://gtkrshnaaa.github.io/nevaarize/pages/creator.html"
+  },
+  "positioning": {
+    "aiAgentFriendly": true,
+    "humanFriendly": true,
+    "singleBinary": true,
+    "oneLinerScripting": true,
+    "dualEngineCompiler": true,
+    "highlights": [
+      "Deterministic source-located diagnostics (file:line:col and --json-diagnostics)",
+      "Offline machine-readable manual built into the binary (nevaarize docs --json)",
+      "Atomic surgical file editing via stdlib edit (replaceUnique, replaceBatch, replaceInRange, previewReplace, findLines, diffText)",
+      "Inline scripting via nevaarize -e, nevaarize -c, and stdin heredoc (nevaarize -)",
+      "Clean brace-based syntax with optional static typing and zero breaking changes to dynamic scripts"
+    ]
+  },
+  "engineeringPrinciples": {
+    "builtFromScratch": true,
+    "externalDependencies": [],
+    "externalDependencyPolicy": "Strict zero external dependencies. No LLVM, no third-party libraries, and no foreign C-extension ABI or dlopen plugin loader.",
+    "standardLibraryOnly": true,
+    "implementationLanguage": "C++",
+    "cppStandard": "C++26",
+    "tracksLatestCppStandard": true,
+    "compilerFlagsSummary": "-std=c++26 -Wall -Wextra -Wpedantic -flto -march=x86-64-v2 -mtune=generic -fno-rtti -fstack-protector-strong -D_FORTIFY_SOURCE=2",
+    "releaseLinkFlags": "-static -nostartfiles",
+    "noCustomWlFlagsPolicy": true,
+    "freestandingAotNoLibc": true,
+    "zeroCompilerWarningsGate": true
+  },
+  "engine": {
+    "architecture": "Dual-engine native compiler (JIT + True AOT) with shared lexer, parser, AST, and optional static type/ownership checker",
+    "components": {
+      "jit": {
+        "name": "Native x86-64 JIT",
+        "description": "Compiles and executes .nva scripts directly to native Linux x86-64 machine code with dual-word tagged values and GC-bypassing freelist slabs for owned pointers.",
+        "page": "https://gtkrshnaaa.github.io/nevaarize/pages/jit.html"
+      },
+      "aot": {
+        "name": "True AOT Freestanding ELF64 Compiler",
+        "description": "Compiles .nva scripts via `nevaarize build` into compact freestanding static ELF64 binaries with zero embedded engine, zero libc, and an O(1) freelist slab allocator for *T pointers.",
+        "parityTestSuite": "64/64",
+        "page": "https://gtkrshnaaa.github.io/nevaarize/pages/aot.html"
+      },
+      "evalOracle": {
+        "flag": "--eval-oracle",
+        "description": "Reference AST evaluator used to verify semantic parity across JIT and True AOT."
+      },
+      "grammarAndTypeChecker": {
+        "flag": "-grammar",
+        "description": "Validates syntax, opt-in static types (type.*), and smart hybrid pointer ownership/borrow rules (mem.*) without executing."
+      },
+      "lsp": {
+        "command": "nevaarize lsp",
+        "description": "Built-in Language Server Protocol server sharing identical frontend diagnostics."
+      }
+    },
+    "runtimeValueModel": {
+      "slotBytes": 16,
+      "layout": "8-byte payload (int64, f64, or heap pointer) + 8-byte type tag",
+      "tags": {
+        "0": "INT",
+        "1": "FLOAT",
+        "2": "BOOL",
+        "3": "NIL",
+        "4": "STRING",
+        "5": "ARRAY",
+        "6": "MAP",
+        "7": "STRUCT",
+        "8": "FUNCTION",
+        "9": "NATIVE",
+        "10": "ASYNC_HANDLE"
+      }
+    },
+    "pointerAllocator": {
+      "ownedSyntax": "*T",
+      "borrowSyntax": "&T",
+      "strategy": "GC-bypassing freelist slab (16B..4KB in JIT; O(1) freelist slab in True AOT) with deterministic auto-free on scope exit or return.",
+      "diagnostics": [
+        "mem.useAfterMove",
+        "mem.maybeMovedUse",
+        "mem.moveInLoop",
+        "mem.danglingBorrow",
+        "mem.invalidDeref",
+        "mem.invalidPtrArith"
+      ]
+    },
+    "simd": {
+      "targets": ["AVX2", "AVX-512"],
+      "description": "Homogeneous float arrays lower to vector instructions where available.",
+      "page": "https://gtkrshnaaa.github.io/nevaarize/pages/simd.html"
+    }
+  },
+  "benchmarks": {
+    "version": "0.11.0",
+    "environment": "Linux 6.8.0-155-generic x86-64, 2 vCPU",
+    "note": "Standalone Nevaarize measurements only.",
+    "results": [
+      {
+        "benchmark": "Cold startup (10-run average)",
+        "jitMs": 6.28,
+        "aotMs": 0.50,
+        "aotBinaryKb": 35.4
+      },
+      {
+        "benchmark": "Integer sum loop (10M iterations)",
+        "jitMs": 17.30,
+        "aotMs": 4.72,
+        "aotBinaryKb": 35.5
+      },
+      {
+        "benchmark": "Recursive fib(35)",
+        "jitMs": 41.81,
+        "aotMs": 1.13,
+        "aotBinaryKb": 35.5
+      }
+    ]
+  },
+  "languageSpec": [
+    {
+      "id": "introduction",
+      "section": "Getting Started",
+      "title": "Introduction",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/",
+      "summary": "Overview, positioning, architecture principles, and standalone v0.11.0 benchmarks.",
+      "relatedTopics": ["installation", "quickstart", "types", "pointers", "aot", "jit"]
+    },
+    {
+      "id": "installation",
+      "section": "Getting Started",
+      "title": "Installation",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/installation.html",
+      "summary": "One-line Linux x86-64 installation and building from source with C++26.",
+      "relatedTopics": ["quickstart", "cli"]
+    },
+    {
+      "id": "quickstart",
+      "section": "Getting Started",
+      "title": "Quick Start",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/quickstart.html",
+      "summary": "First Nevaarize scripts, inline one-liners, and native AOT compilation.",
+      "relatedTopics": ["basics", "functions", "cli"]
+    },
+    {
+      "id": "basics",
+      "section": "Language Guide",
+      "title": "Basics",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/basics.html",
+      "summary": "Syntax, comments, no-underscore camelCase naming, literals, hex escapes (\\xNN), triple-quoted/raw/f-strings, operators, and optional typed mode.",
+      "relatedTopics": ["functions", "types", "controlflow", "datastructures"]
+    },
+    {
+      "id": "functions",
+      "section": "Language Guide",
+      "title": "Functions",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/functions.html",
+      "summary": "Function definitions, parameters, recursion, default arguments, arrow lambdas, scope, and built-in functions.",
+      "relatedTopics": ["types", "async", "controlflow"]
+    },
+    {
+      "id": "types",
+      "section": "Language Guide",
+      "title": "Static Types",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/types.html",
+      "summary": "Opt-in static typing (int, float, bool, string, any, void, array<T>, map<K, V>, task<T>, structs, callables), boundary semantics, and dual-word runtime representation.",
+      "relatedTopics": ["pointers", "functions", "datastructures", "async", "aot"]
+    },
+    {
+      "id": "pointers",
+      "section": "Language Guide",
+      "title": "Smart Hybrid Pointers & Scoped Borrows",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/pointers.html",
+      "summary": "Dedicated specification for opt-in owned pointers (*T), scoped borrows (&T), GC-bypassing freelist allocation, deterministic auto-free, and mem.* static ownership diagnostics.",
+      "relatedTopics": ["types", "baremetal", "aot", "jit", "datastructures"]
+    },
+    {
+      "id": "controlflow",
+      "section": "Language Guide",
+      "title": "Control Flow",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/controlflow.html",
+      "summary": "Conditionals (if/elif/else), while and for loops, ternary expressions, chained comparisons, logical operators, and exceptions.",
+      "relatedTopics": ["basics", "functions", "types"]
+    },
+    {
+      "id": "datastructures",
+      "section": "Language Guide",
+      "title": "Data Structures",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/datastructures.html",
+      "summary": "Arrays, maps, structs, slicing, negative indexing, destructuring, spread, in/not in checks, and m.get defaults.",
+      "relatedTopics": ["types", "pointers", "stdlib"]
+    },
+    {
+      "id": "modules",
+      "section": "Language Guide",
+      "title": "Modules",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/modules.html",
+      "summary": "Import syntax, 22 built-in native stdlib modules, and local .nva file imports.",
+      "relatedTopics": ["stdlib", "baremetal", "ai"]
+    },
+    {
+      "id": "async",
+      "section": "Language Guide",
+      "title": "Async/Await",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/async.html",
+      "summary": "Async functions, await, task<T> handles, worker exception propagation, and memory isolation.",
+      "relatedTopics": ["functions", "types", "jit"]
+    },
+    {
+      "id": "jit",
+      "section": "Advanced",
+      "title": "JIT Compilation",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/jit.html",
+      "summary": "Native Linux x86-64 JIT execution, execution modes, semantic parity verification, and code generation safety.",
+      "relatedTopics": ["aot", "pointers", "simd"]
+    },
+    {
+      "id": "aot",
+      "section": "Advanced",
+      "title": "AOT Compiler",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/aot.html",
+      "summary": "Freestanding static ELF64 compilation via nevaarize build, diagnostics, and 64/64 verified parity coverage.",
+      "relatedTopics": ["jit", "types", "pointers", "baremetal"]
+    },
+    {
+      "id": "simd",
+      "section": "Advanced",
+      "title": "SIMD & Performance",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/simd.html",
+      "summary": "AVX2/AVX-512 detection, vector math helpers, array aggregate methods, and performance notes.",
+      "relatedTopics": ["jit", "aot", "types"]
+    },
+    {
+      "id": "stdlib",
+      "section": "Advanced",
+      "title": "Standard Library",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/stdlib.html",
+      "summary": "Directory and capability model for all 22 native stdlib modules and global built-ins.",
+      "relatedTopics": ["modules", "baremetal", "ai"]
+    },
+    {
+      "id": "baremetal",
+      "section": "Advanced",
+      "title": "Baremetal Stdlib",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/baremetal.html",
+      "summary": "Zero-dependency Linux virtual memory, typed raw accessors, epoll/eventfd/timerfd/io_uring, AOT arenas, and W^X executable memory helpers.",
+      "relatedTopics": ["pointers", "aot", "security"]
+    },
+    {
+      "id": "ai",
+      "section": "Advanced",
+      "title": "AI Library",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/ai.html",
+      "summary": "Built-in stdlib ai model lifecycle and method groups.",
+      "relatedTopics": ["stdlib", "modules"]
+    },
+    {
+      "id": "cli",
+      "section": "Reference",
+      "title": "CLI Reference",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/cli.html",
+      "summary": "Flags, execution modes (-e, -c, stdin, -grammar, build), REPL, offline docs --json, LSP, and exit codes.",
+      "relatedTopics": ["installation", "testing", "troubleshooting"]
+    },
+    {
+      "id": "security",
+      "section": "Reference",
+      "title": "Security & Sandbox",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/security.html",
+      "summary": "Capability gating (CAP_FS_READ, CAP_FS_WRITE), W^X enforcement, and sandbox boundaries.",
+      "relatedTopics": ["baremetal", "stdlib"]
+    },
+    {
+      "id": "testing",
+      "section": "Reference",
+      "title": "Testing & Verification",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/testing.html",
+      "summary": "Parity testing, sanitizers, and verification workflows.",
+      "relatedTopics": ["jit", "aot", "cli"]
+    },
+    {
+      "id": "troubleshooting",
+      "section": "Reference",
+      "title": "Troubleshooting & FAQ",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/troubleshooting.html",
+      "summary": "Common diagnostics, runtime questions, and solutions.",
+      "relatedTopics": ["cli", "testing"]
+    },
+    {
+      "id": "examples",
+      "section": "Resources",
+      "title": "Examples",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/examples.html",
+      "summary": "Curated Nevaarize programs including 120 pointer examples under examples/pointers/.",
+      "relatedTopics": ["quickstart", "pointers", "stdlib"]
+    },
+    {
+      "id": "creator",
+      "section": "Resources",
+      "title": "Creator",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/creator.html",
+      "summary": "Profile of Gilang Teja Krishna (@gtkrshnaaa), Creator of Nevaarize and Founder & CEO of PT Mayastra Nawaloka Nusantara.",
+      "relatedTopics": ["introduction"]
+    }
+  ],
+  "stdlibModules": [
+    "ai",
+    "baremetal",
+    "buffer",
+    "claw",
+    "crypto",
+    "csv",
+    "edit",
+    "harness",
+    "http",
+    "io",
+    "json",
+    "lock",
+    "math",
+    "net",
+    "orchestrator",
+    "regex",
+    "simd",
+    "string",
+    "system",
+    "task",
+    "time",
+    "websocket"
+  ],
+  "resources": {
+    "jsonManifest": "https://gtkrshnaaa.github.io/nevaarize/nevaarize.json",
+    "llmsTxt": "https://gtkrshnaaa.github.io/nevaarize/llms.txt",
+    "sitemapXml": "https://gtkrshnaaa.github.io/nevaarize/sitemap.xml",
+    "robotsTxt": "https://gtkrshnaaa.github.io/nevaarize/robots.txt",
+    "creatorPage": "https://gtkrshnaaa.github.io/nevaarize/pages/creator.html"
+  }
+}
