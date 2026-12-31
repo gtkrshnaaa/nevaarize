@@ -1,106 +1,645 @@
 {
-  "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-31",
-  "project": {
-    "name": "Nevaarize",
-    "alternateNames": ["Nevaarize Programming Language", "nva"],
-    "version": "0.11.0",
-    "releaseTrack": "v0.x",
-    "license": "MIT",
-    "targetPlatform": "Linux x86-64 (x86-64-v2 baseline)",
-    "summary": "A clean, high-performance programming language for Linux x86-64 designed to be both AI-agent friendly and human-friendly, with a dual-engine compiler (native JIT and freestanding static ELF64 AOT), complete one-liner scripting, opt-in static typing, smart hybrid pointers, 22 native stdlib modules, and zero external dependencies.",
-    "homepage": "https://gtkrshnaaa.github.io/nevaarize/",
-    "repository": "https://github.com/gtkrshnaaa/nevaarize",
-    "wiki": "https://github.com/gtkrshnaaa/nevaarize/wiki",
-    "installCommand": "curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh | bash"
-  },
+  "articles": [
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "AI Agents & Automation",
+      "description": "How Nevaarize combines concise human-readable syntax with deterministic diagnostics, offline JSON docs, and zero-dependency native speed.",
+      "publishedAt": "2026-12-31",
+      "slug": "ai-agent-and-human-friendly-language",
+      "title": "Why Nevaarize Is Built for Both AI Agents and Humans",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/ai-agent-and-human-friendly-language.html",
+      "wordCount": 1400
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "AI Agents & Automation",
+      "description": "Replace brittle multi-tool shell chains with single-command native Nevaarize one-liners using -e, -c, and stdin heredocs.",
+      "publishedAt": "2026-12-31",
+      "slug": "fast-linux-one-liners-with-nevaarize-e",
+      "title": "Using nevaarize -e for Fast Linux x86-64 One-Liners",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/fast-linux-one-liners-with-nevaarize-e.html",
+      "wordCount": 1378
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "AI Agents & Automation",
+      "description": "Query any language specification page or stdlib module signature straight from the Nevaarize binary in structured JSON.",
+      "publishedAt": "2026-12-31",
+      "slug": "offline-docs-json-for-agents",
+      "title": "Reading Machine-Readable Manuals Offline with nevaarize docs --json",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/offline-docs-json-for-agents.html",
+      "wordCount": 1368
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "AI Agents & Automation",
+      "description": "Perform safe, fsync-backed source modifications using replaceUnique, replaceBatch, replaceInRange, previewReplace, and diffText.",
+      "publishedAt": "2026-12-31",
+      "slug": "atomic-file-editing-stdlib-edit",
+      "title": "Atomic Surgical File Editing with stdlib edit",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/atomic-file-editing-stdlib-edit.html",
+      "wordCount": 1365
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "AI Agents & Automation",
+      "description": "Parse structured syntax, type.*, and mem.* errors programmatically to close the edit-check-fix feedback loop cleanly.",
+      "publishedAt": "2026-12-31",
+      "slug": "deterministic-json-diagnostics-loops",
+      "title": "Deterministic --json-diagnostics for Automated Self-Repair Loops",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/deterministic-json-diagnostics-loops.html",
+      "wordCount": 1349
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "AI Agents & Automation",
+      "description": "Process CRLF and LF text streams cleanly from Unix pipes in both JIT execution and freestanding AOT binaries.",
+      "publishedAt": "2026-12-31",
+      "slug": "stdin-lines-streaming-pipelines",
+      "title": "Streaming and Transforming Stdin Pipelines with stdinLines()",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/stdin-lines-streaming-pipelines.html",
+      "wordCount": 1369
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "AI Agents & Automation",
+      "description": "Run external commands safely with built-in capture, exit status reporting, and default 30000 ms timeout guards.",
+      "publishedAt": "2026-12-31",
+      "slug": "subprocess-automation-stdlib-system",
+      "title": "Subprocess Automation with Default 30-Second Timeouts in stdlib system",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/subprocess-automation-stdlib-system.html",
+      "wordCount": 1365
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "AI Agents & Automation",
+      "description": "Coordinate structured local steps, task metadata, and deterministic execution using built-in Nevaarize stdlib modules.",
+      "publishedAt": "2026-12-31",
+      "slug": "local-workflows-task-and-orchestrator",
+      "title": "Building Local Multi-Step Workflows with stdlib task and stdlib orchestrator",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/local-workflows-task-and-orchestrator.html",
+      "wordCount": 1354
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Dual-Engine Compiler",
+      "description": "How one frontend powers instant Linux x86-64 JIT execution and tiny standalone static ELF64 binaries via nevaarize build.",
+      "publishedAt": "2026-12-31",
+      "slug": "dual-engine-jit-and-aot-compiler",
+      "title": "Inside Nevaarize's Dual-Engine Compiler: Native JIT and Freestanding AOT",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/dual-engine-jit-and-aot-compiler.html",
+      "wordCount": 1367
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Dual-Engine Compiler",
+      "description": "Why Nevaarize targets the latest C++ standard (C++26) using only the C++ standard library across compiler, JIT, AOT, and stdlib.",
+      "publishedAt": "2026-12-31",
+      "slug": "built-from-scratch-pure-cpp26",
+      "title": "Building a Programming Language from Scratch in Pure C++26 with Zero Dependencies",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/built-from-scratch-pure-cpp26.html",
+      "wordCount": 1363
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Dual-Engine Compiler",
+      "description": "The engineering tradeoffs behind direct x86-64 code generation, zero external dependencies, and fast auditable builds.",
+      "publishedAt": "2026-12-31",
+      "slug": "why-no-llvm-zero-external-deps",
+      "title": "Why Nevaarize Ships No LLVM and No Third-Party Packages",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/why-no-llvm-zero-external-deps.html",
+      "wordCount": 1356
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Dual-Engine Compiler",
+      "description": "How nevaarize build writes compact Linux x86-64 executables that invoke kernel syscalls directly with sub-millisecond startup.",
+      "publishedAt": "2026-12-31",
+      "slug": "freestanding-static-elf64-binaries",
+      "title": "Freestanding Static ELF64 Binaries Explained: Zero Libc and 35 KB Startup",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/freestanding-static-elf64-binaries.html",
+      "wordCount": 1358
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Dual-Engine Compiler",
+      "description": "How Nevaarize lays out every JIT slot with an 8-byte payload and an 8-byte type tag for predictable performance.",
+      "publishedAt": "2026-12-31",
+      "slug": "dual-word-16-byte-value-model",
+      "title": "Understanding the 16-Byte Dual-Word Runtime Value Representation",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/dual-word-16-byte-value-model.html",
+      "wordCount": 1362
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Dual-Engine Compiler",
+      "description": "How Nevaarize verifies identical runtime semantics across the reference evaluator, native JIT, and True AOT backend.",
+      "publishedAt": "2026-12-31",
+      "slug": "semantic-parity-eval-oracle-64-tests",
+      "title": "Semantic Parity Verification with --eval-oracle and 64/64 AOT Tests",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/semantic-parity-eval-oracle-64-tests.html",
+      "wordCount": 1373
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Dual-Engine Compiler",
+      "description": "Get real-time grammar, static type, and pointer ownership diagnostics in any LSP-capable editor directly from the main binary.",
+      "publishedAt": "2026-12-31",
+      "slug": "builtin-lsp-shared-diagnostics",
+      "title": "Built-in Language Server Protocol (nevaarize lsp) with Shared Diagnostics",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/builtin-lsp-shared-diagnostics.html",
+      "wordCount": 1345
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Dual-Engine Compiler",
+      "description": "Measured standalone execution times and binary sizes for Nevaarize v0.11.0 on Linux 6.8 x86-64 (2 vCPU).",
+      "publishedAt": "2026-12-31",
+      "slug": "standalone-benchmarks-v0110",
+      "title": "Measuring Standalone Performance: Nevaarize v0.11.0 JIT and AOT Numbers",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/standalone-benchmarks-v0110.html",
+      "wordCount": 1395
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Pointers & Memory",
+      "description": "Opt into C-familiar pointer syntax (*T and &T) backed by GC-bypassing freelist allocation and deterministic auto-free.",
+      "publishedAt": "2026-12-31",
+      "slug": "getting-started-smart-hybrid-pointers",
+      "title": "Getting Started with Smart Hybrid Pointers (*T) in Nevaarize",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/getting-started-smart-hybrid-pointers.html",
+      "wordCount": 1371
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Pointers & Memory",
+      "description": "Pass references into helper functions with &T to mutate values directly without transferring ownership or allocating copies.",
+      "publishedAt": "2026-12-31",
+      "slug": "safe-in-place-mutation-scoped-borrows",
+      "title": "Safe In-Place Mutation Using Scoped Borrows (&T)",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/safe-in-place-mutation-scoped-borrows.html",
+      "wordCount": 1378
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Pointers & Memory",
+      "description": "Inside the 16B..4KB JIT freelist slab and O(1) AOT freelist slab that back non-struct owned pointer cells.",
+      "publishedAt": "2026-12-31",
+      "slug": "gc-bypassing-freelist-slabs",
+      "title": "How GC-Bypassing Freelist Slabs Eliminate Collector Overhead",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/gc-bypassing-freelist-slabs.html",
+      "wordCount": 1385
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Pointers & Memory",
+      "description": "How Nevaarize tracks owned pointer transfers across assignments and calls to stop use-after-move faults before execution.",
+      "publishedAt": "2026-12-31",
+      "slug": "preventing-use-after-move-bugs",
+      "title": "Preventing Use-After-Move Bugs with Static mem.useAfterMove Checks",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/preventing-use-after-move-bugs.html",
+      "wordCount": 1365
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Pointers & Memory",
+      "description": "Why moving an owned pointer on only one branch of an if/elif/else statement is flagged statically as maybe-moved.",
+      "publishedAt": "2026-12-31",
+      "slug": "branch-aware-move-analysis",
+      "title": "Understanding Branch-Aware Move Analysis (mem.maybeMovedUse)",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/branch-aware-move-analysis.html",
+      "wordCount": 1367
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Pointers & Memory",
+      "description": "Avoid consuming an outer owned pointer across multiple loop iterations by borrowing with &T or allocating per iteration.",
+      "publishedAt": "2026-12-31",
+      "slug": "move-in-loop-rejection",
+      "title": "Why Moving Owned Pointers Inside Loops Is Rejected (mem.moveInLoop)",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/move-in-loop-rejection.html",
+      "wordCount": 1399
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Pointers & Memory",
+      "description": "How Nevaarize prevents returning addresses of local variables or letting scoped borrows outlive their targets.",
+      "publishedAt": "2026-12-31",
+      "slug": "stopping-dangling-borrows",
+      "title": "Stopping Dangling References Before Execution with mem.danglingBorrow",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/stopping-dangling-borrows.html",
+      "wordCount": 1356
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Pointers & Memory",
+      "description": "When to use typed owned pointers (*T) versus contiguous virtual memory pages in stdlib baremetal.",
+      "publishedAt": "2026-12-31",
+      "slug": "single-cell-pointers-vs-baremetal-regions",
+      "title": "Choosing Between Single-Cell Pointers (*T) and Raw baremetal Regions",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/single-cell-pointers-vs-baremetal-regions.html",
+      "wordCount": 1374
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Baremetal & Security",
+      "description": "Allocate, protect, advise, and release Linux virtual memory pages directly from pure Nevaarize without C extensions.",
+      "publishedAt": "2026-12-31",
+      "slug": "virtual-memory-stdlib-baremetal",
+      "title": "Direct Virtual Memory Allocation on Linux with stdlib baremetal",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/virtual-memory-stdlib-baremetal.html",
+      "wordCount": 1336
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Baremetal & Security",
+      "description": "Generate, seal as read-execute, invoke, and release native x86-64 code buffers safely inside pure Nevaarize.",
+      "publishedAt": "2026-12-31",
+      "slug": "wx-executable-memory-helpers",
+      "title": "W^X Executable Memory Helpers: mmapExec, protectRx, and callFn0",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/wx-executable-memory-helpers.html",
+      "wordCount": 1341
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Baremetal & Security",
+      "description": "Write exact binary protocols, ELF magic checks, and x86-64 instruction streams cleanly in Nevaarize strings.",
+      "publishedAt": "2026-12-31",
+      "slug": "hex-literals-and-xnn-byte-escapes",
+      "title": "Encoding Raw Machine Code with Hex Literals and \\xNN Byte Escapes",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/hex-literals-and-xnn-byte-escapes.html",
+      "wordCount": 1343
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Baremetal & Security",
+      "description": "Build responsive, low-overhead Linux event loops in pure Nevaarize using native kernel event descriptors.",
+      "publishedAt": "2026-12-31",
+      "slug": "event-driven-linux-io-epoll",
+      "title": "Event-Driven Linux I/O Using epoll, eventfd, and timerfd",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/event-driven-linux-io-epoll.html",
+      "wordCount": 1320
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Baremetal & Security",
+      "description": "Move bytes between file descriptors and page-aligned buffers without unnecessary user-space copying.",
+      "publishedAt": "2026-12-31",
+      "slug": "zero-copy-sendfile-and-splice",
+      "title": "Zero-Copy Transfers with sendfile, splice, and Typed Raw Accessors",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/zero-copy-sendfile-and-splice.html",
+      "wordCount": 1331
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Baremetal & Security",
+      "description": "Reclaim temporary per-request allocations in constant time with arenaMark() and arenaReset(mark).",
+      "publishedAt": "2026-12-31",
+      "slug": "o1-arena-marks-aot-binaries",
+      "title": "O(1) Arena Marks and Resets in Freestanding AOT Binaries",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/o1-arena-marks-aot-binaries.html",
+      "wordCount": 1326
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Baremetal & Security",
+      "description": "Understand how Nevaarize restricts privileged and mutating operations cleanly at the runtime boundary.",
+      "publishedAt": "2026-12-31",
+      "slug": "capability-gated-sandboxing",
+      "title": "Capability-Gated Sandboxing with CAP_FS_READ and CAP_FS_WRITE",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/capability-gated-sandboxing.html",
+      "wordCount": 1303
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Baremetal & Security",
+      "description": "Generate digests and secure random tokens directly inside pure Nevaarize scripts without calling OpenSSL CLI tools.",
+      "publishedAt": "2026-12-31",
+      "slug": "crypto-hashing-stdlib-crypto",
+      "title": "Cryptographic Primitives and Secure Hashing with stdlib crypto",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/crypto-hashing-stdlib-crypto.html",
+      "wordCount": 1307
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Language Ergonomics",
+      "description": "Follow the idiomatic Nevaarize style: camelCase identifiers without underscores, typed helpers, and an explicit main() entry point.",
+      "publishedAt": "2026-12-31",
+      "slug": "functional-first-typed-style",
+      "title": "Writing Clean Functional-First Typed Nevaarize with main(): void",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/functional-first-typed-style.html",
+      "wordCount": 1356
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Language Ergonomics",
+      "description": "Start quickly with dynamic variables and tighten hot paths with lowercase static annotations whenever you want guarantees or speed.",
+      "publishedAt": "2026-12-31",
+      "slug": "opt-in-static-typing-gradual-migration",
+      "title": "Opt-In Static Typing: Gradual Migration from Dynamic Scripts to int and float",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/opt-in-static-typing-gradual-migration.html",
+      "wordCount": 1368
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Language Ergonomics",
+      "description": "Write clean embedded JSON, regex patterns, SQL templates, and interpolated output without manual backslash escaping.",
+      "publishedAt": "2026-12-31",
+      "slug": "multiline-raw-and-fstrings",
+      "title": "Multiline Triple-Quoted, Raw r-Strings, and f-Strings in Practice",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/multiline-raw-and-fstrings.html",
+      "wordCount": 1333
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Language Ergonomics",
+      "description": "Inspect strings and arrays concisely with negative offsets, slice ranges, and readable membership tests.",
+      "publishedAt": "2026-12-31",
+      "slug": "slicing-negative-indexing-in-checks",
+      "title": "Slicing, Negative Indexing, and in/not in Membership Checks",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/slicing-negative-indexing-in-checks.html",
+      "wordCount": 1346
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Language Ergonomics",
+      "description": "Unpack sequences and compose arrays or maps cleanly while avoiding missing-key crashes with default values.",
+      "publishedAt": "2026-12-31",
+      "slug": "destructuring-spread-and-map-get",
+      "title": "Destructuring, Spread Operators, and Safe Map Lookups with m.get",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/destructuring-spread-and-map-get.html",
+      "wordCount": 1335
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Language Ergonomics",
+      "description": "Build flexible helpers with default arguments and transform collections cleanly using map and filter.",
+      "publishedAt": "2026-12-31",
+      "slug": "default-params-and-arrow-lambdas",
+      "title": "Default Function Parameters and Concise Arrow Lambdas (x => expr)",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/default-params-and-arrow-lambdas.html",
+      "wordCount": 1355
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Language Ergonomics",
+      "description": "Express bounds checks, inline selection, and numeric updates concisely without losing static type safety.",
+      "publishedAt": "2026-12-31",
+      "slug": "ternary-chained-comparisons-compound-ops",
+      "title": "Ternary Expressions, Chained Comparisons, and Compound Assignments",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/ternary-chained-comparisons-compound-ops.html",
+      "wordCount": 1326
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Language Ergonomics",
+      "description": "Model structured records with PascalCase structs, array<T>, and map<K, V> validated at compile time.",
+      "publishedAt": "2026-12-31",
+      "slug": "typed-structs-arrays-and-maps",
+      "title": "Working with Structs, Generic Arrays, and Maps Under Strict Type Checking",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/typed-structs-arrays-and-maps.html",
+      "wordCount": 1348
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Standard Library",
+      "description": "Parse, validate, query with RFC 6901 pointers, merge-patch with RFC 7396, and stream JSON natively.",
+      "publishedAt": "2026-12-31",
+      "slug": "strict-rfc8259-json-stdlib",
+      "title": "Strict RFC 8259 JSON Parsing, JSON Pointer, and Merge Patch with stdlib json",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/strict-rfc8259-json-stdlib.html",
+      "wordCount": 1335
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Standard Library",
+      "description": "Combine raw r-strings with native regular expressions to parse logs, configs, and structured CLI output.",
+      "publishedAt": "2026-12-31",
+      "slug": "regex-extraction-stdlib-regex",
+      "title": "Pattern Matching and Structured Text Extraction with stdlib regex",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/regex-extraction-stdlib-regex.html",
+      "wordCount": 1308
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Standard Library",
+      "description": "Read, validate, transform, and emit structured CSV datasets directly in pure Nevaarize.",
+      "publishedAt": "2026-12-31",
+      "slug": "csv-processing-stdlib-csv",
+      "title": "High-Throughput CSV Processing Pipelines with stdlib csv",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/csv-processing-stdlib-csv.html",
+      "wordCount": 1305
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Standard Library",
+      "description": "Perform network requests and socket communication cleanly using Nevaarize's native networking modules.",
+      "publishedAt": "2026-12-31",
+      "slug": "http-and-net-services",
+      "title": "Building HTTP Clients and Lightweight Services with stdlib http and stdlib net",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/http-and-net-services.html",
+      "wordCount": 1329
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Standard Library",
+      "description": "Coordinate bidirectional WebSocket streams alongside explicit locking primitives built into the runtime.",
+      "publishedAt": "2026-12-31",
+      "slug": "websocket-and-lock-concurrency",
+      "title": "Real-Time Messaging with stdlib websocket and Concurrency with stdlib lock",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/websocket-and-lock-concurrency.html",
+      "wordCount": 1313
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Standard Library",
+      "description": "Assemble compact binary packets and slice strings efficiently for protocol encoders and CLI formatters.",
+      "publishedAt": "2026-12-31",
+      "slug": "binary-framing-buffer-and-string",
+      "title": "Binary Framing and Zero-Copy Views with stdlib buffer and stdlib string",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/binary-framing-buffer-and-string.html",
+      "wordCount": 1323
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Performance & Testing",
+      "description": "How Nevaarize accelerates numeric array computations using native x86-64 SIMD instructions where supported.",
+      "publishedAt": "2026-12-31",
+      "slug": "simd-avx2-avx512-float-arrays",
+      "title": "AVX2 and AVX-512 Vectorization for Homogeneous Float Arrays",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/simd-avx2-avx512-float-arrays.html",
+      "wordCount": 1302
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Performance & Testing",
+      "description": "Turn everyday .nva automation scripts into standalone 35 KB static ELF64 executables with sub-millisecond startup.",
+      "publishedAt": "2026-12-31",
+      "slug": "low-latency-cli-tools-nevaarize-build",
+      "title": "Designing Low-Latency CLI Tools with nevaarize build",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/low-latency-cli-tools-nevaarize-build.html",
+      "wordCount": 1308
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Performance & Testing",
+      "description": "Launch typed asynchronous tasks, await results safely, and propagate worker exceptions cleanly.",
+      "publishedAt": "2026-12-31",
+      "slug": "async-await-isolated-workers",
+      "title": "Async/Await and Isolated Worker Tasks (task<T>)",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/async-await-isolated-workers.html",
+      "wordCount": 1300
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Performance & Testing",
+      "description": "Explore Nevaarize's native stdlib ai module for integrated model lifecycle operations in pure .nva.",
+      "publishedAt": "2026-12-31",
+      "slug": "builtin-ai-model-workflows",
+      "title": "Running Built-In AI Model Workflows with stdlib ai",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/builtin-ai-model-workflows.html",
+      "wordCount": 1299
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Performance & Testing",
+      "description": "Validate syntax, static types, and smart hybrid pointer rules in milliseconds without executing side effects.",
+      "publishedAt": "2026-12-31",
+      "slug": "debugging-with-nevaarize-grammar",
+      "title": "Debugging Grammar, Type, and Ownership Errors with nevaarize -grammar",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/debugging-with-nevaarize-grammar.html",
+      "wordCount": 1304
+    },
+    {
+      "author": "Gilang Teja Krishna",
+      "authorGithub": "https://github.com/gtkrshnaaa",
+      "category": "Performance & Testing",
+      "description": "How Nevaarize combines ASAN/UBSAN/TSAN targets, 64/64 AOT parity tests, and -Wall -Wextra -Wpedantic gates.",
+      "publishedAt": "2026-12-31",
+      "slug": "verifying-production-scripts-sanitizers",
+      "title": "Verifying Production Scripts with Sanitizers, Parity Tests, and Zero-Warning Builds",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/verifying-production-scripts-sanitizers.html",
+      "wordCount": 1315
+    }
+  ],
+  "articlesCount": 52,
+  "articlesIndex": "https://gtkrshnaaa.github.io/nevaarize/pages/articles.html",
   "author": {
-    "name": "Gilang Teja Krishna",
     "githubHandle": "@gtkrshnaaa",
     "githubUrl": "https://github.com/gtkrshnaaa",
-    "role": "Founder and CEO",
+    "name": "Gilang Teja Krishna",
     "organization": {
       "name": "PT Mayastra Nawaloka Nusantara",
       "url": "https://www.mayastranawaloka.com"
     },
-    "profilePage": "https://gtkrshnaaa.github.io/nevaarize/pages/creator.html"
+    "profilePage": "https://gtkrshnaaa.github.io/nevaarize/pages/creator.html",
+    "role": "Founder and CEO"
   },
-  "positioning": {
-    "aiAgentFriendly": true,
-    "humanFriendly": true,
-    "singleBinary": true,
-    "oneLinerScripting": true,
-    "dualEngineCompiler": true,
-    "highlights": [
-      "Deterministic source-located diagnostics (file:line:col and --json-diagnostics)",
-      "Offline machine-readable manual built into the binary (nevaarize docs --json)",
-      "Atomic surgical file editing via stdlib edit (replaceUnique, replaceBatch, replaceInRange, previewReplace, findLines, diffText)",
-      "Inline scripting via nevaarize -e, nevaarize -c, and stdin heredoc (nevaarize -)",
-      "Clean brace-based syntax with optional static typing and zero breaking changes to dynamic scripts"
-    ]
-  },
-  "engineeringPrinciples": {
-    "builtFromScratch": true,
-    "externalDependencies": [],
-    "externalDependencyPolicy": "Strict zero external dependencies. No LLVM, no third-party libraries, and no foreign C-extension ABI or dlopen plugin loader.",
-    "standardLibraryOnly": true,
-    "implementationLanguage": "C++",
-    "cppStandard": "C++26",
-    "tracksLatestCppStandard": true,
-    "compilerFlagsSummary": "-std=c++26 -Wall -Wextra -Wpedantic -flto -march=x86-64-v2 -mtune=generic -fno-rtti -fstack-protector-strong -D_FORTIFY_SOURCE=2",
-    "releaseLinkFlags": "-static -nostartfiles",
-    "noCustomWlFlagsPolicy": true,
-    "freestandingAotNoLibc": true,
-    "zeroCompilerWarningsGate": true
+  "benchmarks": {
+    "environment": "Linux 6.8.0-155-generic x86-64, 2 vCPU",
+    "note": "Standalone Nevaarize measurements only.",
+    "results": [
+      {
+        "aotBinaryKb": 35.399999999999999,
+        "aotMs": 0.5,
+        "benchmark": "Cold startup (10-run average)",
+        "jitMs": 6.2800000000000002
+      },
+      {
+        "aotBinaryKb": 35.5,
+        "aotMs": 4.7199999999999998,
+        "benchmark": "Integer sum loop (10M iterations)",
+        "jitMs": 17.300000000000001
+      },
+      {
+        "aotBinaryKb": 35.5,
+        "aotMs": 1.1299999999999999,
+        "benchmark": "Recursive fib(35)",
+        "jitMs": 41.810000000000002
+      }
+    ],
+    "version": "0.11.0"
   },
   "engine": {
     "architecture": "Dual-engine native compiler (JIT + True AOT) with shared lexer, parser, AST, and optional static type/ownership checker",
     "components": {
-      "jit": {
-        "name": "Native x86-64 JIT",
-        "description": "Compiles and executes .nva scripts directly to native Linux x86-64 machine code with dual-word tagged values and GC-bypassing freelist slabs for owned pointers.",
-        "page": "https://gtkrshnaaa.github.io/nevaarize/pages/jit.html"
-      },
       "aot": {
-        "name": "True AOT Freestanding ELF64 Compiler",
         "description": "Compiles .nva scripts via `nevaarize build` into compact freestanding static ELF64 binaries with zero embedded engine, zero libc, and an O(1) freelist slab allocator for *T pointers.",
-        "parityTestSuite": "64/64",
-        "page": "https://gtkrshnaaa.github.io/nevaarize/pages/aot.html"
+        "name": "True AOT Freestanding ELF64 Compiler",
+        "page": "https://gtkrshnaaa.github.io/nevaarize/pages/aot.html",
+        "parityTestSuite": "64/64"
       },
       "evalOracle": {
-        "flag": "--eval-oracle",
-        "description": "Reference AST evaluator used to verify semantic parity across JIT and True AOT."
+        "description": "Reference AST evaluator used to verify semantic parity across JIT and True AOT.",
+        "flag": "--eval-oracle"
       },
       "grammarAndTypeChecker": {
-        "flag": "-grammar",
-        "description": "Validates syntax, opt-in static types (type.*), and smart hybrid pointer ownership/borrow rules (mem.*) without executing."
+        "description": "Validates syntax, opt-in static types (type.*), and smart hybrid pointer ownership/borrow rules (mem.*) without executing.",
+        "flag": "-grammar"
+      },
+      "jit": {
+        "description": "Compiles and executes .nva scripts directly to native Linux x86-64 machine code with dual-word tagged values and GC-bypassing freelist slabs for owned pointers.",
+        "name": "Native x86-64 JIT",
+        "page": "https://gtkrshnaaa.github.io/nevaarize/pages/jit.html"
       },
       "lsp": {
         "command": "nevaarize lsp",
         "description": "Built-in Language Server Protocol server sharing identical frontend diagnostics."
       }
     },
-    "runtimeValueModel": {
-      "slotBytes": 16,
-      "layout": "8-byte payload (int64, f64, or heap pointer) + 8-byte type tag",
-      "tags": {
-        "0": "INT",
-        "1": "FLOAT",
-        "2": "BOOL",
-        "3": "NIL",
-        "4": "STRING",
-        "5": "ARRAY",
-        "6": "MAP",
-        "7": "STRUCT",
-        "8": "FUNCTION",
-        "9": "NATIVE",
-        "10": "ASYNC_HANDLE"
-      }
-    },
     "pointerAllocator": {
-      "ownedSyntax": "*T",
       "borrowSyntax": "&T",
-      "strategy": "GC-bypassing freelist slab (16B..4KB in JIT; O(1) freelist slab in True AOT) with deterministic auto-free on scope exit or return.",
       "diagnostics": [
         "mem.useAfterMove",
         "mem.maybeMovedUse",
@@ -108,225 +647,370 @@
         "mem.danglingBorrow",
         "mem.invalidDeref",
         "mem.invalidPtrArith"
-      ]
+      ],
+      "ownedSyntax": "*T",
+      "strategy": "GC-bypassing freelist slab (16B..4KB in JIT; O(1) freelist slab in True AOT) with deterministic auto-free on scope exit or return."
+    },
+    "runtimeValueModel": {
+      "layout": "8-byte payload (int64, f64, or heap pointer) + 8-byte type tag",
+      "slotBytes": 16,
+      "tags": {
+        "0": "INT",
+        "1": "FLOAT",
+        "10": "ASYNC_HANDLE",
+        "2": "BOOL",
+        "3": "NIL",
+        "4": "STRING",
+        "5": "ARRAY",
+        "6": "MAP",
+        "7": "STRUCT",
+        "8": "FUNCTION",
+        "9": "NATIVE"
+      }
     },
     "simd": {
-      "targets": ["AVX2", "AVX-512"],
       "description": "Homogeneous float arrays lower to vector instructions where available.",
-      "page": "https://gtkrshnaaa.github.io/nevaarize/pages/simd.html"
+      "page": "https://gtkrshnaaa.github.io/nevaarize/pages/simd.html",
+      "targets": [
+        "AVX2",
+        "AVX-512"
+      ]
     }
   },
-  "benchmarks": {
-    "version": "0.11.0",
-    "environment": "Linux 6.8.0-155-generic x86-64, 2 vCPU",
-    "note": "Standalone Nevaarize measurements only.",
-    "results": [
-      {
-        "benchmark": "Cold startup (10-run average)",
-        "jitMs": 6.28,
-        "aotMs": 0.50,
-        "aotBinaryKb": 35.4
-      },
-      {
-        "benchmark": "Integer sum loop (10M iterations)",
-        "jitMs": 17.30,
-        "aotMs": 4.72,
-        "aotBinaryKb": 35.5
-      },
-      {
-        "benchmark": "Recursive fib(35)",
-        "jitMs": 41.81,
-        "aotMs": 1.13,
-        "aotBinaryKb": 35.5
-      }
-    ]
+  "engineeringPrinciples": {
+    "builtFromScratch": true,
+    "compilerFlagsSummary": "-std=c++26 -Wall -Wextra -Wpedantic -flto -march=x86-64-v2 -mtune=generic -fno-rtti -fstack-protector-strong -D_FORTIFY_SOURCE=2",
+    "cppStandard": "C++26",
+    "externalDependencies": [],
+    "externalDependencyPolicy": "Strict zero external dependencies. No LLVM, no third-party libraries, and no foreign C-extension ABI or dlopen plugin loader.",
+    "freestandingAotNoLibc": true,
+    "implementationLanguage": "C++",
+    "noCustomWlFlagsPolicy": true,
+    "releaseLinkFlags": "-static -nostartfiles",
+    "standardLibraryOnly": true,
+    "tracksLatestCppStandard": true,
+    "zeroCompilerWarningsGate": true
   },
   "languageSpec": [
     {
       "id": "introduction",
+      "relatedTopics": [
+        "installation",
+        "quickstart",
+        "types",
+        "pointers",
+        "aot",
+        "jit"
+      ],
       "section": "Getting Started",
-      "title": "Introduction",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/",
       "summary": "Overview, positioning, architecture principles, and standalone v0.11.0 benchmarks.",
-      "relatedTopics": ["installation", "quickstart", "types", "pointers", "aot", "jit"]
+      "title": "Introduction",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/"
     },
     {
       "id": "installation",
+      "relatedTopics": [
+        "quickstart",
+        "cli"
+      ],
       "section": "Getting Started",
-      "title": "Installation",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/installation.html",
       "summary": "One-line Linux x86-64 installation and building from source with C++26.",
-      "relatedTopics": ["quickstart", "cli"]
+      "title": "Installation",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/installation.html"
     },
     {
       "id": "quickstart",
+      "relatedTopics": [
+        "basics",
+        "functions",
+        "cli"
+      ],
       "section": "Getting Started",
-      "title": "Quick Start",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/quickstart.html",
       "summary": "First Nevaarize scripts, inline one-liners, and native AOT compilation.",
-      "relatedTopics": ["basics", "functions", "cli"]
+      "title": "Quick Start",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/quickstart.html"
     },
     {
       "id": "basics",
+      "relatedTopics": [
+        "functions",
+        "types",
+        "controlflow",
+        "datastructures"
+      ],
       "section": "Language Guide",
-      "title": "Basics",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/basics.html",
       "summary": "Syntax, comments, no-underscore camelCase naming, literals, hex escapes (\\xNN), triple-quoted/raw/f-strings, operators, and optional typed mode.",
-      "relatedTopics": ["functions", "types", "controlflow", "datastructures"]
+      "title": "Basics",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/basics.html"
     },
     {
       "id": "functions",
+      "relatedTopics": [
+        "types",
+        "async",
+        "controlflow"
+      ],
       "section": "Language Guide",
-      "title": "Functions",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/functions.html",
       "summary": "Function definitions, parameters, recursion, default arguments, arrow lambdas, scope, and built-in functions.",
-      "relatedTopics": ["types", "async", "controlflow"]
+      "title": "Functions",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/functions.html"
     },
     {
       "id": "types",
+      "relatedTopics": [
+        "pointers",
+        "functions",
+        "datastructures",
+        "async",
+        "aot"
+      ],
       "section": "Language Guide",
-      "title": "Static Types",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/types.html",
       "summary": "Opt-in static typing (int, float, bool, string, any, void, array<T>, map<K, V>, task<T>, structs, callables), boundary semantics, and dual-word runtime representation.",
-      "relatedTopics": ["pointers", "functions", "datastructures", "async", "aot"]
+      "title": "Static Types",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/types.html"
     },
     {
       "id": "pointers",
+      "relatedTopics": [
+        "types",
+        "baremetal",
+        "aot",
+        "jit",
+        "datastructures"
+      ],
       "section": "Language Guide",
-      "title": "Smart Hybrid Pointers & Scoped Borrows",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/pointers.html",
       "summary": "Dedicated specification for opt-in owned pointers (*T), scoped borrows (&T), GC-bypassing freelist allocation, deterministic auto-free, and mem.* static ownership diagnostics.",
-      "relatedTopics": ["types", "baremetal", "aot", "jit", "datastructures"]
+      "title": "Smart Hybrid Pointers & Scoped Borrows",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/pointers.html"
     },
     {
       "id": "controlflow",
+      "relatedTopics": [
+        "basics",
+        "functions",
+        "types"
+      ],
       "section": "Language Guide",
-      "title": "Control Flow",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/controlflow.html",
       "summary": "Conditionals (if/elif/else), while and for loops, ternary expressions, chained comparisons, logical operators, and exceptions.",
-      "relatedTopics": ["basics", "functions", "types"]
+      "title": "Control Flow",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/controlflow.html"
     },
     {
       "id": "datastructures",
+      "relatedTopics": [
+        "types",
+        "pointers",
+        "stdlib"
+      ],
       "section": "Language Guide",
-      "title": "Data Structures",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/datastructures.html",
       "summary": "Arrays, maps, structs, slicing, negative indexing, destructuring, spread, in/not in checks, and m.get defaults.",
-      "relatedTopics": ["types", "pointers", "stdlib"]
+      "title": "Data Structures",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/datastructures.html"
     },
     {
       "id": "modules",
+      "relatedTopics": [
+        "stdlib",
+        "baremetal",
+        "ai"
+      ],
       "section": "Language Guide",
-      "title": "Modules",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/modules.html",
       "summary": "Import syntax, 22 built-in native stdlib modules, and local .nva file imports.",
-      "relatedTopics": ["stdlib", "baremetal", "ai"]
+      "title": "Modules",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/modules.html"
     },
     {
       "id": "async",
+      "relatedTopics": [
+        "functions",
+        "types",
+        "jit"
+      ],
       "section": "Language Guide",
-      "title": "Async/Await",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/async.html",
       "summary": "Async functions, await, task<T> handles, worker exception propagation, and memory isolation.",
-      "relatedTopics": ["functions", "types", "jit"]
+      "title": "Async/Await",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/async.html"
     },
     {
       "id": "jit",
+      "relatedTopics": [
+        "aot",
+        "pointers",
+        "simd"
+      ],
       "section": "Advanced",
-      "title": "JIT Compilation",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/jit.html",
       "summary": "Native Linux x86-64 JIT execution, execution modes, semantic parity verification, and code generation safety.",
-      "relatedTopics": ["aot", "pointers", "simd"]
+      "title": "JIT Compilation",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/jit.html"
     },
     {
       "id": "aot",
+      "relatedTopics": [
+        "jit",
+        "types",
+        "pointers",
+        "baremetal"
+      ],
       "section": "Advanced",
-      "title": "AOT Compiler",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/aot.html",
       "summary": "Freestanding static ELF64 compilation via nevaarize build, diagnostics, and 64/64 verified parity coverage.",
-      "relatedTopics": ["jit", "types", "pointers", "baremetal"]
+      "title": "AOT Compiler",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/aot.html"
     },
     {
       "id": "simd",
+      "relatedTopics": [
+        "jit",
+        "aot",
+        "types"
+      ],
       "section": "Advanced",
-      "title": "SIMD & Performance",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/simd.html",
       "summary": "AVX2/AVX-512 detection, vector math helpers, array aggregate methods, and performance notes.",
-      "relatedTopics": ["jit", "aot", "types"]
+      "title": "SIMD & Performance",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/simd.html"
     },
     {
       "id": "stdlib",
+      "relatedTopics": [
+        "modules",
+        "baremetal",
+        "ai"
+      ],
       "section": "Advanced",
-      "title": "Standard Library",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/stdlib.html",
       "summary": "Directory and capability model for all 22 native stdlib modules and global built-ins.",
-      "relatedTopics": ["modules", "baremetal", "ai"]
+      "title": "Standard Library",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/stdlib.html"
     },
     {
       "id": "baremetal",
+      "relatedTopics": [
+        "pointers",
+        "aot",
+        "security"
+      ],
       "section": "Advanced",
-      "title": "Baremetal Stdlib",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/baremetal.html",
       "summary": "Zero-dependency Linux virtual memory, typed raw accessors, epoll/eventfd/timerfd/io_uring, AOT arenas, and W^X executable memory helpers.",
-      "relatedTopics": ["pointers", "aot", "security"]
+      "title": "Baremetal Stdlib",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/baremetal.html"
     },
     {
       "id": "ai",
+      "relatedTopics": [
+        "stdlib",
+        "modules"
+      ],
       "section": "Advanced",
-      "title": "AI Library",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/ai.html",
       "summary": "Built-in stdlib ai model lifecycle and method groups.",
-      "relatedTopics": ["stdlib", "modules"]
+      "title": "AI Library",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/ai.html"
     },
     {
       "id": "cli",
+      "relatedTopics": [
+        "installation",
+        "testing",
+        "troubleshooting"
+      ],
       "section": "Reference",
-      "title": "CLI Reference",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/cli.html",
       "summary": "Flags, execution modes (-e, -c, stdin, -grammar, build), REPL, offline docs --json, LSP, and exit codes.",
-      "relatedTopics": ["installation", "testing", "troubleshooting"]
+      "title": "CLI Reference",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/cli.html"
     },
     {
       "id": "security",
+      "relatedTopics": [
+        "baremetal",
+        "stdlib"
+      ],
       "section": "Reference",
-      "title": "Security & Sandbox",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/security.html",
       "summary": "Capability gating (CAP_FS_READ, CAP_FS_WRITE), W^X enforcement, and sandbox boundaries.",
-      "relatedTopics": ["baremetal", "stdlib"]
+      "title": "Security & Sandbox",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/security.html"
     },
     {
       "id": "testing",
+      "relatedTopics": [
+        "jit",
+        "aot",
+        "cli"
+      ],
       "section": "Reference",
-      "title": "Testing & Verification",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/testing.html",
       "summary": "Parity testing, sanitizers, and verification workflows.",
-      "relatedTopics": ["jit", "aot", "cli"]
+      "title": "Testing & Verification",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/testing.html"
     },
     {
       "id": "troubleshooting",
+      "relatedTopics": [
+        "cli",
+        "testing"
+      ],
       "section": "Reference",
-      "title": "Troubleshooting & FAQ",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/troubleshooting.html",
       "summary": "Common diagnostics, runtime questions, and solutions.",
-      "relatedTopics": ["cli", "testing"]
+      "title": "Troubleshooting & FAQ",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/troubleshooting.html"
     },
     {
       "id": "examples",
+      "relatedTopics": [
+        "quickstart",
+        "pointers",
+        "stdlib"
+      ],
       "section": "Resources",
-      "title": "Examples",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/examples.html",
       "summary": "Curated Nevaarize programs including 120 pointer examples under examples/pointers/.",
-      "relatedTopics": ["quickstart", "pointers", "stdlib"]
+      "title": "Examples",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/examples.html"
     },
     {
       "id": "creator",
+      "relatedTopics": [
+        "introduction"
+      ],
       "section": "Resources",
-      "title": "Creator",
-      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/creator.html",
       "summary": "Profile of Gilang Teja Krishna (@gtkrshnaaa), Creator of Nevaarize and Founder & CEO of PT Mayastra Nawaloka Nusantara.",
-      "relatedTopics": ["introduction"]
+      "title": "Creator",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/creator.html"
     }
   ],
+  "positioning": {
+    "aiAgentFriendly": true,
+    "dualEngineCompiler": true,
+    "highlights": [
+      "Deterministic source-located diagnostics (file:line:col and --json-diagnostics)",
+      "Offline machine-readable manual built into the binary (nevaarize docs --json)",
+      "Atomic surgical file editing via stdlib edit (replaceUnique, replaceBatch, replaceInRange, previewReplace, findLines, diffText)",
+      "Inline scripting via nevaarize -e, nevaarize -c, and stdin heredoc (nevaarize -)",
+      "Clean brace-based syntax with optional static typing and zero breaking changes to dynamic scripts"
+    ],
+    "humanFriendly": true,
+    "oneLinerScripting": true,
+    "singleBinary": true
+  },
+  "project": {
+    "alternateNames": [
+      "Nevaarize Programming Language",
+      "nva"
+    ],
+    "homepage": "https://gtkrshnaaa.github.io/nevaarize/",
+    "installCommand": "curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh | bash",
+    "license": "MIT",
+    "name": "Nevaarize",
+    "releaseTrack": "v0.x",
+    "repository": "https://github.com/gtkrshnaaa/nevaarize",
+    "summary": "A clean, high-performance programming language for Linux x86-64 designed to be both AI-agent friendly and human-friendly, with a dual-engine compiler (native JIT and freestanding static ELF64 AOT), complete one-liner scripting, opt-in static typing, smart hybrid pointers, 22 native stdlib modules, and zero external dependencies.",
+    "targetPlatform": "Linux x86-64 (x86-64-v2 baseline)",
+    "version": "0.11.0",
+    "wiki": "https://github.com/gtkrshnaaa/nevaarize/wiki"
+  },
+  "resources": {
+    "articlesPage": "https://gtkrshnaaa.github.io/nevaarize/pages/articles.html",
+    "creatorPage": "https://gtkrshnaaa.github.io/nevaarize/pages/creator.html",
+    "jsonManifest": "https://gtkrshnaaa.github.io/nevaarize/nevaarize.json",
+    "llmsTxt": "https://gtkrshnaaa.github.io/nevaarize/llms.txt",
+    "robotsTxt": "https://gtkrshnaaa.github.io/nevaarize/robots.txt",
+    "sitemapXml": "https://gtkrshnaaa.github.io/nevaarize/sitemap.xml"
+  },
+  "schemaVersion": "1.0.0",
   "stdlibModules": [
     "ai",
     "baremetal",
@@ -351,69 +1035,5 @@
     "time",
     "websocket"
   ],
-  "resources": {
-    "jsonManifest": "https://gtkrshnaaa.github.io/nevaarize/nevaarize.json",
-    "llmsTxt": "https://gtkrshnaaa.github.io/nevaarize/llms.txt",
-    "sitemapXml": "https://gtkrshnaaa.github.io/nevaarize/sitemap.xml",
-    "robotsTxt": "https://gtkrshnaaa.github.io/nevaarize/robots.txt",
-    "creatorPage": "https://gtkrshnaaa.github.io/nevaarize/pages/creator.html",
-    "articlesPage": "https://gtkrshnaaa.github.io/nevaarize/pages/articles.html"
-  },
-  "articlesCount": 52,
-  "articlesIndex": "https://gtkrshnaaa.github.io/nevaarize/pages/articles.html",
-  "articles": [
-    {"slug": "ai-agent-and-human-friendly-language", "category": "AI Agents & Automation", "title": "Why Nevaarize Is Built for Both AI Agents and Humans", "description": "How Nevaarize combines concise human-readable syntax with deterministic diagnostics, offline JSON docs, and zero-dependency native speed.", "wordCount": 1418, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/ai-agent-and-human-friendly-language.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "fast-linux-one-liners-with-nevaarize-e", "category": "AI Agents & Automation", "title": "Using nevaarize -e for Fast Linux x86-64 One-Liners", "description": "Replace brittle multi-tool shell chains with single-command native Nevaarize one-liners using -e, -c, and stdin heredocs.", "wordCount": 1396, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/fast-linux-one-liners-with-nevaarize-e.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "offline-docs-json-for-agents", "category": "AI Agents & Automation", "title": "Reading Machine-Readable Manuals Offline with nevaarize docs --json", "description": "Query any language specification page or stdlib module signature straight from the Nevaarize binary in structured JSON.", "wordCount": 1386, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/offline-docs-json-for-agents.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "atomic-file-editing-stdlib-edit", "category": "AI Agents & Automation", "title": "Atomic Surgical File Editing with stdlib edit", "description": "Perform safe, fsync-backed source modifications using replaceUnique, replaceBatch, replaceInRange, previewReplace, and diffText.", "wordCount": 1383, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/atomic-file-editing-stdlib-edit.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "deterministic-json-diagnostics-loops", "category": "AI Agents & Automation", "title": "Deterministic --json-diagnostics for Automated Self-Repair Loops", "description": "Parse structured syntax, type.*, and mem.* errors programmatically to close the edit-check-fix feedback loop cleanly.", "wordCount": 1367, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/deterministic-json-diagnostics-loops.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "stdin-lines-streaming-pipelines", "category": "AI Agents & Automation", "title": "Streaming and Transforming Stdin Pipelines with stdinLines()", "description": "Process CRLF and LF text streams cleanly from Unix pipes in both JIT execution and freestanding AOT binaries.", "wordCount": 1387, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/stdin-lines-streaming-pipelines.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "subprocess-automation-stdlib-system", "category": "AI Agents & Automation", "title": "Subprocess Automation with Default 30-Second Timeouts in stdlib system", "description": "Run external commands safely with built-in capture, exit status reporting, and default 30000 ms timeout guards.", "wordCount": 1383, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/subprocess-automation-stdlib-system.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "local-workflows-task-and-orchestrator", "category": "AI Agents & Automation", "title": "Building Local Multi-Step Workflows with stdlib task and stdlib orchestrator", "description": "Coordinate structured local steps, task metadata, and deterministic execution using built-in Nevaarize stdlib modules.", "wordCount": 1372, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/local-workflows-task-and-orchestrator.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "dual-engine-jit-and-aot-compiler", "category": "Dual-Engine Compiler", "title": "Inside Nevaarize's Dual-Engine Compiler: Native JIT and Freestanding AOT", "description": "How one frontend powers instant Linux x86-64 JIT execution and tiny standalone static ELF64 binaries via nevaarize build.", "wordCount": 1385, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/dual-engine-jit-and-aot-compiler.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "built-from-scratch-pure-cpp26", "category": "Dual-Engine Compiler", "title": "Building a Programming Language from Scratch in Pure C++26 with Zero Dependencies", "description": "Why Nevaarize targets the latest C++ standard (C++26) using only the C++ standard library across compiler, JIT, AOT, and stdlib.", "wordCount": 1381, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/built-from-scratch-pure-cpp26.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "why-no-llvm-zero-external-deps", "category": "Dual-Engine Compiler", "title": "Why Nevaarize Ships No LLVM and No Third-Party Packages", "description": "The engineering tradeoffs behind direct x86-64 code generation, zero external dependencies, and fast auditable builds.", "wordCount": 1374, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/why-no-llvm-zero-external-deps.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "freestanding-static-elf64-binaries", "category": "Dual-Engine Compiler", "title": "Freestanding Static ELF64 Binaries Explained: Zero Libc and 35 KB Startup", "description": "How nevaarize build writes compact Linux x86-64 executables that invoke kernel syscalls directly with sub-millisecond startup.", "wordCount": 1376, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/freestanding-static-elf64-binaries.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "dual-word-16-byte-value-model", "category": "Dual-Engine Compiler", "title": "Understanding the 16-Byte Dual-Word Runtime Value Representation", "description": "How Nevaarize lays out every JIT slot with an 8-byte payload and an 8-byte type tag for predictable performance.", "wordCount": 1380, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/dual-word-16-byte-value-model.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "semantic-parity-eval-oracle-64-tests", "category": "Dual-Engine Compiler", "title": "Semantic Parity Verification with --eval-oracle and 64/64 AOT Tests", "description": "How Nevaarize verifies identical runtime semantics across the reference evaluator, native JIT, and True AOT backend.", "wordCount": 1391, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/semantic-parity-eval-oracle-64-tests.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "builtin-lsp-shared-diagnostics", "category": "Dual-Engine Compiler", "title": "Built-in Language Server Protocol (nevaarize lsp) with Shared Diagnostics", "description": "Get real-time grammar, static type, and pointer ownership diagnostics in any LSP-capable editor directly from the main binary.", "wordCount": 1363, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/builtin-lsp-shared-diagnostics.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "standalone-benchmarks-v0110", "category": "Dual-Engine Compiler", "title": "Measuring Standalone Performance: Nevaarize v0.11.0 JIT and AOT Numbers", "description": "Measured standalone execution times and binary sizes for Nevaarize v0.11.0 on Linux 6.8 x86-64 (2 vCPU).", "wordCount": 1413, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/standalone-benchmarks-v0110.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "getting-started-smart-hybrid-pointers", "category": "Pointers & Memory", "title": "Getting Started with Smart Hybrid Pointers (*T) in Nevaarize", "description": "Opt into C-familiar pointer syntax (*T and &T) backed by GC-bypassing freelist allocation and deterministic auto-free.", "wordCount": 1389, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/getting-started-smart-hybrid-pointers.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "safe-in-place-mutation-scoped-borrows", "category": "Pointers & Memory", "title": "Safe In-Place Mutation Using Scoped Borrows (&T)", "description": "Pass references into helper functions with &T to mutate values directly without transferring ownership or allocating copies.", "wordCount": 1396, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/safe-in-place-mutation-scoped-borrows.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "gc-bypassing-freelist-slabs", "category": "Pointers & Memory", "title": "How GC-Bypassing Freelist Slabs Eliminate Collector Overhead", "description": "Inside the 16B..4KB JIT freelist slab and O(1) AOT freelist slab that back non-struct owned pointer cells.", "wordCount": 1403, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/gc-bypassing-freelist-slabs.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "preventing-use-after-move-bugs", "category": "Pointers & Memory", "title": "Preventing Use-After-Move Bugs with Static mem.useAfterMove Checks", "description": "How Nevaarize tracks owned pointer transfers across assignments and calls to stop use-after-move faults before execution.", "wordCount": 1383, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/preventing-use-after-move-bugs.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "branch-aware-move-analysis", "category": "Pointers & Memory", "title": "Understanding Branch-Aware Move Analysis (mem.maybeMovedUse)", "description": "Why moving an owned pointer on only one branch of an if/elif/else statement is flagged statically as maybe-moved.", "wordCount": 1385, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/branch-aware-move-analysis.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "move-in-loop-rejection", "category": "Pointers & Memory", "title": "Why Moving Owned Pointers Inside Loops Is Rejected (mem.moveInLoop)", "description": "Avoid consuming an outer owned pointer across multiple loop iterations by borrowing with &T or allocating per iteration.", "wordCount": 1417, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/move-in-loop-rejection.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "stopping-dangling-borrows", "category": "Pointers & Memory", "title": "Stopping Dangling References Before Execution with mem.danglingBorrow", "description": "How Nevaarize prevents returning addresses of local variables or letting scoped borrows outlive their targets.", "wordCount": 1374, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/stopping-dangling-borrows.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "single-cell-pointers-vs-baremetal-regions", "category": "Pointers & Memory", "title": "Choosing Between Single-Cell Pointers (*T) and Raw baremetal Regions", "description": "When to use typed owned pointers (*T) versus contiguous virtual memory pages in stdlib baremetal.", "wordCount": 1392, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/single-cell-pointers-vs-baremetal-regions.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "virtual-memory-stdlib-baremetal", "category": "Baremetal & Security", "title": "Direct Virtual Memory Allocation on Linux with stdlib baremetal", "description": "Allocate, protect, advise, and release Linux virtual memory pages directly from pure Nevaarize without C extensions.", "wordCount": 1354, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/virtual-memory-stdlib-baremetal.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "wx-executable-memory-helpers", "category": "Baremetal & Security", "title": "W^X Executable Memory Helpers: mmapExec, protectRx, and callFn0", "description": "Generate, seal as read-execute, invoke, and release native x86-64 code buffers safely inside pure Nevaarize.", "wordCount": 1359, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/wx-executable-memory-helpers.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "hex-literals-and-xnn-byte-escapes", "category": "Baremetal & Security", "title": "Encoding Raw Machine Code with Hex Literals and \\xNN Byte Escapes", "description": "Write exact binary protocols, ELF magic checks, and x86-64 instruction streams cleanly in Nevaarize strings.", "wordCount": 1361, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/hex-literals-and-xnn-byte-escapes.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "event-driven-linux-io-epoll", "category": "Baremetal & Security", "title": "Event-Driven Linux I/O Using epoll, eventfd, and timerfd", "description": "Build responsive, low-overhead Linux event loops in pure Nevaarize using native kernel event descriptors.", "wordCount": 1338, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/event-driven-linux-io-epoll.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "zero-copy-sendfile-and-splice", "category": "Baremetal & Security", "title": "Zero-Copy Transfers with sendfile, splice, and Typed Raw Accessors", "description": "Move bytes between file descriptors and page-aligned buffers without unnecessary user-space copying.", "wordCount": 1349, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/zero-copy-sendfile-and-splice.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "o1-arena-marks-aot-binaries", "category": "Baremetal & Security", "title": "O(1) Arena Marks and Resets in Freestanding AOT Binaries", "description": "Reclaim temporary per-request allocations in constant time with arenaMark() and arenaReset(mark).", "wordCount": 1344, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/o1-arena-marks-aot-binaries.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "capability-gated-sandboxing", "category": "Baremetal & Security", "title": "Capability-Gated Sandboxing with CAP_FS_READ and CAP_FS_WRITE", "description": "Understand how Nevaarize restricts privileged and mutating operations cleanly at the runtime boundary.", "wordCount": 1321, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/capability-gated-sandboxing.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "crypto-hashing-stdlib-crypto", "category": "Baremetal & Security", "title": "Cryptographic Primitives and Secure Hashing with stdlib crypto", "description": "Generate digests and secure random tokens directly inside pure Nevaarize scripts without calling OpenSSL CLI tools.", "wordCount": 1325, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/crypto-hashing-stdlib-crypto.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "functional-first-typed-style", "category": "Language Ergonomics", "title": "Writing Clean Functional-First Typed Nevaarize with main(): void", "description": "Follow the idiomatic Nevaarize style: camelCase identifiers without underscores, typed helpers, and an explicit main() entry point.", "wordCount": 1374, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/functional-first-typed-style.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "opt-in-static-typing-gradual-migration", "category": "Language Ergonomics", "title": "Opt-In Static Typing: Gradual Migration from Dynamic Scripts to int and float", "description": "Start quickly with dynamic variables and tighten hot paths with lowercase static annotations whenever you want guarantees or speed.", "wordCount": 1386, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/opt-in-static-typing-gradual-migration.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "multiline-raw-and-fstrings", "category": "Language Ergonomics", "title": "Multiline Triple-Quoted, Raw r-Strings, and f-Strings in Practice", "description": "Write clean embedded JSON, regex patterns, SQL templates, and interpolated output without manual backslash escaping.", "wordCount": 1351, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/multiline-raw-and-fstrings.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "slicing-negative-indexing-in-checks", "category": "Language Ergonomics", "title": "Slicing, Negative Indexing, and in/not in Membership Checks", "description": "Inspect strings and arrays concisely with negative offsets, slice ranges, and readable membership tests.", "wordCount": 1364, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/slicing-negative-indexing-in-checks.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "destructuring-spread-and-map-get", "category": "Language Ergonomics", "title": "Destructuring, Spread Operators, and Safe Map Lookups with m.get", "description": "Unpack sequences and compose arrays or maps cleanly while avoiding missing-key crashes with default values.", "wordCount": 1353, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/destructuring-spread-and-map-get.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "default-params-and-arrow-lambdas", "category": "Language Ergonomics", "title": "Default Function Parameters and Concise Arrow Lambdas (x => expr)", "description": "Build flexible helpers with default arguments and transform collections cleanly using map and filter.", "wordCount": 1373, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/default-params-and-arrow-lambdas.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "ternary-chained-comparisons-compound-ops", "category": "Language Ergonomics", "title": "Ternary Expressions, Chained Comparisons, and Compound Assignments", "description": "Express bounds checks, inline selection, and numeric updates concisely without losing static type safety.", "wordCount": 1344, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/ternary-chained-comparisons-compound-ops.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "typed-structs-arrays-and-maps", "category": "Language Ergonomics", "title": "Working with Structs, Generic Arrays, and Maps Under Strict Type Checking", "description": "Model structured records with PascalCase structs, array<T>, and map<K, V> validated at compile time.", "wordCount": 1366, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/typed-structs-arrays-and-maps.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "strict-rfc8259-json-stdlib", "category": "Standard Library", "title": "Strict RFC 8259 JSON Parsing, JSON Pointer, and Merge Patch with stdlib json", "description": "Parse, validate, query with RFC 6901 pointers, merge-patch with RFC 7396, and stream JSON natively.", "wordCount": 1353, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/strict-rfc8259-json-stdlib.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "regex-extraction-stdlib-regex", "category": "Standard Library", "title": "Pattern Matching and Structured Text Extraction with stdlib regex", "description": "Combine raw r-strings with native regular expressions to parse logs, configs, and structured CLI output.", "wordCount": 1326, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/regex-extraction-stdlib-regex.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "csv-processing-stdlib-csv", "category": "Standard Library", "title": "High-Throughput CSV Processing Pipelines with stdlib csv", "description": "Read, validate, transform, and emit structured CSV datasets directly in pure Nevaarize.", "wordCount": 1323, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/csv-processing-stdlib-csv.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "http-and-net-services", "category": "Standard Library", "title": "Building HTTP Clients and Lightweight Services with stdlib http and stdlib net", "description": "Perform network requests and socket communication cleanly using Nevaarize's native networking modules.", "wordCount": 1347, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/http-and-net-services.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "websocket-and-lock-concurrency", "category": "Standard Library", "title": "Real-Time Messaging with stdlib websocket and Concurrency with stdlib lock", "description": "Coordinate bidirectional WebSocket streams alongside explicit locking primitives built into the runtime.", "wordCount": 1331, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/websocket-and-lock-concurrency.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "binary-framing-buffer-and-string", "category": "Standard Library", "title": "Binary Framing and Zero-Copy Views with stdlib buffer and stdlib string", "description": "Assemble compact binary packets and slice strings efficiently for protocol encoders and CLI formatters.", "wordCount": 1341, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/binary-framing-buffer-and-string.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "simd-avx2-avx512-float-arrays", "category": "Performance & Testing", "title": "AVX2 and AVX-512 Vectorization for Homogeneous Float Arrays", "description": "How Nevaarize accelerates numeric array computations using native x86-64 SIMD instructions where supported.", "wordCount": 1320, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/simd-avx2-avx512-float-arrays.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "low-latency-cli-tools-nevaarize-build", "category": "Performance & Testing", "title": "Designing Low-Latency CLI Tools with nevaarize build", "description": "Turn everyday .nva automation scripts into standalone 35 KB static ELF64 executables with sub-millisecond startup.", "wordCount": 1326, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/low-latency-cli-tools-nevaarize-build.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "async-await-isolated-workers", "category": "Performance & Testing", "title": "Async/Await and Isolated Worker Tasks (task<T>)", "description": "Launch typed asynchronous tasks, await results safely, and propagate worker exceptions cleanly.", "wordCount": 1318, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/async-await-isolated-workers.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "builtin-ai-model-workflows", "category": "Performance & Testing", "title": "Running Built-In AI Model Workflows with stdlib ai", "description": "Explore Nevaarize's native stdlib ai module for integrated model lifecycle operations in pure .nva.", "wordCount": 1317, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/builtin-ai-model-workflows.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "debugging-with-nevaarize-grammar", "category": "Performance & Testing", "title": "Debugging Grammar, Type, and Ownership Errors with nevaarize -grammar", "description": "Validate syntax, static types, and smart hybrid pointer rules in milliseconds without executing side effects.", "wordCount": 1322, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/debugging-with-nevaarize-grammar.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"},
-    {"slug": "verifying-production-scripts-sanitizers", "category": "Performance & Testing", "title": "Verifying Production Scripts with Sanitizers, Parity Tests, and Zero-Warning Builds", "description": "How Nevaarize combines ASAN/UBSAN/TSAN targets, 64/64 AOT parity tests, and -Wall -Wextra -Wpedantic gates.", "wordCount": 1333, "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/verifying-production-scripts-sanitizers.html", "author": "Gilang Teja Krishna", "authorGithub": "https://github.com/gtkrshnaaa", "publishedAt": "2026-12-31"}
-]
+  "updatedAt": "2026-12-31"
 }
-
