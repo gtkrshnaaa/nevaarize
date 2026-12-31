@@ -34,4 +34,3 @@ Deliver full Python-level daily Linux x86-64 scripting ergonomics inside the sin
 - Full documentation sync (`README.md`, `docs/index.html`, `docs/spec/*`, `docs/pages/*`, `core/src/docs_*.cpp`).
 - Plain `make CXX=clang++-19 -j$(nproc) release` builds with **`ZERO WARNINGS`** and `[PASS] dependency policy`.
 - Version bumped to `v0.11.0`, tagged from `main`, GitHub Release published, live `curl -fsSL` verified with **`ZERO WARNINGS`**, installed globally to `/usr/local/bin/nevaarize`.
-- `agenticway` updated across all harnesses (`en/` & `id_en/`), pushed to `origin/devv` & `origin/main`, and `id_en` synced for Antigravity & OpenCode.
