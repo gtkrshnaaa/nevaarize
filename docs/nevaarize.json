@@ -614,6 +614,8 @@
   "brandAssets": {
     "faviconSvg": "https://www.nevaarize.com/assets/img/nva-favicon.svg",
     "mascotCrownJpg": "https://www.nevaarize.com/assets/img/nevaarize-crown-mascot.jpg",
+    "mascotCrownPearlSvg": "https://www.nevaarize.com/assets/img/nevaarize-crown-mascot.svg",
+    "mascotCrownTransparentPng": "https://www.nevaarize.com/assets/img/nevaarize-crown-transparent.png",
     "palette": [
       "#FFFFFF",
       "#FFF5F8",

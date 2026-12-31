@@ -1,20 +1,37 @@
 <svg width="256" height="256" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="NVA">
   <defs>
-    <linearGradient id="pearl" x1="0%" y1="0%" x2="100%" y2="100%">
+    <!-- Pearl Gradient: exact match with nvatextlogo.svg -->
+    <linearGradient id="pearl" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="22%" stop-color="#FFF5F8" />
-      <stop offset="44%" stop-color="#F0F9FF" />
-      <stop offset="66%" stop-color="#F2FFF9" />
-      <stop offset="84%" stop-color="#FFFBF0" />
+      <stop offset="20%" stop-color="#FFF5F8" />
+      <stop offset="40%" stop-color="#F0F9FF" />
+      <stop offset="60%" stop-color="#F2FFF9" />
+      <stop offset="80%" stop-color="#FFFBF0" />
       <stop offset="100%" stop-color="#F8F8F8" />
     </linearGradient>
     <linearGradient id="luster" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.7" />
       <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.0" />
-      <stop offset="100%" stop-color="#000000" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.05" />
     </linearGradient>
   </defs>
+
+  <style>
+    @font-face {
+      font-family: 'Unbounded';
+      font-style: normal;
+      font-weight: 900;
+      src: local('Unbounded Black'), local('Unbounded-Black'), url(https://fonts.gstatic.com/s/unbounded/v3/9oUn730S6H7FSA_YmC_lXf6fPqC4yNSc.woff2) format('woff2');
+    }
+    .nva-text {
+      font-family: 'Unbounded', 'Inter', 'Segoe UI', system-ui, sans-serif;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+  </style>
+
   <rect x="0" y="0" width="256" height="256" fill="url(#pearl)" />
   <rect x="0" y="0" width="256" height="256" fill="url(#luster)" />
-  <text x="128" y="136" text-anchor="middle" dominant-baseline="middle" fill="#2b2d30" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="88" font-weight="800" letter-spacing="-2">NVA</text>
+  <text x="50%" y="53%" text-anchor="middle" dominant-baseline="middle" font-size="60" fill="#2b2d30" class="nva-text">NVA</text>
 </svg>
