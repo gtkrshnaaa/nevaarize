@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Nevaarize - Clean, AI-Agent Friendly Programming Language with JIT &amp; AOT</title>
     <meta name="description" content="Nevaarize is a simple, clean, high-performance programming language built for AI agents and humans on Linux x86-64. It features a dual-engine compiler (native JIT and freestanding ELF64 AOT), complete one-liner scripting, opt-in static typing, smart hybrid pointers, 22 native stdlib modules, and zero external dependencies.">
-    <meta name="keywords" content="AI agent programming language, agent friendly programming language, human friendly high performance language, Nevaarize, dual engine compiler, JIT and AOT compiler, Linux x86-64 one-liner scripting, replace Python bash scripting, ELF64 AOT, smart hybrid pointers, zero dependencies, built from scratch C++26, latest C++ standard, pure C++ stdlib, no LLVM">
+    <meta name="keywords" content="AI agent programming language, agent friendly programming language, human friendly high performance language, Nevaarize, dual engine compiler, JIT and AOT compiler, Linux x86-64 one-liner scripting, replace Python bash scripting, Nevaarize vs Python benchmark, ELF64 AOT, smart hybrid pointers, zero dependencies, built from scratch C++26, latest C++ standard, pure C++ stdlib, no LLVM, Gilang Teja Krishna, PT Mayastra Nawaloka Nusantara">
+    <meta name="author" content="Gilang Teja Krishna">
     <meta name="theme-color" content="#0a0a0a">
     <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/">
     <link rel="alternate" type="text/plain" title="LLMs manifest" href="https://gtkrshnaaa.github.io/nevaarize/llms.txt">
@@ -38,6 +39,21 @@
       "softwareVersion": "0.11.0",
       "license": "https://opensource.org/licenses/MIT",
       "codeRepository": "https://github.com/gtkrshnaaa/nevaarize",
+      "author": {
+        "@type": "Person",
+        "name": "Gilang Teja Krishna",
+        "alternateName": "gtkrshnaaa",
+        "jobTitle": "Founder and CEO",
+        "url": "https://gtkrshnaaa.github.io/nevaarize/pages/creator.html",
+        "sameAs": [
+          "https://github.com/gtkrshnaaa"
+        ],
+        "worksFor": {
+          "@type": "Organization",
+          "name": "PT Mayastra Nawaloka Nusantara",
+          "url": "https://www.mayastranawaloka.com"
+        }
+      },
       "sameAs": [
         "https://github.com/gtkrshnaaa/nevaarize/wiki"
       ]
@@ -75,6 +91,22 @@
           "acceptedAnswer": {
             "@type": "Answer",
             "text": "Yes. Nevaarize supports opt-in smart hybrid pointers (*T) and scoped borrows (&T) with GC-bypassing freelist allocation, deterministic auto-free, static ownership checks, hexadecimal literals (0x...), and W^X executable memory helpers in stdlib baremetal."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How fast is Nevaarize compared to Python 3 on Linux x86-64?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "On Linux 6.8 x86-64 (Nevaarize v0.11.0 vs Python 3.12.3, checksum-verified), Nevaarize achieves 0.50 ms cold startup in True AOT (220x faster than Python's 110.03 ms) and 6.28 ms in JIT (17.5x faster). On a 10M integer sum loop, AOT finishes in 4.72 ms (357x faster than Python's 1,686.81 ms) and JIT in 17.30 ms (97.5x faster). On recursive fib(35), AOT finishes in 1.13 ms and JIT in 41.81 ms vs Python's 2,106.69 ms, with static ELF64 binaries around 35 KB."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Who created Nevaarize?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Nevaarize was created by Gilang Teja Krishna (GitHub: @gtkrshnaaa), Founder and CEO of PT Mayastra Nawaloka Nusantara (https://www.mayastranawaloka.com)."
           }
         },
         {
@@ -181,6 +213,7 @@
                     <div class="nav-section-title">Resources</div>
                     <ul class="nav-list">
                     <li><a href="pages/examples.html" class="nav-link">Examples</a></li>
+                    <li><a href="pages/creator.html" class="nav-link">Creator</a></li>
                     <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="nav-link nav-link-external" target="_blank" rel="noopener"><span>Documentation Wiki</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a></li>
                     <li><a href="https://github.com/gtkrshnaaa/nevaarize" class="nav-link nav-link-external" target="_blank" rel="noopener"><span>GitHub</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a></li>
                     </ul>
@@ -384,7 +417,7 @@ main()</code></pre>
 nevaarize build app.nva -o app
 ./app
 
-# Browse topics, aliases, and all 20 stdlib module references (or --json)
+# Browse topics, aliases, and all 22 stdlib module references (or --json)
 nevaarize docs
 nevaarize docs aot --json
 nevaarize docs module baremetal
@@ -395,68 +428,51 @@ nevaarize --verify-jit examples/basics.nva</code></pre>
 
                 <hr>
 
-                <h2>Performance</h2>
-                <p><em>Benchmarks executed in an isolated Ubuntu 26.04.1 LTS Docker sandbox: Intel Core Ultra 5 115U | 15 GB RAM | CPU 0 pinned and warmed before every run. Published results use strict sequential IEEE-754 defaults; opt-in reassociation remains available through <code>NEVAARIZE_FLOAT_REASSOC=1</code>.</em></p>
-                <p><a href="https://github.com/gtkrshnaaa/nevaarize/blob/main/languagebench/battle_report_strict.txt" target="_blank">View Strict-Default Benchmark Report</a> | <a href="https://github.com/gtkrshnaaa/nevaarize/blob/main/languagebench/battle_report.txt" target="_blank">View Opt-In Reassociation Report</a></p>
+                <h2>Performance (v0.11.0 vs Python 3.12.3)</h2>
+                <p><em>Measured on Linux 6.8.0-155-generic x86-64 (2 vCPU) using the installed <code>/usr/local/bin/nevaarize</code> (<code>v0.11.0</code>) and <code>Python 3.12.3</code>. All workload outputs matched exactly.</em></p>
 
                 <div class="table-wrapper"><table>
                     <thead>
                         <tr>
-                            <th>Benchmark</th>
-                            <th>Strict-Default Performance</th>
-                            <th>Notes</th>
+                            <th>Workload</th>
+                            <th>Python 3.12.3</th>
+                            <th>Nevaarize JIT</th>
+                            <th>Nevaarize AOT</th>
+                            <th>AOT Binary</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr>
-                            <td>Integer Add</td>
-                            <td>16,294M ops/sec</td>
-                            <td>1.03x over Zig in the same run (checksummed)</td>
+                            <td>Cold startup (10-run avg)</td>
+                            <td>110.03 ms</td>
+                            <td>6.28 ms (17.5x)</td>
+                            <td><strong>0.50 ms (220x)</strong></td>
+                            <td>35.4 KB</td>
                         </tr>
                         <tr>
-                            <td>Double Arith</td>
-                            <td>2,088M ops/sec</td>
-                            <td>Strict sequential IEEE-754; 15,258M with opt-in reassociation</td>
+                            <td>Integer sum loop (10M)</td>
+                            <td>1,686.81 ms</td>
+                            <td>17.30 ms (97.5x)</td>
+                            <td><strong>4.72 ms (357x)</strong></td>
+                            <td>35.5 KB</td>
                         </tr>
                         <tr>
-                            <td>String Concat</td>
-                            <td>2,912M ops/sec</td>
-                            <td>1.76x over Zig in the same run (length-checked)</td>
-                        </tr>
-                        <tr>
-                            <td>Array Push</td>
-                            <td>826M ops/sec</td>
-                            <td>1.85x over Zig in the same run (checked length and last value)</td>
-                        </tr>
-                        <tr>
-                            <td>Struct Access</td>
-                            <td>4,072M ops/sec</td>
-                            <td>1.95x over Zig in the same run (checksummed accumulator)</td>
-                        </tr>
-                        <tr>
-                            <td>Peak Memory Usage</td>
-                            <td>7.47 MB</td>
-                            <td>Lowest overall, 532 KB below Zig in the same run</td>
+                            <td>Recursive <code>fib(35)</code></td>
+                            <td>2,106.69 ms</td>
+                            <td>41.81 ms (50.4x)</td>
+                            <td><strong>1.13 ms (1,864x)</strong></td>
+                            <td>35.5 KB</td>
                         </tr>
                     </tbody>
                 </table></div>
 
-                <p>See the <a href="pages/testing.html">Testing &amp; Verification</a> page for the ten-category checksum-verified benchmark contract and reproduction commands.</p>
-                <nav class="page-nav">
-<span></span>
-                    <a href="pages/installation.html" class="page-nav-link">
-                        <div>
-                            <span class="page-nav-label">Next Chapter</span>
-                            <span class="page-nav-title">Installation &gt;</span>
-                        </div>
-                    </a>
-                </nav>
+                <p>See the <a href="pages/testing.html">Testing &amp; Verification</a> page for the broader benchmark contract and reproduction commands.</p>
                 <footer class="footer">
-                    <span>Nevaarize Documentation</span>
+                    <span>Nevaarize by <a href="pages/creator.html">Gilang Teja Krishna</a></span>
                     <span>MIT License</span>
                     <span class="footer-links">
                         <a href="https://github.com/gtkrshnaaa/nevaarize">GitHub</a>
-                        <a href="https://github.com/gtkrshnaaa/nevaarize/wiki">Wiki</a>
+                        <a href="https://www.mayastranawaloka.com" target="_blank" rel="noopener">Mayastra</a>
                     </span>
                 </footer>
             </article>
