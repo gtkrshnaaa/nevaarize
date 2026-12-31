@@ -199,7 +199,13 @@ Value Evaluator::invokeFunction(const FunctionDef& fn, const std::vector<Value>&
     callDepth++;
     auto localEnv = std::make_shared<Environment>(fn.closure ? fn.closure : context.globalEnv);
     for (size_t i = 0; i < fn.params.size(); ++i) {
-        localEnv->define(fn.params[i], i < args.size() ? args[i] : Value::nil());
+        if (i < args.size()) {
+            localEnv->define(fn.params[i], args[i]);
+        } else if (i < fn.defaultArgs.size() && fn.defaultArgs[i] != INVALID_NODE && fn.moduleAST) {
+            localEnv->define(fn.params[i], evaluateExpression(*fn.moduleAST, fn.defaultArgs[i], localEnv));
+        } else {
+            localEnv->define(fn.params[i], Value::nil());
+        }
     }
 
     EvalFrame callFrame;
@@ -559,6 +565,46 @@ Value Evaluator::evalCoreMemberCall(const std::string& memberName, const Value& 
     if (memberName == "has" && target.isMap() && target.mapVal) {
         if (args.empty()) return Value::fromInt(0);
         return Value::fromInt(target.mapVal->entries.count(args[0]) ? 1 : 0);
+    }
+    if (memberName == "contains" && target.isMap() && target.mapVal) {
+        if (args.empty()) return Value::fromInt(0);
+        return Value::fromInt(target.mapVal->entries.count(args[0]) ? 1 : 0);
+    }
+    if (memberName == "contains" && target.isArray() && target.arrayVal) {
+        if (args.empty()) return Value::fromInt(0);
+        for (const auto& item : *target.arrayVal) {
+            if (item == args[0]) return Value::fromInt(1);
+        }
+        return Value::fromInt(0);
+    }
+    if (memberName == "get" && target.isMap() && target.mapVal) {
+        if (args.empty()) return Value::nil();
+        auto it = target.mapVal->entries.find(args[0]);
+        if (it != target.mapVal->entries.end()) return it->second;
+        return args.size() > 1 ? args[1] : Value::nil();
+    }
+    if (memberName == "map" && target.isArray() && target.arrayVal) {
+        if (args.empty() || !args[0].isFunction() || !args[0].funcVal) {
+            throw RuntimeError("array.map requires a function argument");
+        }
+        std::vector<Value> out;
+        out.reserve(target.arrayVal->size());
+        for (const auto& item : *target.arrayVal) {
+            std::vector<Value> cArgs = {item};
+            out.push_back(invokeFunction(*args[0].funcVal, cArgs));
+        }
+        return Value::fromArray(std::move(out));
+    }
+    if (memberName == "filter" && target.isArray() && target.arrayVal) {
+        if (args.empty() || !args[0].isFunction() || !args[0].funcVal) {
+            throw RuntimeError("array.filter requires a function argument");
+        }
+        std::vector<Value> out;
+        for (const auto& item : *target.arrayVal) {
+            std::vector<Value> cArgs = {item};
+            if (invokeFunction(*args[0].funcVal, cArgs).isTruthy()) out.push_back(item);
+        }
+        return Value::fromArray(std::move(out));
     }
     if (memberName == "remove" && target.isMap() && target.mapVal) {
         if (args.empty()) return Value::fromInt(0);

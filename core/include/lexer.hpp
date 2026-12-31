@@ -75,8 +75,8 @@ private:
     // Scanning helpers
     void skipWhitespace();
     void skipLineComment();
-    Token scanString();
-    Token scanTripleString(bool isRaw);
+    Token scanString(char quote = '"', bool isRaw = false, bool isFString = false);
+    Token scanTripleString(bool isRaw, char quote = '"', bool isFString = false);
     Token scanNumber();
     Token scanIdentifier();
 

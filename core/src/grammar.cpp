@@ -386,6 +386,7 @@ void GrammarChecker::markVariableRead(const std::string& name) {
 // ============================================================================
 
 bool GrammarChecker::isLowerCamelCase(const std::string& name) const {
+    if (name.empty() || static_cast<unsigned char>(name[0]) < 0x20) return true;
     if (name.empty()) return true;
     // First character must be lowercase letter
     if (name[0] < 'a' || name[0] > 'z') return false;
@@ -452,8 +453,8 @@ void GrammarChecker::passNaming(const AST& ast, NodeIndex idx) {
             break;
 
         case NodeType::VAR_ASSIGN:
-            // Variable names must be camelCase
-            if (!node.name.empty() && !isLowerCamelCase(node.name)) {
+            // Variable names must be camelCase (skip compiler-synthesized '\x01' temps)
+            if (!node.name.empty() && static_cast<unsigned char>(node.name[0]) >= 0x20 && !isLowerCamelCase(node.name)) {
                 // Allow single uppercase letters (common in math: A, B, C, M, N)
                 if (node.name.length() > 1) {
                     addDiag(DiagLevel::WARNING, node.line, node.column,

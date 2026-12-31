@@ -26,6 +26,7 @@ enum class TokenType : uint8_t {
     INTEGER,
     FLOAT,
     STRING,
+    FSTRING,
     TRUE,
     FALSE,
 
@@ -58,8 +59,14 @@ enum class TokenType : uint8_t {
     STAR,
     SLASH,
     PERCENT,
+    PLUSEQUAL,
+    MINUSEQUAL,
+    STAREQUAL,
+    SLASHEQUAL,
+    PERCENTEQUAL,
     EQUAL,
     EQUALEQUAL,
+    FATARROW,
     BANG,
     BANGEQUAL,
     LESS,
@@ -85,6 +92,7 @@ enum class TokenType : uint8_t {
     RBRACKET,
     COMMA,
     DOT,
+    DOTDOTDOT,
     COLON,
     SEMICOLON,
     QUESTION,
@@ -149,6 +157,7 @@ inline constexpr const char* tokenTypeToString(TokenType type) {
         case TokenType::INTEGER: return "INTEGER";
         case TokenType::FLOAT: return "FLOAT";
         case TokenType::STRING: return "STRING";
+        case TokenType::FSTRING: return "FSTRING";
         case TokenType::TRUE: return "TRUE";
         case TokenType::FALSE: return "FALSE";
         case TokenType::IDENTIFIER: return "IDENTIFIER";
@@ -177,8 +186,14 @@ inline constexpr const char* tokenTypeToString(TokenType type) {
         case TokenType::STAR: return "STAR";
         case TokenType::SLASH: return "SLASH";
         case TokenType::PERCENT: return "PERCENT";
+        case TokenType::PLUSEQUAL: return "PLUSEQUAL";
+        case TokenType::MINUSEQUAL: return "MINUSEQUAL";
+        case TokenType::STAREQUAL: return "STAREQUAL";
+        case TokenType::SLASHEQUAL: return "SLASHEQUAL";
+        case TokenType::PERCENTEQUAL: return "PERCENTEQUAL";
         case TokenType::EQUAL: return "EQUAL";
         case TokenType::EQUALEQUAL: return "EQUALEQUAL";
+        case TokenType::FATARROW: return "FATARROW";
         case TokenType::BANG: return "BANG";
         case TokenType::BANGEQUAL: return "BANGEQUAL";
         case TokenType::LESS: return "LESS";
@@ -202,6 +217,7 @@ inline constexpr const char* tokenTypeToString(TokenType type) {
         case TokenType::RBRACKET: return "RBRACKET";
         case TokenType::COMMA: return "COMMA";
         case TokenType::DOT: return "DOT";
+        case TokenType::DOTDOTDOT: return "DOTDOTDOT";
         case TokenType::COLON: return "COLON";
         case TokenType::SEMICOLON: return "SEMICOLON";
         case TokenType::QUESTION: return "QUESTION";

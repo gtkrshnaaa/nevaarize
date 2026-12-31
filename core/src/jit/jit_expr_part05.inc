@@ -573,6 +573,10 @@
                     return result;
                 }
                 
+                if (funcName == "stdinLines") {
+                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_stdin_lines), {}, 5, false);
+                }
+
                 if (funcName == "type") {
                     if (!node.children.empty()) {
                         JITValue val = compileExpr(ast, node.children[0]);

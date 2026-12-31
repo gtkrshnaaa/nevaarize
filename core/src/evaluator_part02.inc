@@ -918,7 +918,7 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
                 }
             }
             std::string stdinData = isCapture ? "" : argString(2);
-            int64_t timeoutMs = isCapture ? argInt(2, 0) : argInt(3, 0);
+            int64_t timeoutMs = isCapture ? argInt(2, 30000) : argInt(3, 30000);
             auto result = runtime.runProcess(argString(0), processArgs, stdinData, timeoutMs);
             auto map = makeValueMap();
             map->entries[Value::fromString("exitCode")] = Value::fromInt(result.exitCode);

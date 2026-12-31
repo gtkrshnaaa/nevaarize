@@ -1047,8 +1047,17 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
                 elemHint = expectedHint->args[0];
                 elemHintPtr = &elemHint;
             }
-            TypeExpr firstElem = inferExpr(ast, node.children[0], elemHintPtr);
+            TypeExpr firstElem = (ast.get(node.children[0]).type == NodeType::SPREAD)
+                ? makeType(TypeKind::ANY)
+                : inferExpr(ast, node.children[0], elemHintPtr);
+            if (ast.get(node.children[0]).type == NodeType::SPREAD) {
+                inferExpr(ast, ast.get(node.children[0]).left, nullptr);
+            }
             for (size_t i = 1; i < node.children.size(); ++i) {
+                if (ast.get(node.children[i]).type == NodeType::SPREAD) {
+                    inferExpr(ast, ast.get(node.children[i]).left, nullptr);
+                    continue;
+                }
                 TypeExpr elem = inferExpr(ast, node.children[i], elemHintPtr);
                 if (elemHintPtr && !isAssignable(*elemHintPtr, elem)) {
                     addError(node.line, node.column,
@@ -1083,9 +1092,17 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
                 kPtr = &kHint;
                 vPtr = &vHint;
             }
-            TypeExpr firstKey = inferExpr(ast, node.children[0], kPtr);
-            TypeExpr firstVal = (node.children.size() > 1) ? inferExpr(ast, node.children[1], vPtr) : makeType(TypeKind::ANY);
+            TypeExpr firstKey = (ast.get(node.children[0]).type == NodeType::SPREAD)
+                ? makeType(TypeKind::ANY)
+                : inferExpr(ast, node.children[0], kPtr);
+            TypeExpr firstVal = (ast.get(node.children[0]).type != NodeType::SPREAD && node.children.size() > 1)
+                ? inferExpr(ast, node.children[1], vPtr)
+                : makeType(TypeKind::ANY);
             for (size_t i = 0; i + 1 < node.children.size(); i += 2) {
+                if (ast.get(node.children[i]).type == NodeType::SPREAD) {
+                    inferExpr(ast, ast.get(node.children[i]).left, nullptr);
+                    continue;
+                }
                 TypeExpr k = (i == 0) ? firstKey : inferExpr(ast, node.children[i], kPtr);
                 TypeExpr v = (i == 0) ? firstVal : inferExpr(ast, node.children[i + 1], vPtr);
                 if (kPtr && !isAssignable(*kPtr, k)) {
@@ -1101,6 +1118,23 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
             }
             return makeMapType(kPtr ? *kPtr : firstKey, vPtr ? *vPtr : firstVal);
         }
+
+        case NodeType::SLICE_ACCESS: {
+            TypeExpr target = inferExpr(ast, node.left, nullptr);
+            if (node.right != INVALID_NODE) inferExpr(ast, node.right, nullptr);
+            if (node.extra != INVALID_NODE) inferExpr(ast, node.extra, nullptr);
+            return target;
+        }
+
+        case NodeType::TERNARY: {
+            inferExpr(ast, node.left, nullptr);
+            TypeExpr t = inferExpr(ast, node.right, expectedHint);
+            TypeExpr e = inferExpr(ast, node.extra, expectedHint);
+            return isAssignable(t, e) ? t : makeType(TypeKind::ANY);
+        }
+
+        case NodeType::SPREAD:
+            return inferExpr(ast, node.left, nullptr);
 
         case NodeType::INDEX_ACCESS: {
             TypeExpr target = inferExpr(ast, node.left, nullptr);

@@ -142,6 +142,27 @@ extern "C" int64_t jit_map_has(void* entriesPtr, int64_t key) {
     return jit_map_has_key_typed(entriesPtr, key, jit_key_type_hint(key));
 }
 
+extern "C" JITArrayGetResult jit_map_get_default(void* entriesPtr, int64_t key, int64_t keyType,
+                                                 int64_t defVal, int64_t defType) {
+    JITExecutionGuard guard;
+    if (!entriesPtr) return {defVal, defType};
+    JITMap* map = jit_map_from_entries_checked(entriesPtr);
+    if (!map) jit_raise_runtime_error("Map get requires a map receiver");
+    uint64_t hash = jit_hash_key_typed(key, keyType);
+    const int64_t capacity = map->capacity;
+    const int64_t start = static_cast<int64_t>(hash & (capacity - 1));
+    int64_t index = start;
+    while (map->entries[index].state != 0) {
+        if (map->entries[index].state == 1 &&
+            jit_keys_equal_typed(map->entries[index].key, map->entries[index].keyType, key, keyType)) {
+            return {map->entries[index].value, static_cast<int64_t>(map->entries[index].valType)};
+        }
+        index = (index + 1) & (capacity - 1);
+        if (index == start) break;
+    }
+    return {defVal, defType};
+}
+
 /**
  * Return the number of entries in the map.
  */

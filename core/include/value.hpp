@@ -57,6 +57,7 @@ using NativeFunction = std::function<Value(Evaluator&, const std::vector<Value>&
 struct FunctionDef {
     std::string name;
     std::vector<std::string> params;
+    std::vector<uint32_t> defaultArgs;
     uint32_t bodyIndex;
     bool isAsync;
     std::shared_ptr<class Environment> closure;

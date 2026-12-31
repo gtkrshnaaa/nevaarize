@@ -193,6 +193,7 @@ extern "C" JITArrayGetResult jit_array_get(void* dataPtr, int64_t index) {
     JITExecutionGuard guard;
     JITArray* arr = jit_array_from_data(dataPtr);
     if (!arr) return {0, 0};
+    if (index < 0) index += arr->size;
     if (index >= 0 && index < arr->size) {
         return {jit_array_load_value(arr, index), static_cast<int64_t>(jit_array_elem_type(arr, index))};
     }

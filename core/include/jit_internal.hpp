@@ -545,6 +545,16 @@ extern "C" int64_t jit_map_get(void* entriesPtr, int64_t key);
 extern "C" int64_t jit_map_remove(void* entriesPtr, int64_t key);
 extern "C" int64_t jit_map_remove_key_typed(void* entriesPtr, int64_t key, int64_t keyType);
 extern "C" int64_t jit_map_has_key_typed(void* entriesPtr, int64_t key, int64_t keyType);
+extern "C" int64_t jit_contains_any(int64_t container, int64_t containerType,
+                                    int64_t item, int64_t itemType);
+extern "C" JITArrayGetResult jit_map_get_default(void* entriesPtr, int64_t key, int64_t keyType,
+                                                 int64_t defVal, int64_t defType);
+extern "C" JITArrayGetResult jit_slice_value(void* container, int64_t containerType,
+                                             int64_t start, int64_t hasStart,
+                                             int64_t end, int64_t hasEnd);
+extern "C" void* jit_stdin_lines();
+extern "C" void* jit_array_spread_into(void* dstArr, void* srcArr);
+extern "C" void* jit_map_spread_into(void* dstEntries, void* srcEntries);
 extern "C" int64_t jit_array_remove(void* dataPtr, int64_t index);
 extern "C" int64_t jit_remove_value(int64_t container, int64_t type, int64_t key);
 extern "C" int64_t jit_remove_value_typed(int64_t container, int64_t type, int64_t key, int64_t keyType);

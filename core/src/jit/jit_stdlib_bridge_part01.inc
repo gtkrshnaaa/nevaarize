@@ -438,7 +438,113 @@ extern "C" void* jit_map_set_string_fast(void* entriesPtr, void* keyPtr, int64_t
 }
 
 extern "C" JITArrayGetResult jit_string_index_get(void* strPtr, int64_t index) {
+    if (strPtr && index < 0) {
+        JITString* str = jitRequireString(strPtr, "string index requires string receiver");
+        if (str) index += str->length;
+    }
     return {reinterpret_cast<int64_t>(jit_string_char_at(strPtr, index)), static_cast<int64_t>(nevaarize::ValueType::STRING)};
+}
+
+extern "C" JITArrayGetResult jit_slice_value(void* container, int64_t containerType,
+                                             int64_t start, int64_t hasStart,
+                                             int64_t end, int64_t hasEnd) {
+    JITExecutionGuard guard;
+    if (!container) return {0, containerType};
+    if (containerType == static_cast<int64_t>(nevaarize::ValueType::STRING)) {
+        JITString* str = jitRequireString(container, "Slice requires string or array");
+        if (!str) return {reinterpret_cast<int64_t>(jit_alloc_string_n("", 0)), 4};
+        int64_t len = str->length;
+        int64_t st = hasStart ? start : 0;
+        int64_t en = hasEnd ? end : len;
+        if (st < 0) st += len;
+        if (en < 0) en += len;
+        if (st < 0) st = 0;
+        if (en > len) en = len;
+        if (en <= st) return {reinterpret_cast<int64_t>(jit_alloc_string_n("", 0)), 4};
+        return {reinterpret_cast<int64_t>(jit_alloc_string_n(str->data + st, static_cast<int64_t>(en - st))), 4};
+    }
+    if (containerType == 5) {
+        JITArray* arr = jit_array_from_data(container);
+        if (!arr) return {reinterpret_cast<int64_t>(jit_alloc_empty_array()), 5};
+        int64_t len = arr->size;
+        int64_t st = hasStart ? start : 0;
+        int64_t en = hasEnd ? end : len;
+        if (st < 0) st += len;
+        if (en < 0) en += len;
+        if (st < 0) st = 0;
+        if (en > len) en = len;
+        void* out = jit_alloc_empty_array();
+        if (en > st) {
+            nevaarize::RootHandle arrRoot(jitGC, arr);
+            nevaarize::RootHandle outRoot(jitGC, out);
+            for (int64_t i = st; i < en; ++i) {
+                arr = static_cast<JITArray*>(arrRoot.get());
+                out = jit_array_push_typed(outRoot.get(), jit_array_load_value(arr, i), static_cast<int64_t>(jit_array_elem_type(arr, i)));
+                outRoot.set(out);
+            }
+            out = outRoot.get();
+        }
+        return {reinterpret_cast<int64_t>(out), 5};
+    }
+    jit_raise_runtime_error("Slice access requires string or array");
+    return {0, 0};
+}
+
+extern "C" void* jit_stdin_lines() {
+    JITExecutionGuard guard;
+    std::string all;
+    char buf[4096];
+    for (;;) {
+        ssize_t n = ::read(0, buf, sizeof(buf));
+        if (n <= 0) break;
+        all.append(buf, static_cast<size_t>(n));
+    }
+    void* out = jit_alloc_empty_array();
+    nevaarize::RootHandle outRoot(jitGC, out);
+    size_t pos = 0;
+    while (pos < all.size()) {
+        size_t nl = all.find('\n', pos);
+        size_t len = (nl == std::string::npos) ? (all.size() - pos) : (nl - pos);
+        if (len > 0 && all[pos + len - 1] == '\r') --len;
+        void* s = jit_alloc_string_n(all.data() + pos, static_cast<int64_t>(len));
+        out = jit_array_push_typed(outRoot.get(), reinterpret_cast<int64_t>(s), 4);
+        outRoot.set(out);
+        if (nl == std::string::npos) break;
+        pos = nl + 1;
+    }
+    return outRoot.get();
+}
+
+extern "C" void* jit_array_spread_into(void* dstArr, void* srcArr) {
+    JITExecutionGuard guard;
+    if (!srcArr) return dstArr;
+    JITArray* src = jit_array_from_data(srcArr);
+    if (!src) jit_raise_runtime_error("Array spread requires array operand");
+    nevaarize::RootHandle dstRoot(jitGC, dstArr);
+    nevaarize::RootHandle srcRoot(jitGC, src);
+    for (int64_t i = 0; i < src->size; ++i) {
+        src = static_cast<JITArray*>(srcRoot.get());
+        void* pushed = jit_array_push_typed(dstRoot.get(), jit_array_load_value(src, i), static_cast<int64_t>(jit_array_elem_type(src, i)));
+        dstRoot.set(pushed);
+    }
+    return dstRoot.get();
+}
+
+extern "C" void* jit_map_spread_into(void* dstEntries, void* srcEntries) {
+    JITExecutionGuard guard;
+    if (!srcEntries) return dstEntries;
+    JITMap* src = jit_map_from_entries_checked(srcEntries);
+    if (!src) jit_raise_runtime_error("Map spread requires map operand");
+    nevaarize::RootHandle srcRoot(jitGC, src);
+    void* cur = dstEntries;
+    for (int64_t i = 0; i < src->capacity; ++i) {
+        src = static_cast<JITMap*>(srcRoot.get());
+        if (src->entries[i].state == 1) {
+            cur = jit_map_set_typed(cur, src->entries[i].key, src->entries[i].value,
+                                    src->entries[i].keyType, src->entries[i].valType);
+        }
+    }
+    return cur;
 }
 
 namespace {
@@ -549,6 +655,35 @@ static size_t findBytes(const char* haystack, size_t hayLen, const char* needle,
         }
     }
     return SIZE_MAX;
+}
+
+extern "C" int64_t jit_contains_any(int64_t container, int64_t containerType,
+                                    int64_t item, int64_t itemType) {
+    JITExecutionGuard guard;
+    if (containerType == 4) {
+        if (itemType != 4) return 0;
+        return jit_string_contains(reinterpret_cast<void*>(container), reinterpret_cast<void*>(item));
+    }
+    if (containerType == 6) {
+        return jit_map_has_key_typed(reinterpret_cast<void*>(container), item, itemType);
+    }
+    if (containerType == 5) {
+        JITArray* arr = jit_array_from_data(reinterpret_cast<void*>(container));
+        if (!arr) return 0;
+        for (int64_t i = 0; i < arr->size; ++i) {
+            int64_t et = static_cast<int64_t>(jit_array_elem_type(arr, i));
+            int64_t ev = jit_array_load_value(arr, i);
+            if (et == itemType) {
+                if (et == 4) {
+                    if (jit_string_eq(reinterpret_cast<void*>(ev), reinterpret_cast<void*>(item))) return 1;
+                } else if (ev == item) {
+                    return 1;
+                }
+            }
+        }
+        return 0;
+    }
+    return 0;
 }
 
 extern "C" int64_t jit_string_contains(void* strPtr, void* subPtr) {

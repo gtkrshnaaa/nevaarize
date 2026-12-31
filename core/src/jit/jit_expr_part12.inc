@@ -571,6 +571,93 @@
             return val;
         }
         
+        case NodeType::TERNARY: {
+            CodeBuffer& buf = codegen.getCode();
+            JITValue cond = compileExpr(ast, node.left);
+            // Branch to else if cond == 0
+            emitTestReg64(buf, cond.valueReg);
+            if (cond.typeReg != X64Reg::RSP) freeReg(cond.typeReg);
+            freeReg(cond.valueReg);
+            buf.emit8(0x0F); buf.emit8(0x84);
+            size_t elsePatch = buf.getOffset();
+            buf.emit32(0);
+
+            int32_t resValSlot = allocateStackSlot();
+            int32_t resTypeSlot = allocateStackSlot();
+            JITValue thenVal = compileExpr(ast, node.right);
+            emitStoreDisp32(buf, X64Reg::RBP, resValSlot, thenVal.valueReg);
+            emitStoreDisp32(buf, X64Reg::RBP, resTypeSlot, thenVal.typeReg);
+            freeReg(thenVal.valueReg);
+            freeReg(thenVal.typeReg);
+            buf.emit8(0xE9);
+            size_t donePatch = buf.getOffset();
+            buf.emit32(0);
+
+            buf.patch32(elsePatch, static_cast<uint32_t>(buf.getOffset() - (elsePatch + 4)));
+            JITValue elseVal = compileExpr(ast, node.extra);
+            emitStoreDisp32(buf, X64Reg::RBP, resValSlot, elseVal.valueReg);
+            emitStoreDisp32(buf, X64Reg::RBP, resTypeSlot, elseVal.typeReg);
+            freeReg(elseVal.valueReg);
+            freeReg(elseVal.typeReg);
+
+            buf.patch32(donePatch, static_cast<uint32_t>(buf.getOffset() - (donePatch + 4)));
+            JITValue out;
+            out.valueReg = allocateReg();
+            out.typeReg = allocateReg();
+            emitLoadDisp32(buf, out.valueReg, X64Reg::RBP, resValSlot);
+            emitLoadDisp32(buf, out.typeReg, X64Reg::RBP, resTypeSlot);
+            return out;
+        }
+
+        case NodeType::SLICE_ACCESS: {
+            CodeBuffer& buf = codegen.getCode();
+            JITValue cont = compileExpr(ast, node.left);
+            int32_t contSlot = allocateStackSlot();
+            int32_t contTypeSlot = allocateStackSlot();
+            emitStoreDisp32(buf, X64Reg::RBP, contSlot, cont.valueReg);
+            emitStoreDisp32(buf, X64Reg::RBP, contTypeSlot, cont.typeReg);
+            freeReg(cont.valueReg);
+            freeReg(cont.typeReg);
+
+            int32_t stSlot = allocateStackSlot();
+            int32_t hasStSlot = allocateStackSlot();
+            if (node.right != INVALID_NODE) {
+                JITValue sv = compileExpr(ast, node.right);
+                emitStoreDisp32(buf, X64Reg::RBP, stSlot, sv.valueReg);
+                freeReg(sv.valueReg);
+                freeReg(sv.typeReg);
+                X64Reg one = allocateReg();
+                emitMovImm64(buf, one, 1);
+                emitStoreDisp32(buf, X64Reg::RBP, hasStSlot, one);
+                freeReg(one);
+            } else {
+                emitStoreDisp32ImmZero(buf, stSlot);
+                emitStoreDisp32ImmZero(buf, hasStSlot);
+            }
+
+            int32_t enSlot = allocateStackSlot();
+            int32_t hasEnSlot = allocateStackSlot();
+            if (node.extra != INVALID_NODE) {
+                JITValue ev = compileExpr(ast, node.extra);
+                emitStoreDisp32(buf, X64Reg::RBP, enSlot, ev.valueReg);
+                freeReg(ev.valueReg);
+                freeReg(ev.typeReg);
+                X64Reg one = allocateReg();
+                emitMovImm64(buf, one, 1);
+                emitStoreDisp32(buf, X64Reg::RBP, hasEnSlot, one);
+                freeReg(one);
+            } else {
+                emitStoreDisp32ImmZero(buf, enSlot);
+                emitStoreDisp32ImmZero(buf, hasEnSlot);
+            }
+
+            return emitNativeCall(reinterpret_cast<uint64_t>(jit_slice_value),
+                                  {contSlot, contTypeSlot, stSlot, hasStSlot, enSlot, hasEnSlot}, -1, false);
+        }
+
+        case NodeType::SPREAD:
+            return compileExpr(ast, node.left);
+
         default:
             throw std::runtime_error("Unsupported expression node type in JIT compiler");
     }

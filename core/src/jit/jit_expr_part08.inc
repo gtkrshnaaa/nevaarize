@@ -815,6 +815,23 @@
                     else if (lowerMember == "substring") { stringFn = reinterpret_cast<uint64_t>(jit_string_substring); requiredAfterObject = 2; }
                     else if (lowerMember == "charat") { stringFn = reinterpret_cast<uint64_t>(jit_string_char_at); requiredAfterObject = 1; }
                     else if (lowerMember == "charcodeat") { stringFn = reinterpret_cast<uint64_t>(jit_string_char_code_at); stringRet = 0; requiredAfterObject = 1; }
+                    if (lowerMember == "contains" && !node.children.empty()) {
+                        int32_t objSlot = allocateStackSlot();
+                        int32_t objTypeSlot = allocateStackSlot();
+                        emitStoreDisp32(buf, X64Reg::RBP, objSlot, objVal.valueReg);
+                        emitStoreDisp32(buf, X64Reg::RBP, objTypeSlot, objVal.typeReg);
+                        freeReg(objVal.valueReg);
+                        freeReg(objVal.typeReg);
+                        JITValue arg = compileExpr(ast, node.children[0]);
+                        int32_t argSlot = allocateStackSlot();
+                        int32_t argTypeSlot = allocateStackSlot();
+                        emitStoreDisp32(buf, X64Reg::RBP, argSlot, arg.valueReg);
+                        emitStoreDisp32(buf, X64Reg::RBP, argTypeSlot, arg.typeReg);
+                        freeReg(arg.valueReg);
+                        freeReg(arg.typeReg);
+                        return emitNativeCall(reinterpret_cast<uint64_t>(jit_contains_any),
+                                              {objSlot, objTypeSlot, argSlot, argTypeSlot}, 0);
+                    }
                     else if (lowerMember == "contains") { stringFn = reinterpret_cast<uint64_t>(jit_string_contains); stringRet = 0; requiredAfterObject = 1; }
                     else if (lowerMember == "indexof") { stringFn = reinterpret_cast<uint64_t>(jit_string_index_of); stringRet = 0; requiredAfterObject = 1; }
                     else if (lowerMember == "lastindexof") { stringFn = reinterpret_cast<uint64_t>(jit_string_last_index_of); stringRet = 0; requiredAfterObject = 1; }

@@ -32,6 +32,37 @@
 
                     return emitNativeCall(reinterpret_cast<uint64_t>(jit_map_has_key_typed), {objSlot, argSlot, argTypeSlot}, 0);
                 }
+                if (memberName == "get") {
+                    // map.get(key, default)
+                    if (node.children.empty()) return objVal;
+                    int32_t objSlot = allocateStackSlot();
+                    emitStoreDisp32(buf, X64Reg::RBP, objSlot, objVal.valueReg);
+                    freeReg(objVal.valueReg);
+                    freeReg(objVal.typeReg);
+
+                    JITValue keyVal = compileExpr(ast, node.children[0]);
+                    int32_t keySlot = allocateStackSlot();
+                    int32_t keyTypeSlot = allocateStackSlot();
+                    emitStoreDisp32(buf, X64Reg::RBP, keySlot, keyVal.valueReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, keyTypeSlot, keyVal.typeReg);
+                    freeReg(keyVal.valueReg);
+                    freeReg(keyVal.typeReg);
+
+                    int32_t defSlot = allocateStackSlot();
+                    int32_t defTypeSlot = allocateStackSlot();
+                    if (node.children.size() > 1) {
+                        JITValue defVal = compileExpr(ast, node.children[1]);
+                        emitStoreDisp32(buf, X64Reg::RBP, defSlot, defVal.valueReg);
+                        emitStoreDisp32(buf, X64Reg::RBP, defTypeSlot, defVal.typeReg);
+                        freeReg(defVal.valueReg);
+                        freeReg(defVal.typeReg);
+                    } else {
+                        emitStoreDisp32ImmZero(buf, defSlot);
+                        emitStoreDisp32ImmZero(buf, defTypeSlot);
+                    }
+                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_map_get_default),
+                                          {objSlot, keySlot, keyTypeSlot, defSlot, defTypeSlot}, -1, false);
+                }
                 
                 if (memberName == "remove") {
                     // map.remove(key) or array.remove(index)
@@ -266,6 +297,50 @@
             if (elemCount == 0) {
                 return emitNativeCall(reinterpret_cast<uint64_t>(jit_alloc_empty_array), {}, 5, false);
             }
+            bool hasSpread = false;
+            for (NodeIndex ch : node.children) {
+                if (ast.get(ch).type == NodeType::SPREAD) { hasSpread = true; break; }
+            }
+            if (hasSpread) {
+                CodeBuffer& sbuf = codegen.getCode();
+                JITValue dst = emitNativeCall(reinterpret_cast<uint64_t>(jit_alloc_empty_array), {}, 5, false);
+                int32_t dstSlot = allocateStackSlot();
+                emitStoreDisp32(sbuf, X64Reg::RBP, dstSlot, dst.valueReg);
+                freeReg(dst.valueReg);
+                freeReg(dst.typeReg);
+                for (NodeIndex ch : node.children) {
+                    const ASTNode& cn = ast.get(ch);
+                    if (cn.type == NodeType::SPREAD) {
+                        JITValue sv = compileExpr(ast, cn.left);
+                        int32_t srcSlot = allocateStackSlot();
+                        emitStoreDisp32(sbuf, X64Reg::RBP, srcSlot, sv.valueReg);
+                        freeReg(sv.valueReg);
+                        freeReg(sv.typeReg);
+                        JITValue nextDst = emitNativeCall(reinterpret_cast<uint64_t>(jit_array_spread_into), {dstSlot, srcSlot}, 5, false);
+                        emitStoreDisp32(sbuf, X64Reg::RBP, dstSlot, nextDst.valueReg);
+                        freeReg(nextDst.valueReg);
+                        freeReg(nextDst.typeReg);
+                    } else {
+                        JITValue ev = compileExpr(ast, ch);
+                        int32_t evSlot = allocateStackSlot();
+                        int32_t etSlot = allocateStackSlot();
+                        emitStoreDisp32(sbuf, X64Reg::RBP, evSlot, ev.valueReg);
+                        emitStoreDisp32(sbuf, X64Reg::RBP, etSlot, ev.typeReg);
+                        freeReg(ev.valueReg);
+                        freeReg(ev.typeReg);
+                        JITValue nextDst = emitNativeCall(reinterpret_cast<uint64_t>(jit_array_push_typed), {dstSlot, evSlot, etSlot}, 5, false);
+                        emitStoreDisp32(sbuf, X64Reg::RBP, dstSlot, nextDst.valueReg);
+                        freeReg(nextDst.valueReg);
+                        freeReg(nextDst.typeReg);
+                    }
+                }
+                JITValue out;
+                out.valueReg = allocateReg();
+                out.typeReg = allocateReg();
+                emitLoadDisp32(sbuf, out.valueReg, X64Reg::RBP, dstSlot);
+                emitMovImm64(sbuf, out.typeReg, 5);
+                return out;
+            }
             CodeBuffer& buf = codegen.getCode();
             std::function<bool(NodeIndex)> isStrictIntTree = [&](NodeIndex idx) -> bool {
                 if (idx == INVALID_NODE) return false;
@@ -460,6 +535,57 @@
             size_t elemCount = node.children.size() / 2;
             if (node.children.empty()) {
                 return emitNativeCall(reinterpret_cast<uint64_t>(jit_alloc_empty_map), {}, 6, false);
+            }
+            bool mapHasSpread = false;
+            for (size_t i = 0; i + 1 < node.children.size(); i += 2) {
+                if (ast.get(node.children[i]).type == NodeType::SPREAD) { mapHasSpread = true; break; }
+            }
+            if (mapHasSpread) {
+                CodeBuffer& mbuf = codegen.getCode();
+                JITValue dst = emitNativeCall(reinterpret_cast<uint64_t>(jit_alloc_empty_map), {}, 6, false);
+                int32_t dstSlot = allocateStackSlot();
+                emitStoreDisp32(mbuf, X64Reg::RBP, dstSlot, dst.valueReg);
+                freeReg(dst.valueReg);
+                freeReg(dst.typeReg);
+                for (size_t i = 0; i + 1 < node.children.size(); i += 2) {
+                    const ASTNode& kn = ast.get(node.children[i]);
+                    if (kn.type == NodeType::SPREAD) {
+                        JITValue sv = compileExpr(ast, kn.left);
+                        int32_t srcSlot = allocateStackSlot();
+                        emitStoreDisp32(mbuf, X64Reg::RBP, srcSlot, sv.valueReg);
+                        freeReg(sv.valueReg);
+                        freeReg(sv.typeReg);
+                        JITValue nextDst = emitNativeCall(reinterpret_cast<uint64_t>(jit_map_spread_into), {dstSlot, srcSlot}, 6, false);
+                        emitStoreDisp32(mbuf, X64Reg::RBP, dstSlot, nextDst.valueReg);
+                        freeReg(nextDst.valueReg);
+                        freeReg(nextDst.typeReg);
+                    } else {
+                        JITValue kv = compileExpr(ast, node.children[i]);
+                        int32_t kSlot = allocateStackSlot();
+                        int32_t ktSlot = allocateStackSlot();
+                        emitStoreDisp32(mbuf, X64Reg::RBP, kSlot, kv.valueReg);
+                        emitStoreDisp32(mbuf, X64Reg::RBP, ktSlot, kv.typeReg);
+                        freeReg(kv.valueReg);
+                        freeReg(kv.typeReg);
+                        JITValue vv = compileExpr(ast, node.children[i + 1]);
+                        int32_t vSlot = allocateStackSlot();
+                        int32_t vtSlot = allocateStackSlot();
+                        emitStoreDisp32(mbuf, X64Reg::RBP, vSlot, vv.valueReg);
+                        emitStoreDisp32(mbuf, X64Reg::RBP, vtSlot, vv.typeReg);
+                        freeReg(vv.valueReg);
+                        freeReg(vv.typeReg);
+                        JITValue nextDst = emitNativeCall(reinterpret_cast<uint64_t>(jit_map_set_typed), {dstSlot, kSlot, vSlot, ktSlot, vtSlot}, 6, false);
+                        emitStoreDisp32(mbuf, X64Reg::RBP, dstSlot, nextDst.valueReg);
+                        freeReg(nextDst.valueReg);
+                        freeReg(nextDst.typeReg);
+                    }
+                }
+                JITValue out;
+                out.valueReg = allocateReg();
+                out.typeReg = allocateReg();
+                emitLoadDisp32(mbuf, out.valueReg, X64Reg::RBP, dstSlot);
+                emitMovImm64(mbuf, out.typeReg, 6);
+                return out;
             }
             CodeBuffer& buf = codegen.getCode();
             if (elemCount > 0 && node.children.size() == elemCount * 2) {

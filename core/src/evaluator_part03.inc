@@ -428,6 +428,26 @@ Value Evaluator::evalCall(const AST& ast, const ASTNode& node, const std::shared
         }
         return Value::fromInt(tag);
     }
+    if (fnName == "stdinLines") {
+        std::string all;
+        char buf[4096];
+        for (;;) {
+            ssize_t n = ::read(0, buf, sizeof(buf));
+            if (n <= 0) break;
+            all.append(buf, static_cast<size_t>(n));
+        }
+        std::vector<Value> lines;
+        size_t pos = 0;
+        while (pos < all.size()) {
+            size_t nl = all.find('\n', pos);
+            std::string line = (nl == std::string::npos) ? all.substr(pos) : all.substr(pos, nl - pos);
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            lines.push_back(Value::fromString(std::move(line)));
+            if (nl == std::string::npos) break;
+            pos = nl + 1;
+        }
+        return Value::fromArray(std::move(lines));
+    }
     if (fnName == "Range") {
         if (node.children.size() < 2) return Value::fromArray({});
         int64_t start = evaluateExpression(ast, node.children[0], env).intVal;
@@ -557,16 +577,36 @@ Value Evaluator::evaluateExpression(const AST& ast, NodeIndex idx, const std::sh
             std::vector<Value> elems;
             elems.reserve(node.children.size());
             for (NodeIndex ch : node.children) {
-                elems.push_back(evaluateExpression(ast, ch, env));
+                const ASTNode& cn = ast.get(ch);
+                if (cn.type == NodeType::SPREAD) {
+                    Value sv = evaluateExpression(ast, cn.left, env);
+                    if (sv.isArray() && sv.arrayVal) {
+                        for (const auto& item : *sv.arrayVal) elems.push_back(item);
+                    } else {
+                        throw RuntimeError("Array spread requires array operand");
+                    }
+                } else {
+                    elems.push_back(evaluateExpression(ast, ch, env));
+                }
             }
             return Value::fromArray(std::move(elems));
         }
         case NodeType::MAP_LITERAL: {
             auto m = std::make_shared<MapInstance>();
             for (size_t i = 0; i + 1 < node.children.size(); i += 2) {
-                Value k = evaluateExpression(ast, node.children[i], env);
-                Value v = evaluateExpression(ast, node.children[i + 1], env);
-                m->entries[k] = std::move(v);
+                const ASTNode& kn = ast.get(node.children[i]);
+                if (kn.type == NodeType::SPREAD) {
+                    Value sv = evaluateExpression(ast, kn.left, env);
+                    if (sv.isMap() && sv.mapVal) {
+                        for (const auto& [ek, ev] : sv.mapVal->entries) m->entries[ek] = ev;
+                    } else {
+                        throw RuntimeError("Map spread requires map operand");
+                    }
+                } else {
+                    Value k = evaluateExpression(ast, node.children[i], env);
+                    Value v = evaluateExpression(ast, node.children[i + 1], env);
+                    m->entries[k] = std::move(v);
+                }
             }
             return Value::fromMap(std::move(m));
         }
@@ -574,13 +614,17 @@ Value Evaluator::evaluateExpression(const AST& ast, NodeIndex idx, const std::sh
             Value container = evaluateExpression(ast, node.left, env);
             Value index = evaluateExpression(ast, node.right, env);
             if (container.isString() && container.stringVal) {
+                int64_t len = static_cast<int64_t>(container.stringVal->size());
                 int64_t i = index.intVal;
-                if (i < 0 || static_cast<size_t>(i) >= container.stringVal->size()) return Value::fromString("");
+                if (i < 0) i += len;
+                if (i < 0 || i >= len) return Value::fromString("");
                 return Value::fromString(container.stringVal->substr(static_cast<size_t>(i), 1));
             }
             if (container.isArray() && container.arrayVal) {
+                int64_t len = static_cast<int64_t>(container.arrayVal->size());
                 int64_t i = index.intVal;
-                if (i < 0 || static_cast<size_t>(i) >= container.arrayVal->size()) return Value::nil();
+                if (i < 0) i += len;
+                if (i < 0 || i >= len) return Value::nil();
                 return (*container.arrayVal)[static_cast<size_t>(i)];
             }
             if (container.isMap() && container.mapVal) {
@@ -588,6 +632,38 @@ Value Evaluator::evaluateExpression(const AST& ast, NodeIndex idx, const std::sh
                 return it != container.mapVal->entries.end() ? it->second : Value::nil();
             }
             throw RuntimeError("Index access requires array or map");
+        }
+        case NodeType::SLICE_ACCESS: {
+            Value container = evaluateExpression(ast, node.left, env);
+            if (container.isString() && container.stringVal) {
+                int64_t len = static_cast<int64_t>(container.stringVal->size());
+                int64_t st = (node.right != INVALID_NODE) ? evaluateExpression(ast, node.right, env).intVal : 0;
+                int64_t en = (node.extra != INVALID_NODE) ? evaluateExpression(ast, node.extra, env).intVal : len;
+                if (st < 0) st += len;
+                if (en < 0) en += len;
+                if (st < 0) st = 0;
+                if (en > len) en = len;
+                if (en <= st) return Value::fromString("");
+                return Value::fromString(container.stringVal->substr(static_cast<size_t>(st), static_cast<size_t>(en - st)));
+            }
+            if (container.isArray() && container.arrayVal) {
+                int64_t len = static_cast<int64_t>(container.arrayVal->size());
+                int64_t st = (node.right != INVALID_NODE) ? evaluateExpression(ast, node.right, env).intVal : 0;
+                int64_t en = (node.extra != INVALID_NODE) ? evaluateExpression(ast, node.extra, env).intVal : len;
+                if (st < 0) st += len;
+                if (en < 0) en += len;
+                if (st < 0) st = 0;
+                if (en > len) en = len;
+                if (en <= st) return Value::fromArray({});
+                std::vector<Value> sliced(container.arrayVal->begin() + st, container.arrayVal->begin() + en);
+                return Value::fromArray(std::move(sliced));
+            }
+            throw RuntimeError("Slice access requires string or array");
+        }
+        case NodeType::TERNARY: {
+            Value cond = evaluateExpression(ast, node.left, env);
+            return cond.isTruthy() ? evaluateExpression(ast, node.right, env)
+                                   : evaluateExpression(ast, node.extra, env);
         }
         case NodeType::MEMBER_ACCESS: {
             if (node.left != INVALID_NODE) {
@@ -897,6 +973,7 @@ void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::share
             FunctionDef def;
             def.name = node.name;
             def.params = node.paramNames;
+            def.defaultArgs = node.defaultArgs;
             def.bodyIndex = node.left;
             def.isAsync = (node.type == NodeType::ASYNC_FUNC_DECL);
             def.closure = env;
@@ -966,6 +1043,7 @@ void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::share
                     FunctionDef def;
                     def.name = child.name;
                     def.params = child.paramNames;
+                    def.defaultArgs = child.defaultArgs;
                     def.bodyIndex = child.left;
                     def.isAsync = child.type == NodeType::ASYNC_FUNC_DECL;
                     def.closure = context.globalEnv;

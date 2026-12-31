@@ -242,6 +242,7 @@ extern "C" void jit_sys_exit(int64_t code) {
 extern "C" void* jit_sys_run_process(const char* program, void* argsPtr,
                                      const char* input, int64_t timeoutMs) {
     JITExecutionGuard guard;
+    if (timeoutMs == 0) timeoutMs = 30000;
     void* map = nullptr;
     bool failed = false;
     {

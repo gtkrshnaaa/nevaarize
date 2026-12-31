@@ -176,11 +176,27 @@ void Lexer::skipLineComment() {
     }
 }
 
-Token Lexer::scanTripleString(bool isRaw) {
+Token Lexer::scanTripleString(bool isRaw, char quote, bool isFString) {
     bool invalidString = false;
     bool reportedEscape = false;
+    int braceDepth = 0;
     while (!isAtEnd()) {
-        if (!isRaw && peek() == '\\') {
+        char ch = peek();
+        if (isFString) {
+            if (ch == '{') {
+                if (peekNext() == '{') { advance(); advance(); continue; }
+                ++braceDepth;
+                advance();
+                continue;
+            }
+            if (ch == '}') {
+                if (braceDepth == 0 && peekNext() == '}') { advance(); advance(); continue; }
+                if (braceDepth > 0) --braceDepth;
+                advance();
+                continue;
+            }
+        }
+        if (!isRaw && braceDepth == 0 && ch == '\\') {
             int32_t escLine = line;
             int32_t escColumn = column;
             size_t escOffset = current;
@@ -201,35 +217,51 @@ Token Lexer::scanTripleString(bool isRaw) {
             advance();
             continue;
         }
-        if (peek() == '"' && peekNext() == '"' && current + 2 < source.size() && source[current + 2] == '"') {
+        if (braceDepth == 0 && ch == quote && peekNext() == quote && current + 2 < source.size() && source[current + 2] == quote) {
             advance();
             advance();
             advance();
             if (invalidString) {
                 return Token::makeError(source.substr(start, current - start), line, startColumn);
             }
-            return makeToken(TokenType::STRING);
+            return makeToken(isFString ? TokenType::FSTRING : TokenType::STRING);
         }
         advance();
     }
     return errorToken("Unterminated multiline string: reached end of file");
 }
 
-Token Lexer::scanString() {
-    if (peek() == '"' && peekNext() == '"') {
+Token Lexer::scanString(char quote, bool isRaw, bool isFString) {
+    if (peek() == quote && peekNext() == quote) {
         advance();
         advance();
-        return scanTripleString(false);
+        return scanTripleString(isRaw, quote, isFString);
     }
     bool invalidString = false;
     bool reportedEscape = false;
     bool reportedControl = false;
-    while (!isAtEnd() && peek() != '"') {
-        if (peek() == '\n' || peek() == '\r') {
+    int braceDepth = 0;
+    while (!isAtEnd() && (braceDepth > 0 || peek() != quote)) {
+        char ch = peek();
+        if (ch == '\n' || ch == '\r') {
             return errorToken("Unterminated string: newline in string literal");
         }
-        unsigned char raw = static_cast<unsigned char>(peek());
-        if ((raw < 0x20 && peek() != '\t') || raw == 0x7f) {
+        if (isFString) {
+            if (ch == '{') {
+                if (peekNext() == '{') { advance(); advance(); continue; }
+                ++braceDepth;
+                advance();
+                continue;
+            }
+            if (ch == '}') {
+                if (braceDepth == 0 && peekNext() == '}') { advance(); advance(); continue; }
+                if (braceDepth > 0) --braceDepth;
+                advance();
+                continue;
+            }
+        }
+        unsigned char raw = static_cast<unsigned char>(ch);
+        if ((raw < 0x20 && ch != '\t') || raw == 0x7f) {
             if (!reportedControl) {
                 errorMessages.push_back(formatError(
                     "Invalid control character in string literal",
@@ -240,7 +272,7 @@ Token Lexer::scanString() {
             advance();
             continue;
         }
-        if (peek() == '\\') {
+        if (!isRaw && braceDepth == 0 && ch == '\\') {
             int32_t escLine = line;
             int32_t escColumn = column;
             size_t escOffset = current;
@@ -275,7 +307,7 @@ Token Lexer::scanString() {
     if (invalidString) {
         return Token::makeError(source.substr(start, current - start), line, startColumn);
     }
-    return makeToken(TokenType::STRING);
+    return makeToken(isFString ? TokenType::FSTRING : TokenType::STRING);
 }
 
 Token Lexer::scanNumber() {
@@ -439,19 +471,22 @@ Token Lexer::nextToken() {
         return scanNumber();
     }
 
-    if (c == 'r' && peek() == '"' && peekNext() == '"' && current + 2 < source.size() && source[current + 2] == '"') {
-        advance();
-        advance();
-        advance();
-        return scanTripleString(true);
+    if (c == 'r' && (peek() == '"' || peek() == '\'')) {
+        char q = advance();
+        return scanString(q, true, false);
+    }
+
+    if (c == 'f' && (peek() == '"' || peek() == '\'')) {
+        char q = advance();
+        return scanString(q, false, true);
     }
 
     if (isAlpha(c)) {
         return scanIdentifier();
     }
 
-    if (c == '"') {
-        return scanString();
+    if (c == '"' || c == '\'') {
+        return scanString(c, false, false);
     }
 
     switch (c) {
@@ -462,18 +497,26 @@ Token Lexer::nextToken() {
         case '[': return makeToken(TokenType::LBRACKET);
         case ']': return makeToken(TokenType::RBRACKET);
         case ',': return makeToken(TokenType::COMMA);
-        case '.': return makeToken(TokenType::DOT);
+        case '.':
+            if (peek() == '.' && peekNext() == '.') {
+                advance();
+                advance();
+                return makeToken(TokenType::DOTDOTDOT);
+            }
+            return makeToken(TokenType::DOT);
         case ':': return makeToken(TokenType::COLON);
         case ';': return makeToken(TokenType::SEMICOLON);
         case '?': return makeToken(TokenType::QUESTION);
-        case '+': return makeToken(TokenType::PLUS);
-        case '-': return makeToken(TokenType::MINUS);
-        case '*': return makeToken(TokenType::STAR);
-        case '/': return makeToken(TokenType::SLASH);
-        case '%': return makeToken(TokenType::PERCENT);
+        case '+': return makeToken(match('=') ? TokenType::PLUSEQUAL : TokenType::PLUS);
+        case '-': return makeToken(match('=') ? TokenType::MINUSEQUAL : TokenType::MINUS);
+        case '*': return makeToken(match('=') ? TokenType::STAREQUAL : TokenType::STAR);
+        case '/': return makeToken(match('=') ? TokenType::SLASHEQUAL : TokenType::SLASH);
+        case '%': return makeToken(match('=') ? TokenType::PERCENTEQUAL : TokenType::PERCENT);
 
         case '=':
-            return makeToken(match('=') ? TokenType::EQUALEQUAL : TokenType::EQUAL);
+            if (match('=')) return makeToken(TokenType::EQUALEQUAL);
+            if (match('>')) return makeToken(TokenType::FATARROW);
+            return makeToken(TokenType::EQUAL);
         case '!':
             return makeToken(match('=') ? TokenType::BANGEQUAL : TokenType::BANG);
         case '<':

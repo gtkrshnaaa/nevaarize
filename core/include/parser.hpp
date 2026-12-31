@@ -60,6 +60,8 @@ private:
     int loopDepth = 0;
     int functionDepth = 0;
     bool pendingRightAngle = false;
+    size_t tempCounter = 0;
+    std::vector<NodeIndex> liftedLambdas;
 
     // Token navigation
     const Token& peek() const;

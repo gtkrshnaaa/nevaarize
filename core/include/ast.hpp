@@ -43,10 +43,13 @@ enum class NodeType : uint8_t {
     CALL,
     MEMBER_ACCESS,
     INDEX_ACCESS,
+    SLICE_ACCESS,
     ARRAY_LITERAL,
     MAP_LITERAL,
+    SPREAD,
     STRUCT_INIT,
     AWAIT_EXPR,
+    TERNARY,
 
     // Statements
     EXPR_STMT,
@@ -131,6 +134,7 @@ struct ASTNode {
 
     // For function/struct parameters
     std::vector<std::string> paramNames;
+    std::vector<NodeIndex> defaultArgs;
 
     // Optional static type annotations (G005)
     TypeExpr declaredType;
