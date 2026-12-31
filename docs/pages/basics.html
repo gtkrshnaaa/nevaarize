@@ -197,19 +197,20 @@ print(type("hi")) // 4</code></pre>
 </div>
 
 <h2>Strings and Escapes</h2>
-<p>Single-line strings use double quotes. Allowed escapes are <code>\n</code>, <code>\t</code>, <code>\r</code>, <code>\\</code>, <code>\"</code>, <code>\'</code>, and <code>\0</code>. Malformed escapes and raw control characters are rejected. For multi-line text, JSON, CSV, or regex patterns, use triple-quoted strings (<code>"""..."""</code>, with Nevaarize escapes) or raw triple-quoted strings (<code>r"""..."""</code>, verbatim with no escape processing).</p>
+<p>Single-line strings use double quotes (<code>"..."</code>) or single quotes (<code>'...'</code>). Allowed escapes are <code>\n</code>, <code>\t</code>, <code>\r</code>, <code>\\</code>, <code>\"</code>, <code>\'</code>, and <code>\0</code>. For multi-line text, JSON, CSV, or regex patterns, use triple-quoted strings (<code>"""..."""</code>, <code>'''...'''</code>), raw strings (<code>r"..."</code>, <code>r'...'</code>, <code>r"""..."""</code>, <code>r'''...'''</code>), or interpolated f-strings (<code>f"..."</code>, <code>f'...'</code>, <code>f"""..."""</code>, <code>f'''...'''</code> with <code>{{</code>/<code>}}</code> for literal braces).</p>
 <div class="code-block">
 <div class="code-toolbar">
 <span class="code-lang">nevaarize</span>
 <button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
 </div>
-<pre data-lang="nevaarize"><code>greeting = "Hello, " + "World!"
+<pre data-lang="nevaarize"><code>greeting = "Hello, " + 'World!'
 print(greeting, len(greeting))
-print("line1\nline2")
+name = "Nevaarize"
+print(f"lang={name} len={len(name)} {{ok}}")
 block = """alpha
 beta"""
-pattern = r"""^\d{4}-\d{2}-\d{2}$"""
-print(str(42), int("42"), float("2.5"))</code></pre>
+pattern = r'''^\d{4}-\d{2}-\d{2}$'''
+print(block[0:5], block[-4:])</code></pre>
 </div>
 
 <h2>Numbers and Operators</h2>

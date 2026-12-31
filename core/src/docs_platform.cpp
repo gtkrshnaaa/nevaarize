@@ -929,13 +929,20 @@ DIAGNOSTICS & FAULT HANDLING (v0.10.0)
 VERIFIED COVERAGE
 -----------------
 - examples/ corpus: 1,748 / 1,748 compile (FAIL_CLOSED=0, ICE=0), incl. 120/120 examples/pointers/.
-- tests/aot/runAotTests.nva: 60 / 60 AOT-vs-JIT runtime parity checks PASS.
+- tests/aot/runAotTests.nva: 62 / 62 AOT-vs-JIT runtime parity checks PASS.
 - Core stdlib coverage: 21 / 22 modules have core lowering in True AOT (edit is JIT/evaluator).
 - Core language: int (decimal and 0x... hex literals), SSE2 float, bool, void, nil,
-  string (single-line "...", multiline """...""", raw r"""..."""), array (incl. 2D element kinds), map, struct (per-struct field offsets/kinds
+  string ("...", '...', """...""", '''...''', r"...", r'...', r"""...""", r'''...''',
+  and f-strings f"..."/f'...' /f"""..."""/f'''...'''), array (incl. 2D element kinds,
+  slicing, negative indexing, spread [...a]), map (incl. map literal value element kinds,
+  m.get(key, default), spread {...m}), struct (per-struct field offsets/kinds
   and return-type tracking), tuple, tagged enum, result<T, E>, T?, smart hybrid
-  pointers (*T, &T, &x, *p, *p = val), try/catch/finally/throw (incl. rethrow finally),
-  >6 param ABI, module globals in RW BSS (no shadowing), and recursive IMPORT_FILE.
+  pointers (*T, &T, &x, *p, *p = val), compound assignment (+=, -=, *=, /=, %=),
+  in/not in membership, ternary (cond ? a : b), chained comparisons (a < b < c),
+  default parameter values, array/map destructuring ([a, b], {k, v}),
+  stdinLines() builtin, arrow lambdas (x => expr) with arr.map/arr.filter,
+  try/catch/finally/throw (incl. rethrow finally), >6 param ABI, module globals
+  in RW BSS (no shadowing), and recursive IMPORT_FILE.
 - AOT freestanding helpers: baremetal.mmapExec/protectRx/protectRw/munmapExec,
   baremetal.callFn0..callFn4 (W^X guarded), baremetal.zeroRegion/writeBytes/readBytes,
   baremetal.arenaMark(), baremetal.arenaReset(mark),

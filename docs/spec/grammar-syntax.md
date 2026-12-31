@@ -60,18 +60,28 @@ Operators are listed below from lowest to highest precedence:
 
 | Precedence | Operators | Description | Associativity |
 |:---|:---|:---|:---|
-| 1 | `or`, `\|\|` | Logical OR | Left-to-right |
-| 2 | `and`, `&&` | Logical AND | Left-to-right |
-| 3 | `\|` | Bitwise OR | Left-to-right |
-| 4 | `^` | Bitwise XOR | Left-to-right |
-| 5 | `&` | Bitwise AND | Left-to-right |
-| 6 | `==`, `!=` | Equality and Inequality | Left-to-right |
-| 7 | `<`, `<=`, `>`, `>=` | Relational Comparisons | Left-to-right |
-| 8 | `<<`, `>>` | Shift | Left-to-right |
-| 9 | `+`, `-` | Addition and Subtraction | Left-to-right |
-| 10 | `*`, `/`, `%` | Multiplication, Division, Modulo | Left-to-right |
-| 11 | `-`, `!`, `~` | Unary Negation, Logical NOT, Bitwise NOT | Right-to-left |
-| 12 | `.`, `()`, `[]` | Member Access, Function Call, Index Access | Left-to-right |
+| 1 | `?:` | Ternary conditional (`cond ? a : b`) | Right-to-left |
+| 2 | `or`, `\|\|` | Logical OR | Left-to-right |
+| 3 | `and`, `&&` | Logical AND | Left-to-right |
+| 4 | `\|` | Bitwise OR | Left-to-right |
+| 5 | `^` | Bitwise XOR | Left-to-right |
+| 6 | `&` | Bitwise AND | Left-to-right |
+| 7 | `==`, `!=` | Equality and Inequality | Left-to-right |
+| 8 | `<`, `<=`, `>`, `>=`, `in`, `not in` | Relational Comparisons (chained allowed) & Membership | Left-to-right |
+| 9 | `<<`, `>>` | Shift | Left-to-right |
+| 10 | `+`, `-` | Addition and Subtraction | Left-to-right |
+| 11 | `*`, `/`, `%` | Multiplication, Division, Modulo | Left-to-right |
+| 12 | `-`, `!`, `~` | Unary Negation, Logical NOT, Bitwise NOT | Right-to-left |
+| 13 | `.`, `()`, `[]`, `[a:b]` | Member Access, Call, Index (incl. negative), Slice | Left-to-right |
+
+Additional G018 ergonomics (zero breaking changes):
+- Single-quoted and triple single-quoted strings (`'...'`, `'''...'''`), raw (`r"..."`, `r'...'`, `r"""..."""`, `r'''...'''`), and interpolated f-strings (`f"..."`, `f'...'`, `f"""..."""`, `f'''...'''` with `{{`/`}}` escapes).
+- Compound assignments: `+=`, `-=`, `*=`, `/=`, `%=`.
+- Default parameter values: `function f(a: int, b: int = 10): int`.
+- Array/map destructuring: `[a, b] = arr`, `{k, v} = m`.
+- Spread operator: `[...a, ...b]`, `{...m1, ...m2}`.
+- Map safe lookup: `m.get(key, default)`.
+- Builtin `stdinLines()` and arrow lambdas (`x => expr`, `(a, b) => expr`) with `arr.map(fn)` / `arr.filter(fn)`.
 
 ## 4. Statements & Declarations
 
