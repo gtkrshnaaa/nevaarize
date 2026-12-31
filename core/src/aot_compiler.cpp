@@ -695,6 +695,7 @@ public:
                 fnElems[fn.paramNames[i]] = sig.paramElems[i];
                 nextSlot -= 8;
             }
+            arr2DElems_.clear();
             collectLocals(ast, fn.left, fnLocals, nextSlot);
             inferStmtKinds(ast, fn.left, fnKinds, fnElems);
             int32_t frame = alignFrame(-nextSlot);
@@ -810,6 +811,7 @@ private:
     std::unordered_map<std::string, std::unordered_map<std::string, size_t>> structFields_;
     std::unordered_map<std::string, std::unordered_map<std::string, ValKind>> structFieldKinds_;
     mutable std::unordered_map<std::string, std::string> varStructTypes_;
+    mutable std::unordered_map<std::string, ValKind> arr2DElems_;
     std::unordered_map<std::string, size_t> fieldOffsets_; // global fallback field->slot index
     std::unordered_map<std::string, ValKind> fieldKinds_;
     ValKind lookupStructFieldKind(const std::string& structName, const std::string& fieldName) const {
@@ -1339,6 +1341,10 @@ private:
                     if (kit != kmap.end() && kit->second == ValKind::MAP) {
                         return ValKind::FLOAT; // e.g. fft["re"][0]
                     }
+                    auto d2 = arr2DElems_.find(base.name);
+                    if (d2 != arr2DElems_.end()) {
+                        return d2->second;
+                    }
                     return ValKind::STRING; // e.g. csv rows[1][1]
                 }
                 auto kit = kmap.find(base.name);
@@ -1415,6 +1421,15 @@ private:
             if (k == ValKind::ARRAY) {
                 ValKind ek = n.hasTypeAnnotations ? typeExprElemKind(n.declaredType) : exprElemKind(ast, n.left, kmap, emap);
                 if (emap.count(n.name) == 0 || ek != ValKind::INT) emap[n.name] = ek;
+                if (n.left != INVALID_NODE) {
+                    const ASTNode& rhs = ast.get(n.left);
+                    if (rhs.type == NodeType::ARRAY_LITERAL && !rhs.children.empty()) {
+                        const ASTNode& first = ast.get(rhs.children[0]);
+                        if (first.type == NodeType::ARRAY_LITERAL && !first.children.empty()) {
+                            arr2DElems_[n.name] = exprKind(ast, first.children[0], kmap, emap);
+                        }
+                    }
+                }
             } else if (k == ValKind::MAP && n.hasTypeAnnotations && n.declaredType.args.size() >= 2) {
                 emap[n.name] = typeExprToKind(n.declaredType.args[1]);
             } else if (k == ValKind::MAP) {

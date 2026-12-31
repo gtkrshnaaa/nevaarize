@@ -535,8 +535,19 @@ function main(): void {
     sys.writeAtomic(s56, src56)
     checkTrueAot(bin, s56, o56, "nested_try_catch_rethrow_finally", exp56)
 
+    s57 = sys.join(workDir, "array_2d_int.nva")
+    o57 = sys.join(workDir, "array_2d_int")
+    src57 = "import stdlib json as j\nfunction main(): void {\n"
+    src57 = src57 + "    a = [10, 20, 30]\n    a.push(40)\n    a.remove(1)\n    s = 0\n    for (v in a) { s = s + v }\n"
+    src57 = src57 + "    grid = [[1, 2], [3, 4]]\n    gs = grid[0][0] + grid[0][1] + grid[1][0] + grid[1][1]\n"
+    src57 = src57 + "    print(len(a), s, gs, grid[1][0], j.Stringify(a))\n"
+    src57 = src57 + "}\nmain()\n"
+    exp57 = "3 80 10 3 [10, 30, 40]"
+    sys.writeAtomic(s57, src57)
+    checkTrueAot(bin, s57, o57, "array_2d_int_parity", exp57)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 56/56")
+    print("[SUMMARY] G011/G012 true AOT suite: 57/57")
 }
 
 main()

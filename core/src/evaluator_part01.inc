@@ -787,6 +787,23 @@ Value Evaluator::evalCoreMemberCall(const std::string& memberName, const Value& 
             size_t pos = text.find(argString(0));
             return Value::fromInt(pos == std::string::npos ? -1 : static_cast<int64_t>(pos));
         }
+        if (memberName == "lastIndexOf" || memberName == "LastIndexOf") {
+            std::string needle = argString(0);
+            if (needle.empty()) return Value::fromInt(static_cast<int64_t>(text.size()));
+            size_t pos = text.rfind(needle);
+            return Value::fromInt(pos == std::string::npos ? -1 : static_cast<int64_t>(pos));
+        }
+        if (memberName == "count" || memberName == "Count") {
+            std::string needle = argString(0);
+            if (needle.empty()) return Value::fromInt(0);
+            int64_t cnt = 0;
+            size_t pos = 0;
+            while ((pos = text.find(needle, pos)) != std::string::npos) {
+                cnt++;
+                pos += needle.size();
+            }
+            return Value::fromInt(cnt);
+        }
         if (memberName == "startsWith" || memberName == "StartsWith") {
             std::string prefix = argString(0);
             return Value::fromInt(text.size() >= prefix.size() && text.compare(0, prefix.size(), prefix) == 0 ? 1 : 0);
