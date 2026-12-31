@@ -1,4 +1,4 @@
-# Nevaarize
+# Nevaarize Programming Language
 
 > A clean, high-performance programming language for Linux x86-64 designed to be both AI-agent friendly and human-friendly, with a dual-engine compiler (native JIT and freestanding static ELF64 AOT) and zero external dependencies.
 
