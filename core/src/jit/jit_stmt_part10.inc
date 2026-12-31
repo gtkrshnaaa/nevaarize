@@ -311,21 +311,7 @@ void JIT::compileCall(const AST& ast, NodeIndex idx) {
             
             // Check if argument is a string literal
             if (argNode.type == NodeType::LITERAL_STRING) {
-                // Simplification: direct print
-                std::string strVal = std::get<std::string>(argNode.literal.data);
-                // Simple escape processing
-                std::string processed;
-                for (size_t j = 0; j < strVal.length(); ++j) {
-                    if (strVal[j] == '\\' && j + 1 < strVal.length()) {
-                        char next = strVal[j + 1];
-                        if (next == 'n') { processed += '\n'; ++j; }
-                        else if (next == 't') { processed += '\t'; ++j; }
-                        else processed += strVal[j];
-                    } else {
-                        processed += strVal[j];
-                    }
-                }
-                emitPrintStringNoNewline(processed);
+                emitPrintStringNoNewline(std::get<std::string>(argNode.literal.data));
             } else {
                 JITValue val = compileExpr(ast, node.children[i]);
                 int32_t valSlot = allocateStackSlot();
@@ -373,20 +359,7 @@ void JIT::compileCall(const AST& ast, NodeIndex idx) {
         for (NodeIndex argIdx : node.children) {
             const ASTNode& argNode = ast.get(argIdx);
             if (argNode.type == NodeType::LITERAL_STRING) {
-                std::string strVal = std::get<std::string>(argNode.literal.data);
-                // Simple escape processing
-                std::string processed;
-                for (size_t j = 0; j < strVal.length(); ++j) {
-                    if (strVal[j] == '\\' && j + 1 < strVal.length()) {
-                        char next = strVal[j + 1];
-                        if (next == 'n') { processed += '\n'; ++j; }
-                        else if (next == 't') { processed += '\t'; ++j; }
-                        else processed += strVal[j];
-                    } else {
-                        processed += strVal[j];
-                    }
-                }
-                emitPrintStringNoNewline(processed);
+                emitPrintStringNoNewline(std::get<std::string>(argNode.literal.data));
             } else {
                 JITValue val = compileExpr(ast, argIdx);
                 int32_t valSlot = allocateStackSlot();

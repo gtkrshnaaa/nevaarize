@@ -1,7 +1,8 @@
 # G018: High-Velocity Scripting Ergonomics (Zero Breaking Changes, Performance-First)
 
-- **Status**: in_progress
+- **Status**: achieved
 - **Created**: 2026-12-31T02:12:16Z
+- **Achieved**: 2026-12-31T02:33:00Z
 - **Target Version**: `v0.11.0` (staying on `v0.x`, never `v1`)
 - **Branches**: `devv` and `main` (full push + annotated tag + GitHub Release + live `curl -fsSL` verify)
 
