@@ -497,9 +497,9 @@ pre code {
 
 .menu-toggle {
     display: none;
-    width: auto;
-    height: auto;
-    padding: 4px 2px;
+    width: 34px;
+    height: 34px;
+    padding: 8px;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
