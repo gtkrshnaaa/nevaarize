@@ -31,21 +31,22 @@ Unsupported constructs fail closed with `error[aot.unsupported]` rather than sil
 
 ## Supported Language & Stdlib Coverage
 
-Across the `1,628`-file `examples/` corpus, true AOT compiles **`1,628 / 1,628` (100%)** with `FAIL_CLOSED=0` and `ICE=0`, verified by `tests/aot/runAotTests.nva` (`39/39` AOT-vs-JIT parity checks).
+Across the `1,748`-file `examples/` corpus, true AOT compiles **`1,748 / 1,748` (100%)** with `FAIL_CLOSED=0` and `ICE=0` (including `120/120` under `examples/pointers/`), verified by `tests/aot/runAotTests.nva` (`58/58` AOT-vs-JIT parity checks).
 
 ### Core Language
-- Unboxed `int` (64-bit), SSE2 `float` (`f64`), `bool`, `void`, `nil`, `string`, `array`, `map`, `struct`, `tuple`, tagged `enum`, `result<T, E>`, `T?`.
+- Unboxed `int` (64-bit, decimal and `0x...`/`0X...` hexadecimal literals), SSE2 `float` (`f64`), `bool`, `void`, `nil`, `string`, `array` (including 2D element kind tracking), `map`, `struct` (with per-struct field offsets/kinds and return-type tracking), `tuple`, tagged `enum`, `result<T, E>`, `T?`.
+- Opt-in smart hybrid pointers (`*T`), scoped borrows (`&T`, `&x`), dereference/mutation (`*p`, `*p = val`), GC-bypassing freelist slab, auto-free on return/scope exit, and auto-deref on `*Struct`/`call().field`.
 - Control flow: `if`/`elif`/`else`, `while`, `for (x in ...)`, `Range(a, b)`, `break`, `continue`, `return`.
-- Functions with System V AMD64 register ABI (up to 6 params) + stack ABI (`>6` params), recursion, module globals in RW BSS, and compile-time recursive `IMPORT_FILE` inlining.
-- `try`/`catch`/`finally`/`throw` via RW BSS exception frame stack (`0x601000`).
+- Functions with System V AMD64 register ABI (up to 6 params) + stack ABI (`>6` params), recursion, module globals in RW BSS (no local shadowing on mutation), and compile-time recursive `IMPORT_FILE` inlining.
+- `try`/`catch`/`finally`/`throw` via RW BSS exception frame stack (`0x601000`), including inner `finally` execution on rethrow inside `catch`.
 - Synchronous `async`/`await` lowering (plus low-level `SYS_clone` + `SYS_futex` primitives).
 
-### Freestanding Standard Library Highlights (All 20 Modules Accepted)
+### Freestanding Standard Library Highlights (21/22 Modules Lowered; `edit` is JIT/Evaluator)
 - **`math`**: SSE2/SSE4.1/x87 math including `Sqrt`, `Abs`, `Floor`, `Ceil`, `Round`, `Pow`, `Cbrt`, `Hypot`, `IsNaN`, `IsInf`, `IsFinite`, `Gamma`, `Det`, `Solve`, `Dot`, `Integrate`, `Root`, `Fft`/`Ifft`, `Sum`, `Mean`, `StdDev`, `Gcd`, `IsPrime`, `Popcnt`, `Random`/`RandomInt` (`SYS_getrandom`).
 - **`string`**: `substring`, `indexOf`, `contains`, `startsWith`, `endsWith`, `toUpperCase`, `toLowerCase`, `trim`, `replace`, `split`, `template`, `format`, `charCodeAt`.
 - **`time`**: `SYS_clock_gettime`, `SYS_nanosleep`, UTC `format`.
 - **`system`**: `join`, `dirname`, `basename`, `ext`, `normalize`, `tempDir`, `tempFile`, `writeAtomic`, `readLines`, `remove`, `parseArgs`, `capture` (`pipe2`/`fork`/`execve`/`wait4`), `exit`.
-- **`baremetal`**: `mmap`, `munmap`, `pageSize`, `cpuCount`, `numaNodes`, `monotonicNs`, typed raw memory access, `eventfd`, `epoll*`, `closeFd`, plus AOT-only **`arenaMark()`**, **`arenaReset(mark)`**, **`ioUringSetup(entries)`**, **`ioUringSupported()`**.
+- **`baremetal`**: `mmap`, `munmap`, `mprotect`, `mmapExec`, `protectRx`, `protectRw`, `munmapExec`, `callFn0`..`callFn4` (W^X guarded 24B descriptor `{addr, len, prot}`), `zeroRegion`, `writeBytes`/`readBytes`, `pageSize`, `cpuCount`, `numaNodes`, `monotonicNs`, typed raw memory access, `eventfd`, `epoll*`, `closeFd`, plus AOT-only **`arenaMark()`**, **`arenaReset(mark)`**, **`ioUringSetup(entries)`**, **`ioUringSupported()`**.
 - **`simd`**: `cpuid` detection (`level`, `detect`) and SSE2 vector ops.
 - **`csv`**: RFC 4180 quote-aware `ParseCSV` and `ParseCSVString`.
 - **`json`**: recursive-descent `ParseJSON` / `ParseJSONString` (with `.frac`/`e+-exp` handling), `Stringify` (`map`, `array`, `string`, `bool`, `float`, `int`), `IsValid`, and `LastError`.

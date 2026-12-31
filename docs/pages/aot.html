@@ -166,8 +166,8 @@ main()</code></pre>
 
                 <h2>Verified Coverage</h2>
                 <ul>
-                    <li><strong>1,628 / 1,628</strong> files under <code>examples/</code> compile with <code>FAIL_CLOSED=0</code> and <code>ICE=0</code>.</li>
-                    <li><strong>39 / 39</strong> AOT-vs-JIT runtime parity checks pass in <code>tests/aot/runAotTests.nva</code>.</li>
+                    <li><strong>1,748 / 1,748</strong> files under <code>examples/</code> compile with <code>FAIL_CLOSED=0</code> and <code>ICE=0</code> (including <code>120/120</code> under <code>examples/pointers/</code>).</li>
+                    <li><strong>58 / 58</strong> AOT-vs-JIT runtime parity checks pass in <code>tests/aot/runAotTests.nva</code>.</li>
                     <li>Core language: <code>int</code>, SSE2 <code>float</code>, <code>bool</code>, <code>void</code>, <code>nil</code>, <code>string</code>, <code>array</code>, <code>map</code>, <code>struct</code>, <code>tuple</code>, tagged <code>enum</code>, <code>result&lt;T, E&gt;</code>, <code>T?</code>, <code>try/catch/finally/throw</code>, <code>&gt;6</code> param stack ABI, module globals, recursive <code>IMPORT_FILE</code> inlining.</li>
                     <li>AOT freestanding helpers: <code>baremetal.arenaMark()</code>, <code>baremetal.arenaReset(mark)</code>, <code>baremetal.ioUringSetup(entries)</code>, <code>baremetal.ioUringSupported()</code>, <code>http.parseRequest</code>, <code>http.Route</code> (compiled function pointers), <code>http.dispatch</code>, <code>http.ListenAsync</code>/<code>Stop</code>, <code>ai.GELU</code>/<code>SiLU</code>/<code>Softmax</code>/<code>LeakyReLU</code>/<code>RandU</code>, and <code>claw.CrawlFile</code> inner text extraction.</li>
                 </ul>

@@ -928,13 +928,17 @@ DIAGNOSTICS & FAULT HANDLING (v0.8.2)
 
 VERIFIED COVERAGE
 -----------------
-- examples/ corpus: 1,628 / 1,628 compile (FAIL_CLOSED=0, ICE=0).
-- tests/aot/runAotTests.nva: 39 / 39 AOT-vs-JIT runtime parity checks PASS.
+- examples/ corpus: 1,748 / 1,748 compile (FAIL_CLOSED=0, ICE=0), incl. 120/120 examples/pointers/.
+- tests/aot/runAotTests.nva: 58 / 58 AOT-vs-JIT runtime parity checks PASS.
 - Core stdlib coverage: 21 / 22 modules have core lowering in True AOT (edit is JIT/evaluator).
-- Core language: int, SSE2 float, bool, void, nil, string, array, map, struct,
-  tuple, tagged enum, result<T, E>, T?, try/catch/finally/throw, >6 param ABI,
-  module globals in RW BSS, and recursive IMPORT_FILE inlining.
-- AOT freestanding helpers: baremetal.arenaMark(), baremetal.arenaReset(mark),
+- Core language: int (decimal and 0x... hex literals), SSE2 float, bool, void, nil,
+  string, array (incl. 2D element kinds), map, struct (per-struct field offsets/kinds
+  and return-type tracking), tuple, tagged enum, result<T, E>, T?, smart hybrid
+  pointers (*T, &T, &x, *p, *p = val), try/catch/finally/throw (incl. rethrow finally),
+  >6 param ABI, module globals in RW BSS (no shadowing), and recursive IMPORT_FILE.
+- AOT freestanding helpers: baremetal.mmapExec/protectRx/protectRw/munmapExec,
+  baremetal.callFn0..callFn4 (W^X guarded), baremetal.zeroRegion/writeBytes/readBytes,
+  baremetal.arenaMark(), baremetal.arenaReset(mark),
   baremetal.ioUringSetup(entries), baremetal.ioUringSupported(),
   http.parseRequest, http.Route (compiled function pointers), http.dispatch,
   http.Listen/Use/Next (epoll + HTTP/1.1 keep-alive + SO_REUSEPORT),
