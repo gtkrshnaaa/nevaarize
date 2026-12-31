@@ -546,8 +546,17 @@ function main(): void {
     sys.writeAtomic(s57, src57)
     checkTrueAot(bin, s57, o57, "array_2d_int_parity", exp57)
 
+    s58 = sys.join(workDir, "global_mutate_many.nva")
+    o58 = sys.join(workDir, "global_mutate_many")
+    src58 = "gVal = 5\nfunction addGlobal(n: int): void { gVal = gVal + n }\n"
+    src58 = src58 + "function sum8(a: int, b: int, c: int, d: int, e: int, f: int, g: int, h: int): int { return a + b + c + d + e + f + g + h }\n"
+    src58 = src58 + "function main(): void {\n    addGlobal(10)\n    print(gVal, sum8(1, 2, 3, 4, 5, 6, 7, 8))\n}\nmain()\n"
+    exp58 = "15 36"
+    sys.writeAtomic(s58, src58)
+    checkTrueAot(bin, s58, o58, "global_mutate_and_many_params_parity", exp58)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 57/57")
+    print("[SUMMARY] G011/G012 true AOT suite: 58/58")
 }
 
 main()

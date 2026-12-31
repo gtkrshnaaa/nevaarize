@@ -1051,7 +1051,8 @@ private:
                        std::unordered_map<std::string, int32_t>& out, int32_t& nextSlot) {
         if (idx == INVALID_NODE || idx >= ast.size()) return;
         const ASTNode& n = ast.get(idx);
-        if ((n.type == NodeType::VAR_ASSIGN || n.type == NodeType::FOR_STMT) && out.count(n.name) == 0) {
+        if ((n.type == NodeType::VAR_ASSIGN || n.type == NodeType::FOR_STMT) && out.count(n.name) == 0 &&
+            (n.type == NodeType::FOR_STMT || globalAddrs_.count(n.name) == 0)) {
             out[n.name] = nextSlot;
             nextSlot -= 8;
         }
@@ -5708,7 +5709,8 @@ private:
                 if (targetKind == ValKind::ARRAY) {
                     (*elems_)[n.name] = exprElemKind(ast, n.left, *kinds_, *elems_);
                 }
-                emitStoreSlot((*locals_)[n.name]);
+                auto lit = locals_->find(n.name);
+                if (lit != locals_->end()) emitStoreSlot(lit->second);
                 auto git = globalAddrs_.find(n.name);
                 if (git != globalAddrs_.end()) {
                     code.emit8(0x49); code.emit8(0xBB); code.emit64(git->second);
@@ -6058,7 +6060,8 @@ private:
                     if (!n.name.empty()) {
                         code.emit8(0x49); code.emit8(0xBB); code.emit64(kExcValAddr);
                         code.emit8(0x49); code.emit8(0x8B); code.emit8(0x03);
-                        emitStoreSlot((*locals_)[n.name]);
+                        auto lit = locals_->find(n.name);
+                if (lit != locals_->end()) emitStoreSlot(lit->second);
                         // Default thrown value kind to STRING if last throw was string (runtime safe fallback: INT)
                         if (kinds_->count(n.name) == 0) (*kinds_)[n.name] = ValKind::INT;
                         catchVars_.insert(n.name);
