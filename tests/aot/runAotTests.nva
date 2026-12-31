@@ -581,8 +581,15 @@ main()
     sys.writeAtomic(s59, src59)
     checkTrueAot(bin, s59, o59, "triple_quoted_and_raw_strings", exp59)
 
+    s60 = sys.join(workDir, "map_triple_value.nva")
+    o60 = sys.join(workDir, "map_triple_value")
+    src60 = "function main(): void {\n    m = {\"k\": \"\"\"alpha\nbeta\"\"\", \"r\": r\"\"\"\\d+\"\"\"}\n    print(m[\"k\"])\n    print(m[\"r\"])\n}\nmain()\n"
+    exp60 = "alpha\nbeta\n\\d+"
+    sys.writeAtomic(s60, src60)
+    checkTrueAot(bin, s60, o60, "map_literal_triple_string_value", exp60)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 59/59")
+    print("[SUMMARY] G011/G012 true AOT suite: 60/60")
 }
 
 main()

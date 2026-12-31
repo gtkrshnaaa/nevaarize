@@ -1324,6 +1324,9 @@ private:
         if (n.type == NodeType::ARRAY_LITERAL && !n.children.empty()) {
             return exprKind(ast, n.children[0], kmap, emap);
         }
+        if (n.type == NodeType::MAP_LITERAL && n.children.size() >= 2) {
+            return exprKind(ast, n.children[1], kmap, emap);
+        }
         if (n.type == NodeType::IDENTIFIER) {
             auto it = emap.find(n.name);
             if (it != emap.end()) return it->second;
