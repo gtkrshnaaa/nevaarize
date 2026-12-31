@@ -31,10 +31,10 @@ Unsupported constructs fail closed with `error[aot.unsupported]` rather than sil
 
 ## Supported Language & Stdlib Coverage
 
-Across the `1,748`-file `examples/` corpus, true AOT compiles **`1,748 / 1,748` (100%)** with `FAIL_CLOSED=0` and `ICE=0` (including `120/120` under `examples/pointers/`), verified by `tests/aot/runAotTests.nva` (`58/58` AOT-vs-JIT parity checks).
+Across the `1,748`-file `examples/` corpus, true AOT compiles **`1,748 / 1,748` (100%)** with `FAIL_CLOSED=0` and `ICE=0` (including `120/120` under `examples/pointers/`), verified by `tests/aot/runAotTests.nva` (`60/60` AOT-vs-JIT parity checks).
 
 ### Core Language
-- Unboxed `int` (64-bit, decimal and `0x...`/`0X...` hexadecimal literals), SSE2 `float` (`f64`), `bool`, `void`, `nil`, `string`, `array` (including 2D element kind tracking), `map`, `struct` (with per-struct field offsets/kinds and return-type tracking), `tuple`, tagged `enum`, `result<T, E>`, `T?`.
+- Unboxed `int` (64-bit, decimal and `0x...`/`0X...` hexadecimal literals), SSE2 `float` (`f64`), `bool`, `void`, `nil`, `string` (single-line `"..."`, multiline `"""..."""`, and raw `r"""..."""`), `array` (including 2D element kind tracking), `map` (including map literal value element kinds), `struct` (with per-struct field offsets/kinds and return-type tracking), `tuple`, tagged `enum`, `result<T, E>`, `T?`.
 - Opt-in smart hybrid pointers (`*T`), scoped borrows (`&T`, `&x`), dereference/mutation (`*p`, `*p = val`), GC-bypassing freelist slab, auto-free on return/scope exit, and auto-deref on `*Struct`/`call().field`.
 - Control flow: `if`/`elif`/`else`, `while`, `for (x in ...)`, `Range(a, b)`, `break`, `continue`, `return`.
 - Functions with System V AMD64 register ABI (up to 6 params) + stack ABI (`>6` params), recursion, module globals in RW BSS (no local shadowing on mutation), and compile-time recursive `IMPORT_FILE` inlining.
