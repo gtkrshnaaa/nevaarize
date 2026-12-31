@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Nevaarize - Clean, AI-Agent Friendly Programming Language with JIT &amp; AOT</title>
     <meta name="description" content="Nevaarize is a simple, clean, high-performance programming language built for AI agents and humans on Linux x86-64. It features a dual-engine compiler (native JIT and freestanding ELF64 AOT), complete one-liner scripting, opt-in static typing, smart hybrid pointers, 22 native stdlib modules, and zero external dependencies.">
-    <meta name="keywords" content="AI agent programming language, agent friendly programming language, human friendly high performance language, Nevaarize, dual engine compiler, JIT and AOT compiler, Linux x86-64 one-liner scripting, replace Python bash scripting, Nevaarize vs Python benchmark, ELF64 AOT, smart hybrid pointers, zero dependencies, built from scratch C++26, latest C++ standard, pure C++ stdlib, no LLVM, Gilang Teja Krishna, PT Mayastra Nawaloka Nusantara">
+    <meta name="keywords" content="AI agent programming language, agent friendly programming language, human friendly high performance language, Nevaarize, dual engine compiler, JIT and AOT compiler, Linux x86-64 one-liner scripting, Nevaarize benchmark, ELF64 AOT, smart hybrid pointers, zero dependencies, built from scratch C++26, latest C++ standard, pure C++ stdlib, no LLVM, Gilang Teja Krishna, PT Mayastra Nawaloka Nusantara">
     <meta name="author" content="Gilang Teja Krishna">
     <meta name="theme-color" content="#0a0a0a">
     <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/">
@@ -79,7 +79,7 @@
         },
         {
           "@type": "Question",
-          "name": "Can Nevaarize be used for Linux x86-64 one-liner scripting instead of Python?",
+          "name": "Can Nevaarize be used for Linux x86-64 one-liner scripting?",
           "acceptedAnswer": {
             "@type": "Answer",
             "text": "Yes. Using a single nevaarize binary (nevaarize -e or stdin heredoc), you get f-strings, raw and triple-quoted strings, hex byte escapes, slicing, negative indexing, ternary expressions, compound assignment, in/not in checks, destructuring, spread, default arguments, arrow lambdas, stdinLines(), and 22 built-in stdlib modules including json, csv, regex, system, http, and edit."
@@ -95,10 +95,10 @@
         },
         {
           "@type": "Question",
-          "name": "How fast is Nevaarize compared to Python 3 on Linux x86-64?",
+          "name": "How fast is Nevaarize on Linux x86-64?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "On Linux 6.8 x86-64 (Nevaarize v0.11.0 vs Python 3.12.3, checksum-verified), Nevaarize achieves 0.50 ms cold startup in True AOT (220x faster than Python's 110.03 ms) and 6.28 ms in JIT (17.5x faster). On a 10M integer sum loop, AOT finishes in 4.72 ms (357x faster than Python's 1,686.81 ms) and JIT in 17.30 ms (97.5x faster). On recursive fib(35), AOT finishes in 1.13 ms and JIT in 41.81 ms vs Python's 2,106.69 ms, with static ELF64 binaries around 35 KB."
+            "text": "On Linux 6.8 x86-64 (Nevaarize v0.11.0), cold startup averages 0.50 ms in True AOT and 6.28 ms in JIT. A 10M integer sum loop completes in 4.72 ms in AOT and 17.30 ms in JIT. Recursive fib(35) completes in 1.13 ms in AOT and 41.81 ms in JIT, emitting freestanding static ELF64 binaries around 35 KB."
           }
         },
         {
@@ -429,14 +429,13 @@ nevaarize --verify-jit examples/basics.nva</code></pre>
 
                 <hr>
 
-                <h2>Performance (v0.11.0 vs Python 3.12.3)</h2>
-                <p><em>Measured on Linux 6.8.0-155-generic x86-64 (2 vCPU) using the installed <code>/usr/local/bin/nevaarize</code> (<code>v0.11.0</code>) and <code>Python 3.12.3</code>. All workload outputs matched exactly.</em></p>
+                <h2>Performance (v0.11.0)</h2>
+                <p><em>Measured on Linux 6.8.0-155-generic x86-64 (2 vCPU) using <code>/usr/local/bin/nevaarize</code> (<code>v0.11.0</code>).</em></p>
 
                 <div class="table-wrapper"><table>
                     <thead>
                         <tr>
                             <th>Workload</th>
-                            <th>Python 3.12.3</th>
                             <th>Nevaarize JIT</th>
                             <th>Nevaarize AOT</th>
                             <th>AOT Binary</th>
@@ -445,23 +444,20 @@ nevaarize --verify-jit examples/basics.nva</code></pre>
                     <tbody>
                         <tr>
                             <td>Cold startup (10-run avg)</td>
-                            <td>110.03 ms</td>
-                            <td>6.28 ms (17.5x)</td>
-                            <td><strong>0.50 ms (220x)</strong></td>
+                            <td>6.28 ms</td>
+                            <td><strong>0.50 ms</strong></td>
                             <td>35.4 KB</td>
                         </tr>
                         <tr>
                             <td>Integer sum loop (10M)</td>
-                            <td>1,686.81 ms</td>
-                            <td>17.30 ms (97.5x)</td>
-                            <td><strong>4.72 ms (357x)</strong></td>
+                            <td>17.30 ms</td>
+                            <td><strong>4.72 ms</strong></td>
                             <td>35.5 KB</td>
                         </tr>
                         <tr>
                             <td>Recursive <code>fib(35)</code></td>
-                            <td>2,106.69 ms</td>
-                            <td>41.81 ms (50.4x)</td>
-                            <td><strong>1.13 ms (1,864x)</strong></td>
+                            <td>41.81 ms</td>
+                            <td><strong>1.13 ms</strong></td>
                             <td>35.5 KB</td>
                         </tr>
                     </tbody>
