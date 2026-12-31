@@ -245,6 +245,47 @@ NodeIndex Parser::parse() {
     ast.reserve(tokens.size() / 2 + 16);
     NodeIndex root = program();
     ast.setRoot(root);
+
+    // Zero-overhead default parameter expansion across all execution modes (JIT/eval/AOT)
+    std::unordered_map<std::string, std::vector<NodeIndex>> fnDefaults;
+    const ASTNode& rootNode = ast.get(root);
+    for (NodeIndex declIdx : rootNode.children) {
+        const ASTNode& d = ast.get(declIdx);
+        if ((d.type == NodeType::FUNC_DECL || d.type == NodeType::ASYNC_FUNC_DECL) && !d.defaultArgs.empty()) {
+            fnDefaults[d.name] = d.defaultArgs;
+        }
+    }
+    if (!fnDefaults.empty()) {
+        std::function<NodeIndex(NodeIndex)> cloneTree = [&](NodeIndex idx) -> NodeIndex {
+            if (idx == INVALID_NODE) return INVALID_NODE;
+            ASTNode c = ast.get(idx);
+            c.left = cloneTree(c.left);
+            c.right = cloneTree(c.right);
+            c.extra = cloneTree(c.extra);
+            for (NodeIndex& ch : c.children) ch = cloneTree(ch);
+            for (NodeIndex& df : c.defaultArgs) df = cloneTree(df);
+            return ast.addNode(std::move(c));
+        };
+        const size_t origCount = ast.size();
+        for (size_t i = 0; i < origCount; ++i) {
+            if (ast.get(static_cast<NodeIndex>(i)).type != NodeType::CALL) continue;
+            NodeIndex leftIdx = ast.get(static_cast<NodeIndex>(i)).left;
+            if (leftIdx == INVALID_NODE) continue;
+            if (ast.get(leftIdx).type != NodeType::IDENTIFIER) continue;
+            auto it = fnDefaults.find(ast.get(leftIdx).name);
+            if (it == fnDefaults.end()) continue;
+            const auto& defs = it->second;
+            while (true) {
+                size_t curSize = ast.get(static_cast<NodeIndex>(i)).children.size();
+                if (curSize >= defs.size()) break;
+                NodeIndex defIdx = defs[curSize];
+                if (defIdx == INVALID_NODE) break;
+                NodeIndex cloned = cloneTree(defIdx);
+                ast.get(static_cast<NodeIndex>(i)).children.push_back(cloned);
+            }
+        }
+    }
+
     return root;
 }
 

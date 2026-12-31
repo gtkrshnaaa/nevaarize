@@ -361,7 +361,7 @@ function main(): void {
     src46 = src46 + "    print(str(\"\" == \"\") + \" \" + str(\"\" != \"a\") + \" \" + str(len(\"\")))\n"
     src46 = src46 + "    sw = \"hello\"\n    print(sw[0] + sw[4] + \" \" + \"abc\"[1] + \" [\" + sw[9] + \"][\" + sw[-1] + \"] \" + str(type(sw[0])))\n"
     src46 = src46 + "}\nmain()\n"
-    exp46 = "1 -1\n2 7 5 16 4 -1\n-3 -3 3\n-3 3 5.0\nneva 4 23\nbeta 2 [\"alpha\", \"beta\"]\n77 1 3.0\n1 1 0\nho b [][] 4"
+    exp46 = "1 -1\n2 7 5 16 4 -1\n-3 -3 3\n-3 3 5.0\nneva 4 23\nbeta 2 [\"alpha\", \"beta\"]\n77 1 3.0\n1 1 0\nho b [][o] 4"
     sys.writeAtomic(s46, src46)
     checkTrueAot(bin, s46, o46, "parity_regression_b17", exp46)
 
@@ -588,8 +588,51 @@ main()
     sys.writeAtomic(s60, src60)
     checkTrueAot(bin, s60, o60, "map_literal_triple_string_value", exp60)
 
+    s61 = sys.join(workDir, "g018_ergo.nva")
+    o61 = sys.join(workDir, "g018_ergo")
+    src61 = r'''function main(): void {
+    s1 = 'hello'
+    s2 = r"""raw triple \d+"""
+    x = 10
+    x += 5
+    x -= 3
+    x *= 2
+    x /= 4
+    msg = f"val={x} str={s1} braces={{ok}}"
+    arr = [10, 20, 30, 40, 50]
+    t = x == 6 ? "six" : "other"
+    c = (1 < x < 10) ? 1 : 0
+    m = {"a": 42, "b": 99}
+    print(s1, s2)
+    print(msg)
+    print(arr[-1], arr[1:4][0], s1[-1], s1[1:4], s1[:2], s1[3:])
+    print(t, c, ("ell" in s1), ("zzz" not in s1), ("a" in m), m.get("a", 0), m.get("missing", 77))
+}
+main()
+'''
+    exp61 = "hello raw triple \\d+\nval=6 str=hello braces={ok}\n50 20 o ell he lo\nsix 1 1 1 1 42 77"
+    sys.writeAtomic(s61, src61)
+    checkTrueAot(bin, s61, o61, "g018_scripting_ergonomics", exp61)
+
+    s62 = sys.join(workDir, "g018_defaults_destruct.nva")
+    o62 = sys.join(workDir, "g018_defaults_destruct")
+    src62 = r"""function addDef(a: int, b: int = 10, c: int = 5): int {
+    return a + b + c
+}
+function main(): void {
+    [p, q] = [11, 22]
+    m = {"a": 42, "b": 99}
+    {a, b} = m
+    print(addDef(1), addDef(1, 2), addDef(1, 2, 3), p, q, a, b)
+}
+main()
+"""
+    exp62 = "16 8 6 11 22 42 99"
+    sys.writeAtomic(s62, src62)
+    checkTrueAot(bin, s62, o62, "g018_default_args_and_destructuring", exp62)
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011/G012 true AOT suite: 60/60")
+    print("[SUMMARY] G011/G012 true AOT suite: 62/62")
 }
 
 main()
