@@ -1,0 +1,18 @@
+<svg width="800" height="150" viewBox="0 0 800 150" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="NEVAARIZE">
+  <style>
+    @font-face {
+      font-family: 'Unbounded';
+      font-style: normal;
+      font-weight: 900;
+      src: local('Unbounded Black'), local('Unbounded-Black'), url(https://fonts.gstatic.com/s/unbounded/v3/9oUn730S6H7FSA_YmC_lXf6fPqC4yNSc.woff2) format('woff2');
+    }
+    .nevaarize-text {
+      font-family: 'Unbounded', 'Inter', 'Segoe UI', system-ui, sans-serif;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+  </style>
+
+  <text x="50%" y="95" text-anchor="middle" font-size="95" fill="#2b2d30" class="nevaarize-text">NEVAARIZE</text>
+</svg>

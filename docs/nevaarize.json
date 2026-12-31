@@ -612,6 +612,7 @@
     "version": "0.11.0"
   },
   "brandAssets": {
+    "badgeDarkSvg": "https://www.nevaarize.com/assets/img/nva-badge-dark.svg",
     "faviconSvg": "https://www.nevaarize.com/assets/img/nva-favicon.svg",
     "mascotCrownJpg": "https://www.nevaarize.com/assets/img/nevaarize-crown-mascot.jpg",
     "mascotCrownPearlDarkSvg": "https://www.nevaarize.com/assets/img/nevaarize-crown-pearl-dark.svg",
@@ -628,6 +629,8 @@
       "#F8F8F8",
       "#2B2D30"
     ],
+    "wordmarkDarkOnPearlSvg": "https://www.nevaarize.com/assets/img/nvatextlogo-dark.svg",
+    "wordmarkDarkTransparentSvg": "https://www.nevaarize.com/assets/img/nvatextlogo-dark-transparent.svg",
     "wordmarkSvg": "https://www.nevaarize.com/assets/img/nvatextlogo.svg"
   },
   "engine": {
