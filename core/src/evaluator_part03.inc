@@ -611,7 +611,8 @@ Value Evaluator::evaluateExpression(const AST& ast, NodeIndex idx, const std::sh
             }
             while (obj.isArray() && obj.arrayVal && obj.arrayVal->size() == 1 &&
                    ((*obj.arrayVal)[0].isStruct() || (*obj.arrayVal)[0].isArray())) {
-                obj = (*obj.arrayVal)[0];
+                Value inner = (*obj.arrayVal)[0];
+                obj = std::move(inner);
             }
             if (!obj.isStruct() || !obj.structVal) {
                 throw RuntimeError("Member access requires struct instance for field: " + node.name);
@@ -634,7 +635,8 @@ void Evaluator::assignMember(const AST& ast, const ASTNode& node, const Value& r
     Value obj = evaluateExpression(ast, node.left, env);
     while (obj.isArray() && obj.arrayVal && obj.arrayVal->size() == 1 &&
            ((*obj.arrayVal)[0].isStruct() || (*obj.arrayVal)[0].isArray())) {
-        obj = (*obj.arrayVal)[0];
+        Value inner = (*obj.arrayVal)[0];
+        obj = std::move(inner);
     }
     if (!obj.isStruct() || !obj.structVal) {
         throw RuntimeError("Member assignment requires struct instance");
