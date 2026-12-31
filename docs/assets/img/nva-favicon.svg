@@ -33,5 +33,5 @@
 
   <rect x="0" y="0" width="256" height="256" fill="url(#pearl)" />
   <rect x="0" y="0" width="256" height="256" fill="url(#luster)" />
-  <text x="50%" y="53%" text-anchor="middle" dominant-baseline="middle" font-size="60" fill="#2b2d30" class="nva-text">NVA</text>
+  <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="60" fill="#2b2d30" class="nva-text">NVA</text>
 </svg>

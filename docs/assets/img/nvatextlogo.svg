@@ -47,12 +47,8 @@
   </style>
 
   <!-- Base pearl text -->
-  <text x="50%" y="95" text-anchor="middle" font-size="95" fill="url(#pearl)" filter="url(#pearlGlow)" class="nevaarize-text">
-    NEVAARIZE
-  </text>
+  <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="95" fill="url(#pearl)" filter="url(#pearlGlow)" class="nevaarize-text">NEVAARIZE</text>
   
   <!-- Overlay luster for that 3D pearlescent feel -->
-  <text x="50%" y="95" text-anchor="middle" font-size="95" fill="url(#luster)" class="nevaarize-text" opacity="0.5" pointer-events="none">
-    NEVAARIZE
-  </text>
+  <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="95" fill="url(#luster)" class="nevaarize-text" opacity="0.5" pointer-events="none">NEVAARIZE</text>
 </svg>

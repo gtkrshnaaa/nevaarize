@@ -42,6 +42,6 @@
   </style>
 
   <rect x="0" y="0" width="256" height="256" fill="#0a0a0a" />
-  <text x="50%" y="53%" text-anchor="middle" dominant-baseline="middle" font-size="60" fill="url(#pearl)" filter="url(#pearlGlow)" class="nva-text">NVA</text>
-  <text x="50%" y="53%" text-anchor="middle" dominant-baseline="middle" font-size="60" fill="url(#luster)" class="nva-text" opacity="0.5" pointer-events="none">NVA</text>
+  <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="60" fill="url(#pearl)" filter="url(#pearlGlow)" class="nva-text">NVA</text>
+  <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="60" fill="url(#luster)" class="nva-text" opacity="0.5" pointer-events="none">NVA</text>
 </svg>
