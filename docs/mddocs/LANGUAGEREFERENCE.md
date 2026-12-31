@@ -329,7 +329,7 @@ import stdlib json as j
 import stdlib orchestrator as orch
 ```
 
-Supported module names are validated against the runtime registry of 19 modules. Module/method metadata is validated case-insensitively by `-grammar`; prefer the documented method capitalization.
+Supported module names are validated against the runtime registry of 22 modules. Module/method metadata is validated case-insensitively by `-grammar`; prefer the documented method capitalization.
 
 ### Local File Imports
 
@@ -347,7 +347,7 @@ import "../shared/config.nva" as cfg
 
 ## 10. Standard Library
 
-All 19 modules are available with `import stdlib <module> as <alias>`. Use `nevaarize docs stdlib` for the module directory and `nevaarize docs module <name>` for detailed references. Full Markdown pages live in `docs/stdlib/`.
+All 22 modules are available with `import stdlib <module> as <alias>`. Use `nevaarize docs stdlib` for the module directory and `nevaarize docs module <name>` for detailed references. Full Markdown pages live in `docs/stdlib/`.
 
 | Module | Purpose | Representative Methods |
 |:---|:---|:---|

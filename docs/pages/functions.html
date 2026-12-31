@@ -230,8 +230,24 @@ for (i in Range(1, 11)) {
 </div>
 <p>Recursion is bounded by runtime stack and call-depth policy and fails with a deterministic error instead of overflowing the native stack.</p>
 
+<h2>Default Parameters &amp; Arrow Lambdas (G018)</h2>
+<p>Trailing parameters may declare default values, expanded at parse time with zero runtime ABI overhead across <code>JIT</code>, <code>--eval-oracle</code>, and <code>True AOT</code>. Pure arrow lambdas (<code>x =&gt; expr</code>, <code>(a, b) =&gt; expr</code>) lift directly to native compiled functions for use with <code>arr.map(fn)</code> and <code>arr.filter(fn)</code>.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
+<pre data-lang="nevaarize"><code>function greet(name: string, role: string = "builder"): string {
+    return f"{name} ({role})"
+}
+
+nums = [1, 2, 3, 4, 5]
+result = nums.map(x =&gt; x * 2).filter(x =&gt; x &gt; 4)
+print(greet("neva"), result)</code></pre>
+</div>
+
 <h2>Scope and Forward Globals</h2>
-<p>Functions are called by name. Source-level closures and passing function values as higher-order callbacks are not supported by the current JIT. Function bodies may read top-level variables declared later in the same file; top-level use before assignment is rejected by the validator.</p>
+<p>Function bodies may read top-level variables declared later in the same file; top-level use before assignment is rejected by the validator. For mutable owned state across calls, use smart hybrid pointers (<code>*T</code>) and scoped borrows (<code>&amp;T</code>) documented in <a href="types.html">Types &amp; Pointers</a>.</p>
 <div class="code-block">
 <div class="code-toolbar">
 <span class="code-lang">nevaarize</span>

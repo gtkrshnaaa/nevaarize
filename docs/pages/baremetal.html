@@ -173,8 +173,31 @@ main()</code></pre>
                         <tr><td>CPU &amp; kernel</td><td><code>pageSize</code>, <code>cpuCount</code>, <code>cpuCacheLine</code>, <code>numaNodes</code>, <code>getAffinity</code>, <code>setAffinity</code>, <code>yieldCpu</code>, <code>monotonicNs</code>, <code>monotonicRawNs</code>, <code>realtimeNs</code>, <code>sleepNs</code>, <code>getRlimit</code>, <code>setRlimit</code>, <code>lastErrno</code>, <code>errnoName</code></td></tr>
                         <tr><td>Events &amp; zero-copy</td><td><code>eventfd</code>/<code>eventfdWrite</code>/<code>eventfdRead</code>, <code>timerfd</code>/<code>timerfdDrain</code>, <code>signalfd</code>, <code>epollCreate</code>/<code>epollCtl</code>/<code>epollWait</code>, <code>pipePair</code>, <code>writeFd</code>/<code>readFd</code>, <code>sendfile</code>, <code>splice</code>, <code>ftruncateFd</code>, <code>lseekFd</code>, <code>closeFd</code>, <code>activeRegions</code>, <code>activeFds</code></td></tr>
                         <tr><td>AOT freestanding (G013-G014)</td><td><code>arenaMark()</code>, <code>arenaReset(mark)</code> (O(1) with <code>mark == 0</code> guard), <code>ioUringSetup(entries)</code> (<code>SYS_io_uring_setup</code> 425), <code>ioUringSupported()</code></td></tr>
+                        <tr><td>W^X exec memory &amp; trampolines (G017)</td><td><code>mmapExec(size)</code>, <code>protectRx(h)</code>, <code>protectRw(h)</code>, <code>munmapExec(h)</code>, <code>callFn0(h)</code>..<code>callFn4(h, a0, a1, a2, a3)</code> (enforces <code>PROT_EXEC</code> and non-<code>PROT_WRITE</code>; returns <code>0</code> otherwise)</td></tr>
                     </tbody>
                 </table></div>
+
+                <h2>W^X Executable Memory &amp; Hex Byte Escapes</h2>
+                <p>Combine hexadecimal integer literals (<code>0x...</code>) and string hex byte escapes (<code>\xNN</code>) with <code>baremetal</code> W^X helpers to write and invoke native machine code safely.</p>
+                <div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
+<pre data-lang="nevaarize"><code>import stdlib baremetal as bm
+
+function main(): void {
+    magic: int = 0x464C457F
+    buf: int = bm.mmapExec(4096)
+    bm.writeBytes(buf, 0, "\xB8\x2A\x00\x00\x00\xC3")
+    bm.protectRx(buf)
+    result: int = bm.callFn0(buf)
+    bm.munmapExec(buf)
+    print(f"magic={magic} ret={result}")
+}
+
+main()</code></pre>
+                </div>
 
                 <div class="code-block">
 <div class="code-toolbar">

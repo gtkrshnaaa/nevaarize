@@ -197,7 +197,7 @@ print(type("hi")) // 4</code></pre>
 </div>
 
 <h2>Strings and Escapes</h2>
-<p>Single-line strings use double quotes (<code>"..."</code>) or single quotes (<code>'...'</code>). Allowed escapes are <code>\n</code>, <code>\t</code>, <code>\r</code>, <code>\\</code>, <code>\"</code>, <code>\'</code>, and <code>\0</code>. For multi-line text, JSON, CSV, or regex patterns, use triple-quoted strings (<code>"""..."""</code>, <code>'''...'''</code>), raw strings (<code>r"..."</code>, <code>r'...'</code>, <code>r"""..."""</code>, <code>r'''...'''</code>), or interpolated f-strings (<code>f"..."</code>, <code>f'...'</code>, <code>f"""..."""</code>, <code>f'''...'''</code> with <code>{{</code>/<code>}}</code> for literal braces).</p>
+<p>Single-line strings use double quotes (<code>"..."</code>) or single quotes (<code>'...'</code>). Allowed escapes are <code>\n</code>, <code>\t</code>, <code>\r</code>, <code>\\</code>, <code>\"</code>, <code>\'</code>, <code>\0</code>, and <code>\xNN</code> (two hex digits for raw bytes). For multi-line text, JSON, CSV, or regex patterns, use triple-quoted strings (<code>"""..."""</code>, <code>'''...'''</code>; escape embedded delimiters as <code>\"\"\"</code> / <code>\'\'\'</code>), raw strings (<code>r"..."</code>, <code>r'...'</code>, <code>r"""..."""</code>, <code>r'''...'''</code>), or interpolated f-strings (<code>f"..."</code>, <code>f'...'</code>, <code>f"""..."""</code>, <code>f'''...'''</code> with <code>{{</code>/<code>}}</code> for literal braces).</p>
 <div class="code-block">
 <div class="code-toolbar">
 <span class="code-lang">nevaarize</span>
@@ -214,7 +214,7 @@ print(block[0:5], block[-4:])</code></pre>
 </div>
 
 <h2>Numbers and Operators</h2>
-<p>Integer literals are decimal digits. Floats require digits after <code>.</code> and a complete exponent for <code>e</code>/<code>E</code> forms (<code>1.5</code>, <code>1e3</code>, <code>2.5E-1</code>). Forms such as <code>1.</code>, <code>1e+</code>, and <code>12abc</code> are rejected.</p>
+<p>Integer literals support decimal digits and hexadecimal (<code>0x...</code> / <code>0X...</code>). Floats require digits after <code>.</code> and a complete exponent for <code>e</code>/<code>E</code> forms (<code>1.5</code>, <code>1e3</code>, <code>2.5E-1</code>). Forms such as <code>0x</code>, <code>1.</code>, <code>1e+</code>, and <code>12abc</code> are rejected.</p>
 <div class="code-block">
 <div class="code-toolbar">
 <span class="code-lang">nevaarize</span>
@@ -222,11 +222,15 @@ print(block[0:5], block[-4:])</code></pre>
 </div>
 <pre data-lang="nevaarize"><code>a = 10
 b = 3
-print(a + b, a - b, a * b, a / b, a % b)
+a += 2
+mask = 0xFF
+print(a + b, a - b, a * b, a / b, a % b, mask)
 
 x = 5
 y = 10
-print(x == y, x != y, x < y, x <= y, x > y, x >= y)
+print(1 &lt; x &lt; y, x == y, x != y)
+label = x &lt; y ? "less" : "gte"
+print(label, ("a" in "cat"), ("z" not in "cat"))
 
 flagA = true
 flagB = false
@@ -234,7 +238,7 @@ print(flagA and flagB)
 print(flagA or flagB)
 print(!flagA)</code></pre>
 </div>
-<p>Logical <code>and</code>/<code>&&</code> and <code>or</code>/<code>||</code> short-circuit and produce 1 or 0. Bitwise <code>&amp;</code>, <code>|</code>, <code>^</code>, <code>~</code>, and shifts are also supported. See <code>nevaarize docs language</code> for full precedence.</p>
+<p>Compound assignment (<code>+=</code>, <code>-=</code>, <code>*=</code>, <code>/=</code>, <code>%=</code>), ternary conditionals (<code>cond ? a : b</code>), chained comparisons (<code>0 &lt;= i &lt; n</code>), membership checks (<code>in</code> / <code>not in</code>), and the zero-import <code>stdinLines()</code> builtin are supported across <code>JIT</code>, <code>--eval-oracle</code>, and <code>True AOT</code>. Logical <code>and</code>/<code>&amp;&amp;</code> and <code>or</code>/<code>||</code> short-circuit and produce 1 or 0. Bitwise <code>&amp;</code>, <code>|</code>, <code>^</code>, <code>~</code>, and shifts are also supported.</p>
 
 <h2>Print and Validation</h2>
 <div class="code-block">
