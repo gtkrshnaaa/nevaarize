@@ -22,6 +22,7 @@ Nevaarize combines concise, readable syntax (brace blocks, optional static typin
 
 - **Gilang Teja Krishna** (`@gtkrshnaaa`) - Creator of Nevaarize, Founder and CEO of **PT Mayastra Nawaloka Nusantara**.
 - [Creator Profile](https://www.nevaarize.com/pages/creator.html)
+- [Brand Assets (Logo, NVA Favicon & Crown Mascot)](https://www.nevaarize.com/pages/assets.html)
 - [GitHub](https://github.com/gtkrshnaaa)
 - [PT Mayastra Nawaloka Nusantara](https://www.mayastranawaloka.com)
 
