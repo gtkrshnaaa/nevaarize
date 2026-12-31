@@ -65,7 +65,7 @@ REPOSITORY MAP
   core/src/jit/      JIT compiler, expression/statement codegen, runtime bridges
   core/stdlib/       Native standard library headers and implementations
   docs/              Language specs, stdlib references, internals, website pages
-  examples/          Verified example corpus (1266 .nva files)
+  examples/          Verified example corpus (1748 .nva files)
   services/          Reference durable /v1/jobs product harness service
   tests/             Golden, negative, torture, validator, orchestrator, sandbox, stdlib, product gates
   scripts/test.sh    Resource-capped Docker sandbox test and build orchestrator

@@ -27,30 +27,33 @@ GLOBAL BUILT-INS
   Range(start, end)  integer array covering [start, end)
   simd               implicit namespace alias available without import
 
-MODULE DIRECTORY (19 MODULES)
+MODULE DIRECTORY (22 MODULES)
 -----------------------------
   ai              Deep learning models, tensors, layers, losses, optimizers
-  async           Task inspection, awaiting, task memory release
+  baremetal       Linux x86-64 virtual memory, typed raw regions, kernel events, W^X exec helpers
   buffer          Mutable byte buffers with explicit handles and release
   claw            HTML parsing, CSS selection, CSV/JSON extraction
-  crypto          Secure random, SHA-256, HMAC, PBKDF2, hex/base64, equality
+  crypto          Secure random, SHA-256/512, HMAC, PBKDF2, HKDF, ChaCha20-Poly1305 AEAD, hex/base64
   csv             RFC 4180 CSV parsing and serialization
+  edit            Atomic surgical source file editing, line slices, and unified diffs
   harness         Headless JSON line transport, capabilities, jobs, workers
   http            HTTP/1.1 server, routes, keep-alive client, stats, JSON helpers
   io              Console and file input/output routines
   json            RFC 8259 parser, RFC 6901 pointer, RFC 7396 patch, token streams
+  lock            Mutexes, read-write locks, wait groups, semaphores, channels, cancel tokens, atomics
   math            Math, trigonometric, rounding, PRNG, constants PI and E
   net             TCP, UDP, Unix domain sockets with capability gating
   orchestrator    Supervised process jobs, process-group signals, streaming
   regex           Bounded byte-oriented regular expressions with step budgets
   simd            Hardware feature detection and vector math helpers
   string          String transforms, searching, UTF-8, code points, views
-  sync            Mutexes, semaphores, channels, cancel tokens, atomics
   system          File handles, filesystem, env, argv, process execution, exit
+  task            Task inspection, awaiting, task memory release
   time            Monotonic/real clocks, formatting, sleep
+  websocket       Native RFC 6455 WebSocket client and server
 
 Use 'nevaarize docs module <name>' or 'nevaarize docs <name>' for a reference.
-Canonical Markdown references for all 19 modules live in docs/stdlib/.
+Canonical Markdown references for all 22 modules live in docs/stdlib/.
 
 CAPABILITIES
 ------------
@@ -491,7 +494,7 @@ The full pipeline verifies:
   sites, runtime handle audit 105 invariants, soundness model 47 states,
   182 transitions, 318 invariants;
 - fuzz targets, Valgrind leak checks, resolver, adversarial matrix, and
-  1266/1266 examples across release, stress-GC, ASan/LSan, and UBSan.
+  1748/1748 examples across release, stress-GC, ASan/LSan, and UBSan.
 
 ADDING TESTS
 ------------
@@ -699,7 +702,7 @@ all surfaces.
 std::string_view examples() {
     return R"NVA_DOC(EXAMPLES AND SAMPLES
 ======================
-Nevaarize ships with 1266 .nva example files. The entire corpus is exercised by
+Nevaarize ships with 1748 .nva example files. The entire corpus is exercised by
 scripts/test.sh verify under release, stress-GC, ASan/LSan, and UBSan, plus
 Valgrind checks for deterministic examples.
 
@@ -710,10 +713,12 @@ CORPUS LAYOUT
   examples/benchmarks/       1 file   benchmark suite
   examples/harness/          2 files  headless JSON harness and workers
   examples/modules/          6 files  multi-file import system demo
-  examples/richcodesample/ 1219 files  broad algorithm and systems samples
+  examples/pointers/       120 files  smart hybrid pointers, borrows, baremetal W^X
+  examples/richcodesample/ 1225 files  broad algorithm and systems samples
   examples/stdlibtest/       4 files  CSV, JSON, string, and Claw stdlib tests
+  examples/typed/          362 files  opt-in static typing examples
   examples/*.nva            12 files  basics, async, maps, exceptions, SIMD
-  total                   1266 files
+  total                   1748 files
 
 RUNNING EXAMPLES
 ----------------
