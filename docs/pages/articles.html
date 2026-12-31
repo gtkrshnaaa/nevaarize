@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Articles &amp; Engineering Insights (52) - Nevaarize by Gilang Teja Krishna</title>
+    <meta name="description" content="Explore 52 in-depth technical articles on Nevaarize by Gilang Teja Krishna (@gtkrshnaaa): AI-agent scripting, dual-engine JIT/AOT compilation, smart hybrid pointers, baremetal W^X, C++26 zero-dependency architecture, and 22 stdlib modules.">
+    <meta name="keywords" content="Nevaarize articles, Nevaarize blog, AI agent programming language, JIT AOT compiler insights, smart hybrid pointers, baremetal Linux x86-64, C++26 zero dependencies, Gilang Teja Krishna, gtkrshnaaa, PT Mayastra Nawaloka Nusantara">
+    <meta name="author" content="Gilang Teja Krishna">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/pages/articles.html">
+    <link rel="alternate" type="application/json" title="Nevaarize JSON manifest" href="https://gtkrshnaaa.github.io/nevaarize/nevaarize.json">
+    <link rel="alternate" type="text/plain" title="LLMs manifest" href="https://gtkrshnaaa.github.io/nevaarize/llms.txt">
+
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Nevaarize">
+    <meta property="og:title" content="Articles &amp; Engineering Insights (52) - Nevaarize">
+    <meta property="og:description" content="52 in-depth articles on Nevaarize by Gilang Teja Krishna (@gtkrshnaaa), Founder and CEO of PT Mayastra Nawaloka Nusantara.">
+    <meta property="og:url" content="https://gtkrshnaaa.github.io/nevaarize/pages/articles.html">
+    <meta property="og:image" content="https://gtkrshnaaa.github.io/nevaarize/assets/img/nvatextlogo.svg">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Articles &amp; Engineering Insights (52) - Nevaarize">
+    <meta name="twitter:description" content="52 in-depth articles on Nevaarize by Gilang Teja Krishna (@gtkrshnaaa).">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  "name": "Nevaarize Articles & Engineering Insights",
+  "description": "52 long-form technical articles covering AI-agent scripting, dual-engine JIT/AOT compilation, smart hybrid pointers, baremetal W^X, and zero-dependency C++26 engineering.",
+  "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles.html",
+  "author": {
+    "@type": "Person",
+    "name": "Gilang Teja Krishna",
+    "alternateName": "gtkrshnaaa",
+    "jobTitle": "Founder and CEO",
+    "url": "https://gtkrshnaaa.github.io/nevaarize/pages/creator.html",
+    "sameAs": ["https://github.com/gtkrshnaaa"],
+    "worksFor": {
+      "@type": "Organization",
+      "name": "PT Mayastra Nawaloka Nusantara",
+      "url": "https://www.mayastranawaloka.com"
+    }
+  }
+}
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="topbar">
+        <div class="topbar-left">
+            <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open documentation navigation" aria-controls="docsSidebar" aria-expanded="false">
+                <span class="menu-toggle-icon" aria-hidden="true"></span>
+            </button>
+            <a href="../index.html" class="brand" aria-label="Nevaarize documentation home">
+                <span class="brand-name">Nevaarize</span>
+            </a>
+            <span class="topbar-divider" aria-hidden="true"></span>
+            <div class="topbar-context" aria-label="Breadcrumb">
+                <span class="topbar-section">Resources</span>
+                <span class="topbar-slash" aria-hidden="true">/</span>
+                <span class="topbar-page">Articles</span>
+            </div>
+        </div>
+        <div class="topbar-actions">
+            <span class="topbar-version">v0.11.0</span>
+            <a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="topbar-link" target="_blank" rel="noopener">
+                <span>Wiki</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+            </a>
+            <a href="https://github.com/gtkrshnaaa/nevaarize" class="topbar-link" target="_blank" rel="noopener">
+                <span>GitHub</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+            </a>
+        </div>
+    </header>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="layout">
+        <nav class="sidebar" id="docsSidebar" aria-label="Documentation navigation">
+            <div class="sidebar-tools">
+                <label class="nav-filter">
+                    <svg class="nav-filter-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input class="nav-filter-input" id="navFilter" type="text" role="searchbox" placeholder="Filter navigation" aria-label="Filter documentation navigation" autocomplete="off" spellcheck="false">
+                    <kbd class="nav-filter-key" aria-hidden="true">/</kbd>
+                </label>
+            </div>
+            <div class="nav-sections" id="navSections">
+                <div class="nav-section">
+                    <div class="nav-section-title">Getting Started</div>
+                    <ul class="nav-list">
+                    <li><a href="../index.html" class="nav-link">Introduction</a></li>
+                    <li><a href="installation.html" class="nav-link">Installation</a></li>
+                    <li><a href="quickstart.html" class="nav-link">Quick Start</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Language Guide</div>
+                    <ul class="nav-list">
+                    <li><a href="basics.html" class="nav-link">Basics</a></li>
+                    <li><a href="functions.html" class="nav-link">Functions</a></li>
+                    <li><a href="types.html" class="nav-link">Static Types</a></li>
+                    <li><a href="pointers.html" class="nav-link">Pointers</a></li>
+                    <li><a href="controlflow.html" class="nav-link">Control Flow</a></li>
+                    <li><a href="datastructures.html" class="nav-link">Data Structures</a></li>
+                    <li><a href="modules.html" class="nav-link">Modules</a></li>
+                    <li><a href="async.html" class="nav-link">Async/Await</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Advanced</div>
+                    <ul class="nav-list">
+                    <li><a href="jit.html" class="nav-link">JIT Compilation</a></li>
+                    <li><a href="aot.html" class="nav-link">AOT Compiler</a></li>
+                    <li><a href="simd.html" class="nav-link">SIMD &amp; Performance</a></li>
+                    <li><a href="stdlib.html" class="nav-link">Standard Library</a></li>
+                    <li><a href="baremetal.html" class="nav-link">Baremetal Stdlib</a></li>
+                    <li><a href="ai.html" class="nav-link">AI Library</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Reference</div>
+                    <ul class="nav-list">
+                    <li><a href="cli.html" class="nav-link">CLI Reference</a></li>
+                    <li><a href="security.html" class="nav-link">Security &amp; Sandbox</a></li>
+                    <li><a href="testing.html" class="nav-link">Testing &amp; Verification</a></li>
+                    <li><a href="troubleshooting.html" class="nav-link">Troubleshooting &amp; FAQ</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Resources</div>
+                    <ul class="nav-list">
+                    <li><a href="articles.html" class="nav-link active" aria-current="page">Articles</a></li>
+                    <li><a href="examples.html" class="nav-link">Examples</a></li>
+                    <li><a href="creator.html" class="nav-link">Creator</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="nav-link nav-link-external" target="_blank" rel="noopener"><span>Documentation Wiki</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize" class="nav-link nav-link-external" target="_blank" rel="noopener"><span>GitHub</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a></li>
+                    </ul>
+                </div>
+            </div>
+            <p class="nav-empty" id="navEmpty" hidden>No matching pages</p>
+            <div class="sidebar-meta">
+                <span>Nevaarize v0.11.0</span>
+                <span>MIT License</span>
+            </div>
+        </nav>
+        <main class="main" id="main-content">
+            <article class="content">
+                <header class="chapter-header">
+                    <span class="chapter-number">Resources</span>
+                    <h1 class="chapter-title">Articles &amp; Engineering Insights</h1>
+                    <p class="chapter-subtitle">52 long-form guides on Nevaarize v0.11.0, dual-engine JIT/AOT compilation, smart hybrid pointers, baremetal systems, and zero-dependency C++26 design</p>
+                    <div class="article-byline">
+                        <span>All articles authored by <a href="creator.html">Gilang Teja Krishna</a> (<a href="https://github.com/gtkrshnaaa" target="_blank" rel="noopener">@gtkrshnaaa</a>)</span>
+                        <span>Founder &amp; CEO, <a href="https://www.mayastranawaloka.com" target="_blank" rel="noopener">PT Mayastra Nawaloka Nusantara</a></span>
+                    </div>
+                </header>
+
+                <div class="article-grid">
+                    <a href="articles/ai-agent-and-human-friendly-language.html" class="article-card">
+                        <span class="article-card-cat">AI Agents &amp; Automation</span>
+                        <h3 class="article-card-title">Why Nevaarize Is Built for Both AI Agents and Humans</h3>
+                        <p class="article-card-desc">How Nevaarize combines concise human-readable syntax with deterministic diagnostics, offline JSON docs, and zero-dependency native speed.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1418 words</span>
+                    </a>
+                    <a href="articles/fast-linux-one-liners-with-nevaarize-e.html" class="article-card">
+                        <span class="article-card-cat">AI Agents &amp; Automation</span>
+                        <h3 class="article-card-title">Using nevaarize -e for Fast Linux x86-64 One-Liners</h3>
+                        <p class="article-card-desc">Replace brittle multi-tool shell chains with single-command native Nevaarize one-liners using -e, -c, and stdin heredocs.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1396 words</span>
+                    </a>
+                    <a href="articles/offline-docs-json-for-agents.html" class="article-card">
+                        <span class="article-card-cat">AI Agents &amp; Automation</span>
+                        <h3 class="article-card-title">Reading Machine-Readable Manuals Offline with nevaarize docs --json</h3>
+                        <p class="article-card-desc">Query any language specification page or stdlib module signature straight from the Nevaarize binary in structured JSON.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1386 words</span>
+                    </a>
+                    <a href="articles/atomic-file-editing-stdlib-edit.html" class="article-card">
+                        <span class="article-card-cat">AI Agents &amp; Automation</span>
+                        <h3 class="article-card-title">Atomic Surgical File Editing with stdlib edit</h3>
+                        <p class="article-card-desc">Perform safe, fsync-backed source modifications using replaceUnique, replaceBatch, replaceInRange, previewReplace, and diffText.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1383 words</span>
+                    </a>
+                    <a href="articles/deterministic-json-diagnostics-loops.html" class="article-card">
+                        <span class="article-card-cat">AI Agents &amp; Automation</span>
+                        <h3 class="article-card-title">Deterministic --json-diagnostics for Automated Self-Repair Loops</h3>
+                        <p class="article-card-desc">Parse structured syntax, type.*, and mem.* errors programmatically to close the edit-check-fix feedback loop cleanly.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1367 words</span>
+                    </a>
+                    <a href="articles/stdin-lines-streaming-pipelines.html" class="article-card">
+                        <span class="article-card-cat">AI Agents &amp; Automation</span>
+                        <h3 class="article-card-title">Streaming and Transforming Stdin Pipelines with stdinLines()</h3>
+                        <p class="article-card-desc">Process CRLF and LF text streams cleanly from Unix pipes in both JIT execution and freestanding AOT binaries.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1387 words</span>
+                    </a>
+                    <a href="articles/subprocess-automation-stdlib-system.html" class="article-card">
+                        <span class="article-card-cat">AI Agents &amp; Automation</span>
+                        <h3 class="article-card-title">Subprocess Automation with Default 30-Second Timeouts in stdlib system</h3>
+                        <p class="article-card-desc">Run external commands safely with built-in capture, exit status reporting, and default 30000 ms timeout guards.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1383 words</span>
+                    </a>
+                    <a href="articles/local-workflows-task-and-orchestrator.html" class="article-card">
+                        <span class="article-card-cat">AI Agents &amp; Automation</span>
+                        <h3 class="article-card-title">Building Local Multi-Step Workflows with stdlib task and stdlib orchestrator</h3>
+                        <p class="article-card-desc">Coordinate structured local steps, task metadata, and deterministic execution using built-in Nevaarize stdlib modules.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1372 words</span>
+                    </a>
+                    <a href="articles/dual-engine-jit-and-aot-compiler.html" class="article-card">
+                        <span class="article-card-cat">Dual-Engine Compiler</span>
+                        <h3 class="article-card-title">Inside Nevaarize's Dual-Engine Compiler: Native JIT and Freestanding AOT</h3>
+                        <p class="article-card-desc">How one frontend powers instant Linux x86-64 JIT execution and tiny standalone static ELF64 binaries via nevaarize build.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1385 words</span>
+                    </a>
+                    <a href="articles/built-from-scratch-pure-cpp26.html" class="article-card">
+                        <span class="article-card-cat">Dual-Engine Compiler</span>
+                        <h3 class="article-card-title">Building a Programming Language from Scratch in Pure C++26 with Zero Dependencies</h3>
+                        <p class="article-card-desc">Why Nevaarize targets the latest C++ standard (C++26) using only the C++ standard library across compiler, JIT, AOT, and stdlib.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1381 words</span>
+                    </a>
+                    <a href="articles/why-no-llvm-zero-external-deps.html" class="article-card">
+                        <span class="article-card-cat">Dual-Engine Compiler</span>
+                        <h3 class="article-card-title">Why Nevaarize Ships No LLVM and No Third-Party Packages</h3>
+                        <p class="article-card-desc">The engineering tradeoffs behind direct x86-64 code generation, zero external dependencies, and fast auditable builds.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1374 words</span>
+                    </a>
+                    <a href="articles/freestanding-static-elf64-binaries.html" class="article-card">
+                        <span class="article-card-cat">Dual-Engine Compiler</span>
+                        <h3 class="article-card-title">Freestanding Static ELF64 Binaries Explained: Zero Libc and 35 KB Startup</h3>
+                        <p class="article-card-desc">How nevaarize build writes compact Linux x86-64 executables that invoke kernel syscalls directly with sub-millisecond startup.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1376 words</span>
+                    </a>
+                    <a href="articles/dual-word-16-byte-value-model.html" class="article-card">
+                        <span class="article-card-cat">Dual-Engine Compiler</span>
+                        <h3 class="article-card-title">Understanding the 16-Byte Dual-Word Runtime Value Representation</h3>
+                        <p class="article-card-desc">How Nevaarize lays out every JIT slot with an 8-byte payload and an 8-byte type tag for predictable performance.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1380 words</span>
+                    </a>
+                    <a href="articles/semantic-parity-eval-oracle-64-tests.html" class="article-card">
+                        <span class="article-card-cat">Dual-Engine Compiler</span>
+                        <h3 class="article-card-title">Semantic Parity Verification with --eval-oracle and 64/64 AOT Tests</h3>
+                        <p class="article-card-desc">How Nevaarize verifies identical runtime semantics across the reference evaluator, native JIT, and True AOT backend.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1391 words</span>
+                    </a>
+                    <a href="articles/builtin-lsp-shared-diagnostics.html" class="article-card">
+                        <span class="article-card-cat">Dual-Engine Compiler</span>
+                        <h3 class="article-card-title">Built-in Language Server Protocol (nevaarize lsp) with Shared Diagnostics</h3>
+                        <p class="article-card-desc">Get real-time grammar, static type, and pointer ownership diagnostics in any LSP-capable editor directly from the main binary.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1363 words</span>
+                    </a>
+                    <a href="articles/standalone-benchmarks-v0110.html" class="article-card">
+                        <span class="article-card-cat">Dual-Engine Compiler</span>
+                        <h3 class="article-card-title">Measuring Standalone Performance: Nevaarize v0.11.0 JIT and AOT Numbers</h3>
+                        <p class="article-card-desc">Measured standalone execution times and binary sizes for Nevaarize v0.11.0 on Linux 6.8 x86-64 (2 vCPU).</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1413 words</span>
+                    </a>
+                    <a href="articles/getting-started-smart-hybrid-pointers.html" class="article-card">
+                        <span class="article-card-cat">Pointers &amp; Memory</span>
+                        <h3 class="article-card-title">Getting Started with Smart Hybrid Pointers (*T) in Nevaarize</h3>
+                        <p class="article-card-desc">Opt into C-familiar pointer syntax (*T and &amp;T) backed by GC-bypassing freelist allocation and deterministic auto-free.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1389 words</span>
+                    </a>
+                    <a href="articles/safe-in-place-mutation-scoped-borrows.html" class="article-card">
+                        <span class="article-card-cat">Pointers &amp; Memory</span>
+                        <h3 class="article-card-title">Safe In-Place Mutation Using Scoped Borrows (&amp;T)</h3>
+                        <p class="article-card-desc">Pass references into helper functions with &amp;T to mutate values directly without transferring ownership or allocating copies.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1396 words</span>
+                    </a>
+                    <a href="articles/gc-bypassing-freelist-slabs.html" class="article-card">
+                        <span class="article-card-cat">Pointers &amp; Memory</span>
+                        <h3 class="article-card-title">How GC-Bypassing Freelist Slabs Eliminate Collector Overhead</h3>
+                        <p class="article-card-desc">Inside the 16B..4KB JIT freelist slab and O(1) AOT freelist slab that back non-struct owned pointer cells.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1403 words</span>
+                    </a>
+                    <a href="articles/preventing-use-after-move-bugs.html" class="article-card">
+                        <span class="article-card-cat">Pointers &amp; Memory</span>
+                        <h3 class="article-card-title">Preventing Use-After-Move Bugs with Static mem.useAfterMove Checks</h3>
+                        <p class="article-card-desc">How Nevaarize tracks owned pointer transfers across assignments and calls to stop use-after-move faults before execution.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1383 words</span>
+                    </a>
+                    <a href="articles/branch-aware-move-analysis.html" class="article-card">
+                        <span class="article-card-cat">Pointers &amp; Memory</span>
+                        <h3 class="article-card-title">Understanding Branch-Aware Move Analysis (mem.maybeMovedUse)</h3>
+                        <p class="article-card-desc">Why moving an owned pointer on only one branch of an if/elif/else statement is flagged statically as maybe-moved.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1385 words</span>
+                    </a>
+                    <a href="articles/move-in-loop-rejection.html" class="article-card">
+                        <span class="article-card-cat">Pointers &amp; Memory</span>
+                        <h3 class="article-card-title">Why Moving Owned Pointers Inside Loops Is Rejected (mem.moveInLoop)</h3>
+                        <p class="article-card-desc">Avoid consuming an outer owned pointer across multiple loop iterations by borrowing with &amp;T or allocating per iteration.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1417 words</span>
+                    </a>
+                    <a href="articles/stopping-dangling-borrows.html" class="article-card">
+                        <span class="article-card-cat">Pointers &amp; Memory</span>
+                        <h3 class="article-card-title">Stopping Dangling References Before Execution with mem.danglingBorrow</h3>
+                        <p class="article-card-desc">How Nevaarize prevents returning addresses of local variables or letting scoped borrows outlive their targets.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1374 words</span>
+                    </a>
+                    <a href="articles/single-cell-pointers-vs-baremetal-regions.html" class="article-card">
+                        <span class="article-card-cat">Pointers &amp; Memory</span>
+                        <h3 class="article-card-title">Choosing Between Single-Cell Pointers (*T) and Raw baremetal Regions</h3>
+                        <p class="article-card-desc">When to use typed owned pointers (*T) versus contiguous virtual memory pages in stdlib baremetal.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1392 words</span>
+                    </a>
+                    <a href="articles/virtual-memory-stdlib-baremetal.html" class="article-card">
+                        <span class="article-card-cat">Baremetal &amp; Security</span>
+                        <h3 class="article-card-title">Direct Virtual Memory Allocation on Linux with stdlib baremetal</h3>
+                        <p class="article-card-desc">Allocate, protect, advise, and release Linux virtual memory pages directly from pure Nevaarize without C extensions.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1354 words</span>
+                    </a>
+                    <a href="articles/wx-executable-memory-helpers.html" class="article-card">
+                        <span class="article-card-cat">Baremetal &amp; Security</span>
+                        <h3 class="article-card-title">W^X Executable Memory Helpers: mmapExec, protectRx, and callFn0</h3>
+                        <p class="article-card-desc">Generate, seal as read-execute, invoke, and release native x86-64 code buffers safely inside pure Nevaarize.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1359 words</span>
+                    </a>
+                    <a href="articles/hex-literals-and-xnn-byte-escapes.html" class="article-card">
+                        <span class="article-card-cat">Baremetal &amp; Security</span>
+                        <h3 class="article-card-title">Encoding Raw Machine Code with Hex Literals and \xNN Byte Escapes</h3>
+                        <p class="article-card-desc">Write exact binary protocols, ELF magic checks, and x86-64 instruction streams cleanly in Nevaarize strings.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1361 words</span>
+                    </a>
+                    <a href="articles/event-driven-linux-io-epoll.html" class="article-card">
+                        <span class="article-card-cat">Baremetal &amp; Security</span>
+                        <h3 class="article-card-title">Event-Driven Linux I/O Using epoll, eventfd, and timerfd</h3>
+                        <p class="article-card-desc">Build responsive, low-overhead Linux event loops in pure Nevaarize using native kernel event descriptors.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1338 words</span>
+                    </a>
+                    <a href="articles/zero-copy-sendfile-and-splice.html" class="article-card">
+                        <span class="article-card-cat">Baremetal &amp; Security</span>
+                        <h3 class="article-card-title">Zero-Copy Transfers with sendfile, splice, and Typed Raw Accessors</h3>
+                        <p class="article-card-desc">Move bytes between file descriptors and page-aligned buffers without unnecessary user-space copying.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1349 words</span>
+                    </a>
+                    <a href="articles/o1-arena-marks-aot-binaries.html" class="article-card">
+                        <span class="article-card-cat">Baremetal &amp; Security</span>
+                        <h3 class="article-card-title">O(1) Arena Marks and Resets in Freestanding AOT Binaries</h3>
+                        <p class="article-card-desc">Reclaim temporary per-request allocations in constant time with arenaMark() and arenaReset(mark).</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1344 words</span>
+                    </a>
+                    <a href="articles/capability-gated-sandboxing.html" class="article-card">
+                        <span class="article-card-cat">Baremetal &amp; Security</span>
+                        <h3 class="article-card-title">Capability-Gated Sandboxing with CAP_FS_READ and CAP_FS_WRITE</h3>
+                        <p class="article-card-desc">Understand how Nevaarize restricts privileged and mutating operations cleanly at the runtime boundary.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1321 words</span>
+                    </a>
+                    <a href="articles/crypto-hashing-stdlib-crypto.html" class="article-card">
+                        <span class="article-card-cat">Baremetal &amp; Security</span>
+                        <h3 class="article-card-title">Cryptographic Primitives and Secure Hashing with stdlib crypto</h3>
+                        <p class="article-card-desc">Generate digests and secure random tokens directly inside pure Nevaarize scripts without calling OpenSSL CLI tools.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1325 words</span>
+                    </a>
+                    <a href="articles/functional-first-typed-style.html" class="article-card">
+                        <span class="article-card-cat">Language Ergonomics</span>
+                        <h3 class="article-card-title">Writing Clean Functional-First Typed Nevaarize with main(): void</h3>
+                        <p class="article-card-desc">Follow the idiomatic Nevaarize style: camelCase identifiers without underscores, typed helpers, and an explicit main() entry point.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1374 words</span>
+                    </a>
+                    <a href="articles/opt-in-static-typing-gradual-migration.html" class="article-card">
+                        <span class="article-card-cat">Language Ergonomics</span>
+                        <h3 class="article-card-title">Opt-In Static Typing: Gradual Migration from Dynamic Scripts to int and float</h3>
+                        <p class="article-card-desc">Start quickly with dynamic variables and tighten hot paths with lowercase static annotations whenever you want guarantees or speed.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1386 words</span>
+                    </a>
+                    <a href="articles/multiline-raw-and-fstrings.html" class="article-card">
+                        <span class="article-card-cat">Language Ergonomics</span>
+                        <h3 class="article-card-title">Multiline Triple-Quoted, Raw r-Strings, and f-Strings in Practice</h3>
+                        <p class="article-card-desc">Write clean embedded JSON, regex patterns, SQL templates, and interpolated output without manual backslash escaping.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1351 words</span>
+                    </a>
+                    <a href="articles/slicing-negative-indexing-in-checks.html" class="article-card">
+                        <span class="article-card-cat">Language Ergonomics</span>
+                        <h3 class="article-card-title">Slicing, Negative Indexing, and in/not in Membership Checks</h3>
+                        <p class="article-card-desc">Inspect strings and arrays concisely with negative offsets, slice ranges, and readable membership tests.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1364 words</span>
+                    </a>
+                    <a href="articles/destructuring-spread-and-map-get.html" class="article-card">
+                        <span class="article-card-cat">Language Ergonomics</span>
+                        <h3 class="article-card-title">Destructuring, Spread Operators, and Safe Map Lookups with m.get</h3>
+                        <p class="article-card-desc">Unpack sequences and compose arrays or maps cleanly while avoiding missing-key crashes with default values.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1353 words</span>
+                    </a>
+                    <a href="articles/default-params-and-arrow-lambdas.html" class="article-card">
+                        <span class="article-card-cat">Language Ergonomics</span>
+                        <h3 class="article-card-title">Default Function Parameters and Concise Arrow Lambdas (x =&gt; expr)</h3>
+                        <p class="article-card-desc">Build flexible helpers with default arguments and transform collections cleanly using map and filter.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1373 words</span>
+                    </a>
+                    <a href="articles/ternary-chained-comparisons-compound-ops.html" class="article-card">
+                        <span class="article-card-cat">Language Ergonomics</span>
+                        <h3 class="article-card-title">Ternary Expressions, Chained Comparisons, and Compound Assignments</h3>
+                        <p class="article-card-desc">Express bounds checks, inline selection, and numeric updates concisely without losing static type safety.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1344 words</span>
+                    </a>
+                    <a href="articles/typed-structs-arrays-and-maps.html" class="article-card">
+                        <span class="article-card-cat">Language Ergonomics</span>
+                        <h3 class="article-card-title">Working with Structs, Generic Arrays, and Maps Under Strict Type Checking</h3>
+                        <p class="article-card-desc">Model structured records with PascalCase structs, array&lt;T&gt;, and map&lt;K, V&gt; validated at compile time.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1366 words</span>
+                    </a>
+                    <a href="articles/strict-rfc8259-json-stdlib.html" class="article-card">
+                        <span class="article-card-cat">Standard Library</span>
+                        <h3 class="article-card-title">Strict RFC 8259 JSON Parsing, JSON Pointer, and Merge Patch with stdlib json</h3>
+                        <p class="article-card-desc">Parse, validate, query with RFC 6901 pointers, merge-patch with RFC 7396, and stream JSON natively.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1353 words</span>
+                    </a>
+                    <a href="articles/regex-extraction-stdlib-regex.html" class="article-card">
+                        <span class="article-card-cat">Standard Library</span>
+                        <h3 class="article-card-title">Pattern Matching and Structured Text Extraction with stdlib regex</h3>
+                        <p class="article-card-desc">Combine raw r-strings with native regular expressions to parse logs, configs, and structured CLI output.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1326 words</span>
+                    </a>
+                    <a href="articles/csv-processing-stdlib-csv.html" class="article-card">
+                        <span class="article-card-cat">Standard Library</span>
+                        <h3 class="article-card-title">High-Throughput CSV Processing Pipelines with stdlib csv</h3>
+                        <p class="article-card-desc">Read, validate, transform, and emit structured CSV datasets directly in pure Nevaarize.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1323 words</span>
+                    </a>
+                    <a href="articles/http-and-net-services.html" class="article-card">
+                        <span class="article-card-cat">Standard Library</span>
+                        <h3 class="article-card-title">Building HTTP Clients and Lightweight Services with stdlib http and stdlib net</h3>
+                        <p class="article-card-desc">Perform network requests and socket communication cleanly using Nevaarize's native networking modules.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1347 words</span>
+                    </a>
+                    <a href="articles/websocket-and-lock-concurrency.html" class="article-card">
+                        <span class="article-card-cat">Standard Library</span>
+                        <h3 class="article-card-title">Real-Time Messaging with stdlib websocket and Concurrency with stdlib lock</h3>
+                        <p class="article-card-desc">Coordinate bidirectional WebSocket streams alongside explicit locking primitives built into the runtime.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1331 words</span>
+                    </a>
+                    <a href="articles/binary-framing-buffer-and-string.html" class="article-card">
+                        <span class="article-card-cat">Standard Library</span>
+                        <h3 class="article-card-title">Binary Framing and Zero-Copy Views with stdlib buffer and stdlib string</h3>
+                        <p class="article-card-desc">Assemble compact binary packets and slice strings efficiently for protocol encoders and CLI formatters.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1341 words</span>
+                    </a>
+                    <a href="articles/simd-avx2-avx512-float-arrays.html" class="article-card">
+                        <span class="article-card-cat">Performance &amp; Testing</span>
+                        <h3 class="article-card-title">AVX2 and AVX-512 Vectorization for Homogeneous Float Arrays</h3>
+                        <p class="article-card-desc">How Nevaarize accelerates numeric array computations using native x86-64 SIMD instructions where supported.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1320 words</span>
+                    </a>
+                    <a href="articles/low-latency-cli-tools-nevaarize-build.html" class="article-card">
+                        <span class="article-card-cat">Performance &amp; Testing</span>
+                        <h3 class="article-card-title">Designing Low-Latency CLI Tools with nevaarize build</h3>
+                        <p class="article-card-desc">Turn everyday .nva automation scripts into standalone 35 KB static ELF64 executables with sub-millisecond startup.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1326 words</span>
+                    </a>
+                    <a href="articles/async-await-isolated-workers.html" class="article-card">
+                        <span class="article-card-cat">Performance &amp; Testing</span>
+                        <h3 class="article-card-title">Async/Await and Isolated Worker Tasks (task&lt;T&gt;)</h3>
+                        <p class="article-card-desc">Launch typed asynchronous tasks, await results safely, and propagate worker exceptions cleanly.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1318 words</span>
+                    </a>
+                    <a href="articles/builtin-ai-model-workflows.html" class="article-card">
+                        <span class="article-card-cat">Performance &amp; Testing</span>
+                        <h3 class="article-card-title">Running Built-In AI Model Workflows with stdlib ai</h3>
+                        <p class="article-card-desc">Explore Nevaarize's native stdlib ai module for integrated model lifecycle operations in pure .nva.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1317 words</span>
+                    </a>
+                    <a href="articles/debugging-with-nevaarize-grammar.html" class="article-card">
+                        <span class="article-card-cat">Performance &amp; Testing</span>
+                        <h3 class="article-card-title">Debugging Grammar, Type, and Ownership Errors with nevaarize -grammar</h3>
+                        <p class="article-card-desc">Validate syntax, static types, and smart hybrid pointer rules in milliseconds without executing side effects.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1322 words</span>
+                    </a>
+                    <a href="articles/verifying-production-scripts-sanitizers.html" class="article-card">
+                        <span class="article-card-cat">Performance &amp; Testing</span>
+                        <h3 class="article-card-title">Verifying Production Scripts with Sanitizers, Parity Tests, and Zero-Warning Builds</h3>
+                        <p class="article-card-desc">How Nevaarize combines ASAN/UBSAN/TSAN targets, 64/64 AOT parity tests, and -Wall -Wextra -Wpedantic gates.</p>
+                        <span class="article-card-meta">By Gilang Teja Krishna (@gtkrshnaaa) &middot; 1333 words</span>
+                    </a>
+                </div>
+
+                <footer class="footer">
+                    <span>Authored by Gilang Teja Krishna (<a href="https://github.com/gtkrshnaaa" target="_blank" rel="noopener">@gtkrshnaaa</a>)</span>
+                    <span>MIT License</span>
+                    <span class="footer-links">
+                        <a href="https://github.com/gtkrshnaaa/nevaarize">GitHub</a>
+                        <a href="../nevaarize.json">JSON Manifest</a>
+                    </span>
+                </footer>
+            </article>
+        </main>
+    </div>
+    <script src="../assets/js/menu.js"></script>
+    <script src="../assets/js/highlight.js"></script>
+    <script src="../assets/js/code-blocks.js"></script>
+</body>
+</html>

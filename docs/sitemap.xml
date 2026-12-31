@@ -25,4 +25,57 @@
   <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/security.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/testing.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/troubleshooting.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles.html</loc><lastmod>2026-12-31</lastmod><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/ai-agent-and-human-friendly-language.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/fast-linux-one-liners-with-nevaarize-e.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/offline-docs-json-for-agents.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/atomic-file-editing-stdlib-edit.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/deterministic-json-diagnostics-loops.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/stdin-lines-streaming-pipelines.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/subprocess-automation-stdlib-system.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/local-workflows-task-and-orchestrator.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/dual-engine-jit-and-aot-compiler.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/built-from-scratch-pure-cpp26.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/why-no-llvm-zero-external-deps.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/freestanding-static-elf64-binaries.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/dual-word-16-byte-value-model.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/semantic-parity-eval-oracle-64-tests.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/builtin-lsp-shared-diagnostics.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/standalone-benchmarks-v0110.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/getting-started-smart-hybrid-pointers.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/safe-in-place-mutation-scoped-borrows.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/gc-bypassing-freelist-slabs.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/preventing-use-after-move-bugs.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/branch-aware-move-analysis.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/move-in-loop-rejection.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/stopping-dangling-borrows.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/single-cell-pointers-vs-baremetal-regions.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/virtual-memory-stdlib-baremetal.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/wx-executable-memory-helpers.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/hex-literals-and-xnn-byte-escapes.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/event-driven-linux-io-epoll.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/zero-copy-sendfile-and-splice.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/o1-arena-marks-aot-binaries.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/capability-gated-sandboxing.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/crypto-hashing-stdlib-crypto.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/functional-first-typed-style.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/opt-in-static-typing-gradual-migration.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/multiline-raw-and-fstrings.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/slicing-negative-indexing-in-checks.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/destructuring-spread-and-map-get.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/default-params-and-arrow-lambdas.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/ternary-chained-comparisons-compound-ops.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/typed-structs-arrays-and-maps.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/strict-rfc8259-json-stdlib.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/regex-extraction-stdlib-regex.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/csv-processing-stdlib-csv.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/http-and-net-services.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/websocket-and-lock-concurrency.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/binary-framing-buffer-and-string.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/simd-avx2-avx512-float-arrays.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/low-latency-cli-tools-nevaarize-build.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/async-await-isolated-workers.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/builtin-ai-model-workflows.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/debugging-with-nevaarize-grammar.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gtkrshnaaa.github.io/nevaarize/pages/articles/verifying-production-scripts-sanitizers.html</loc><lastmod>2026-12-31</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
 </urlset>

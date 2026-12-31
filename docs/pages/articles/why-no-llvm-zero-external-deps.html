@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Why Nevaarize Ships No LLVM and No Third-Party Packages - Nevaarize Articles by Gilang Teja Krishna</title>
+    <meta name="description" content="The engineering tradeoffs behind direct x86-64 code generation, zero external dependencies, and fast auditable builds.">
+    <meta name="keywords" content="no LLVM compiler, zero external dependencies, direct x86-64 codegen, Nevaarize, Gilang Teja Krishna, gtkrshnaaa, PT Mayastra Nawaloka Nusantara, built from scratch C++26, zero external dependencies">
+    <meta name="author" content="Gilang Teja Krishna">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/pages/articles/why-no-llvm-zero-external-deps.html">
+    <link rel="alternate" type="application/json" title="Nevaarize JSON manifest" href="https://gtkrshnaaa.github.io/nevaarize/nevaarize.json">
+    <link rel="alternate" type="text/plain" title="LLMs manifest" href="https://gtkrshnaaa.github.io/nevaarize/llms.txt">
+
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Nevaarize">
+    <meta property="og:title" content="Why Nevaarize Ships No LLVM and No Third-Party Packages">
+    <meta property="og:description" content="The engineering tradeoffs behind direct x86-64 code generation, zero external dependencies, and fast auditable builds.">
+    <meta property="og:url" content="https://gtkrshnaaa.github.io/nevaarize/pages/articles/why-no-llvm-zero-external-deps.html">
+    <meta property="og:image" content="https://gtkrshnaaa.github.io/nevaarize/assets/img/nvatextlogo.svg">
+    <meta property="article:author" content="https://github.com/gtkrshnaaa">
+    <meta property="article:published_time" content="2026-12-31">
+    <meta property="article:modified_time" content="2026-12-31">
+    <meta property="article:section" content="Dual-Engine Compiler">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Why Nevaarize Ships No LLVM and No Third-Party Packages">
+    <meta name="twitter:description" content="The engineering tradeoffs behind direct x86-64 code generation, zero external dependencies, and fast auditable builds.">
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "headline": "Why Nevaarize Ships No LLVM and No Third-Party Packages",
+      "description": "The engineering tradeoffs behind direct x86-64 code generation, zero external dependencies, and fast auditable builds.",
+      "articleSection": "Dual-Engine Compiler",
+      "wordCount": 1374,
+      "datePublished": "2026-12-31",
+      "dateModified": "2026-12-31",
+      "inLanguage": "en",
+      "url": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/why-no-llvm-zero-external-deps.html",
+      "mainEntityOfPage": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/why-no-llvm-zero-external-deps.html",
+      "author": {
+        "@type": "Person",
+        "name": "Gilang Teja Krishna",
+        "alternateName": "gtkrshnaaa",
+        "jobTitle": "Founder and CEO",
+        "url": "https://gtkrshnaaa.github.io/nevaarize/pages/creator.html",
+        "sameAs": ["https://github.com/gtkrshnaaa"],
+        "worksFor": {
+          "@type": "Organization",
+          "name": "PT Mayastra Nawaloka Nusantara",
+          "url": "https://www.mayastranawaloka.com"
+        }
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "PT Mayastra Nawaloka Nusantara",
+        "url": "https://www.mayastranawaloka.com"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Nevaarize", "item": "https://gtkrshnaaa.github.io/nevaarize/"},
+        {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://gtkrshnaaa.github.io/nevaarize/pages/articles.html"},
+        {"@type": "ListItem", "position": 3, "name": "Why Nevaarize Ships No LLVM and No Third-Party Packages", "item": "https://gtkrshnaaa.github.io/nevaarize/pages/articles/why-no-llvm-zero-external-deps.html"}
+      ]
+    }
+  ]
+}
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../../assets/css/style.css">
+</head>
+<body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="topbar">
+        <div class="topbar-left">
+            <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open documentation navigation" aria-controls="docsSidebar" aria-expanded="false">
+                <span class="menu-toggle-icon" aria-hidden="true"></span>
+            </button>
+            <a href="../../index.html" class="brand" aria-label="Nevaarize documentation home">
+                <span class="brand-name">Nevaarize</span>
+            </a>
+            <span class="topbar-divider" aria-hidden="true"></span>
+            <div class="topbar-context" aria-label="Breadcrumb">
+                <span class="topbar-section">Articles</span>
+                <span class="topbar-slash" aria-hidden="true">/</span>
+                <span class="topbar-page">Dual-Engine Compiler</span>
+            </div>
+        </div>
+        <div class="topbar-actions">
+            <span class="topbar-version">v0.11.0</span>
+            <a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="topbar-link" target="_blank" rel="noopener">
+                <span>Wiki</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+            </a>
+            <a href="https://github.com/gtkrshnaaa/nevaarize" class="topbar-link" target="_blank" rel="noopener">
+                <span>GitHub</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+            </a>
+        </div>
+    </header>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="layout">
+        <nav class="sidebar" id="docsSidebar" aria-label="Documentation navigation">
+            <div class="sidebar-tools">
+                <label class="nav-filter">
+                    <svg class="nav-filter-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input class="nav-filter-input" id="navFilter" type="text" role="searchbox" placeholder="Filter navigation" aria-label="Filter documentation navigation" autocomplete="off" spellcheck="false">
+                    <kbd class="nav-filter-key" aria-hidden="true">/</kbd>
+                </label>
+            </div>
+            <div class="nav-sections" id="navSections">
+                <div class="nav-section">
+                    <div class="nav-section-title">Getting Started</div>
+                    <ul class="nav-list">
+                    <li><a href="../../index.html" class="nav-link">Introduction</a></li>
+                    <li><a href="../installation.html" class="nav-link">Installation</a></li>
+                    <li><a href="../quickstart.html" class="nav-link">Quick Start</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Language Guide</div>
+                    <ul class="nav-list">
+                    <li><a href="../basics.html" class="nav-link">Basics</a></li>
+                    <li><a href="../functions.html" class="nav-link">Functions</a></li>
+                    <li><a href="../types.html" class="nav-link">Static Types</a></li>
+                    <li><a href="../pointers.html" class="nav-link">Pointers</a></li>
+                    <li><a href="../controlflow.html" class="nav-link">Control Flow</a></li>
+                    <li><a href="../datastructures.html" class="nav-link">Data Structures</a></li>
+                    <li><a href="../modules.html" class="nav-link">Modules</a></li>
+                    <li><a href="../async.html" class="nav-link">Async/Await</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Advanced</div>
+                    <ul class="nav-list">
+                    <li><a href="../jit.html" class="nav-link">JIT Compilation</a></li>
+                    <li><a href="../aot.html" class="nav-link">AOT Compiler</a></li>
+                    <li><a href="../simd.html" class="nav-link">SIMD &amp; Performance</a></li>
+                    <li><a href="../stdlib.html" class="nav-link">Standard Library</a></li>
+                    <li><a href="../baremetal.html" class="nav-link">Baremetal Stdlib</a></li>
+                    <li><a href="../ai.html" class="nav-link">AI Library</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Reference</div>
+                    <ul class="nav-list">
+                    <li><a href="../cli.html" class="nav-link">CLI Reference</a></li>
+                    <li><a href="../security.html" class="nav-link">Security &amp; Sandbox</a></li>
+                    <li><a href="../testing.html" class="nav-link">Testing &amp; Verification</a></li>
+                    <li><a href="../troubleshooting.html" class="nav-link">Troubleshooting &amp; FAQ</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Resources</div>
+                    <ul class="nav-list">
+                    <li><a href="../articles.html" class="nav-link active" aria-current="page">Articles</a></li>
+                    <li><a href="../examples.html" class="nav-link">Examples</a></li>
+                    <li><a href="../creator.html" class="nav-link">Creator</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="nav-link nav-link-external" target="_blank" rel="noopener"><span>Documentation Wiki</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize" class="nav-link nav-link-external" target="_blank" rel="noopener"><span>GitHub</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a></li>
+                    </ul>
+                </div>
+            </div>
+            <p class="nav-empty" id="navEmpty" hidden>No matching pages</p>
+            <div class="sidebar-meta">
+                <span>Nevaarize v0.11.0</span>
+                <span>MIT License</span>
+            </div>
+        </nav>
+        <main class="main" id="main-content">
+            <article class="content">
+                <header class="chapter-header">
+                    <span class="chapter-number">Dual-Engine Compiler</span>
+                    <h1 class="chapter-title">Why Nevaarize Ships No LLVM and No Third-Party Packages</h1>
+                    <p class="chapter-subtitle">The engineering tradeoffs behind direct x86-64 code generation, zero external dependencies, and fast auditable builds.</p>
+                    <div class="article-byline">
+                        <span>By <a href="../creator.html">Gilang Teja Krishna</a> (<a href="https://github.com/gtkrshnaaa" target="_blank" rel="noopener">@gtkrshnaaa</a>)</span>
+                        <span>Founder &amp; CEO, <a href="https://www.mayastranawaloka.com" target="_blank" rel="noopener">PT Mayastra Nawaloka Nusantara</a></span>
+                        <span>Published 2026-12-31</span>
+                        <span>Nevaarize v0.11.0</span>
+                    </div>
+                </header>
+
+                <h2>Overview &amp; Context</h2>
+                <p>LLVM is a massive, general-purpose infrastructure, but embedding it brings hundreds of megabytes of dependencies and slow build times. Nevaarize focuses specifically on Linux x86-64 and emits machine code directly in both its JIT and AOT backends.</p>
+                <p>When working on Linux x86-64 infrastructure, engineers frequently encounter unnecessary friction caused by fragmented toolchains, mismatched runtime versions, and heavy external dependencies. Nevaarize addresses that reality with a focused, zero-dependency design: one clean syntax, one static compiler binary, and direct access to both rapid JIT execution and freestanding ELF64 ahead-of-time compilation. Every feature covered in this article is shipped directly in Nevaarize v0.11.0 and verified without relying on external libraries or LLVM.</p>
+
+                <h2>Architecture &amp; Design Rationale</h2>
+                <p>Most language implementations force a permanent commitment to either fast startup interpretation or slow ahead-of-time compilation backed by massive external frameworks. Exploring Why Nevaarize Ships No LLVM and No Third-Party Packages highlights how Nevaarize avoids that compromise by sharing a single C++26 frontend across two native Linux x86-64 backends. The lexer, parser, AST builder, optional static type checker, and smart hybrid pointer ownership analyzer all run before either code generator sees the program. As a result, syntax rules, error locations, <code>type.*</code> diagnostics, and <code>mem.*</code> lifetime checks behave identically across interactive runs, LSP editing sessions, and standalone release binaries.</p>
+<p>Equally important is the strict dependency boundary that shapes the entire compiler repository. Nevaarize is written completely from scratch using only the C++ standard library, with zero LLVM, zero external libraries, and zero foreign plugin loaders. Continuously tracking the latest C++ standard (currently C++26) lets the compiler stay expressive, readable, and compact while keeping clean release builds fast and warning-free under <code>-Wall -Wextra -Wpedantic</code>. When <code>nevaarize build</code> emits a freestanding static ELF64 executable, it avoids linking libc or embedding a heavy runtime, resulting in compact binaries around 35 KB that talk directly to the Linux kernel.</p>
+
+                <h2>Practical Example</h2>
+                <p>The snippet below illustrates the core pattern for Why Nevaarize Ships No LLVM and No Third-Party Packages. Copy it into a local <code>.nva</code> file or adapt it directly for inline execution with <code>nevaarize -e</code>. Before executing or distributing any script in production, validate its syntax, static types, and ownership rules using <code>nevaarize -grammar</code> so issues are caught deterministically at compile time.</p>
+                <div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
+<pre data-lang="bash"><code>ls -lh /usr/local/bin/nevaarize
+ldd /usr/local/bin/nevaarize || true</code></pre>
+                </div>
+                <p>The result is a small, static, auditable toolchain whose release builds avoid custom linker hacks and external runtime libraries.</p>
+
+                <h2>Operational Guidance for AI Agents and Humans</h2>
+                <p>A core design goal of Nevaarize is keeping the same code readable for human maintainers and straightforward for autonomous AI agents to inspect, edit, and verify. Start any unfamiliar task by querying the offline documentation embedded inside the binary with <code>nevaarize docs --json</code> or <code>nevaarize docs module &lt;name&gt; --json</code>. Checking the authoritative contract before writing code prevents hallucinated method names, outdated parameter orders, and silent runtime mismatches.</p>
+                <p>When modifying existing source files, prefer <code>stdlib edit</code> (<code>replaceUnique</code>, <code>replaceBatch</code>, <code>replaceInRange</code>, <code>previewReplace</code>, and <code>diffText</code>) over ad-hoc full-file rewrites. Atomic surgical edits preserve existing CRLF/LF line endings, flush directory metadata safely, and fail closed when a target snippet is missing or ambiguous. After applying an edit, run <code>nevaarize -grammar --json-diagnostics &lt;file&gt;</code> to confirm clean syntax, valid static types, and sound pointer ownership before running tests or building a release artifact.</p>
+                <p>For teams maintaining multi-file repositories, adopting the functional-first typed style keeps interfaces clear across modules. Place reusable logic inside small typed helper functions using <code>camelCase</code> names without underscores, reserve <code>PascalCase</code> for struct definitions, keep entry points inside <code>function main(): void</code>, and call <code>main()</code> explicitly at the bottom of each executable script. This pattern works seamlessly with both rapid JIT runs and freestanding <code>nevaarize build</code> compilation.</p>
+
+                <h2>Performance, Safety, and Verification</h2>
+                <p>Nevaarize measures performance honestly using standalone Linux x86-64 workloads so every optimization can be tracked release by release. On Linux 6.8.0-155-generic x86-64 (2 vCPU), Nevaarize v0.11.0 averages <code>6.28 ms</code> cold startup in JIT mode and <code>0.50 ms</code> in freestanding True AOT (<code>35.4 KB</code> ELF64 binary). A 10-million-iteration integer sum loop completes in <code>17.30 ms</code> in JIT and <code>4.72 ms</code> in True AOT (<code>35.5 KB</code> ELF64), while recursive <code>fib(35)</code> completes in <code>41.81 ms</code> in JIT and <code>1.13 ms</code> in True AOT (<code>35.5 KB</code> ELF64). These numbers reflect a pure C++26 engine built from scratch without external dependencies or shared runtime libraries.</p>
+                <p>Correctness is enforced through layered verification rather than guesswork. Every release builds cleanly with <code>make CXX=clang++-19 -j$(nproc) release</code> under <code>-Wall -Wextra -Wpedantic</code> with zero compiler warnings and no custom <code>-Wl,</code> linker hacks. Runtime semantics are cross-checked across the reference evaluator (<code>--eval-oracle</code>), the native JIT compiler, and the freestanding ELF64 AOT backend, backed by a 64/64 AOT parity regression suite alongside dedicated debug, GC-stress, ASAN, UBSAN, TSAN, and frontend fuzzing targets.</p>
+
+                <h2>Common Pitfalls and How to Avoid Them</h2>
+                <p>Even clean toolchains have sharp edges when assumptions go unchecked. First, never guess stdlib method casing or parameter counts from memory; always confirm exact signatures against <code>nevaarize docs module &lt;name&gt; --json</code> or the matching page under <code>docs/pages/</code>. Second, avoid placing underscores in identifiers because the Nevaarize lexer enforces clean <code>camelCase</code> and <code>PascalCase</code> naming consistently across the language. Third, remember that single-cell owned pointers (<code>*T</code>) intentionally reject pointer arithmetic (<code>mem.invalidPtrArith</code>); whenever you need contiguous byte buffers, page-aligned binary headers, or kernel event loops, reach for <code>stdlib baremetal</code> regions with bounds and alignment checks instead.</p>
+                <p>Fourth, when targeting freestanding ELF64 executables with <code>nevaarize build</code>, test the compiled binary directly under your expected input stream and verify parity with JIT output using <code>--eval-oracle</code>. Catching subtle differences in edge cases such as empty stdin lines, negative indices, or conditional ownership moves during development keeps production binaries predictable, compact, and free of runtime surprises.</p>
+
+                <h2>Production Workflow &amp; Checklist</h2>
+                <p>Before shipping any script or freestanding binary built around Why Nevaarize Ships No LLVM and No Third-Party Packages, walk through a concise engineering checklist that keeps both runtime performance and repository hygiene locked down:</p>
+                <ol>
+                    <li><strong>Check the authoritative contract</strong>: confirm exact module names, method casing, and argument counts with <code>nevaarize docs module &lt;name&gt; --json</code> rather than relying on memory or outdated notes.</li>
+                    <li><strong>Validate statically first</strong>: run <code>nevaarize -grammar</code> (or pass <code>--json-diagnostics</code> for automated pipelines) so syntax, <code>type.*</code>, and <code>mem.*</code> ownership issues surface before any side effects execute.</li>
+                    <li><strong>Cross-check execution parity</strong>: compare output between <code>nevaarize --eval-oracle</code>, native JIT execution, and compiled <code>nevaarize build</code> binaries whenever your program targets freestanding deployment.</li>
+                    <li><strong>Verify dependency hygiene</strong>: keep builds anchored to the pure C++26 standard library with zero external dependencies, zero LLVM, and zero foreign C-extension plugins so release binaries stay reproducible and auditable on Linux x86-64.</li>
+                    <li><strong>Publish machine-readable context</strong>: when integrating tools or documentation into automated search and retrieval pipelines, reference <code>nevaarize.json</code>, <code>llms.txt</code>, and <code>sitemap.xml</code> so bots and AI agents receive structured metadata without fragile HTML scraping.</li>
+                </ol>
+                <p>Following this repeatable five-step workflow turns rapid prototyping into predictable production engineering. Every script stays easy to read for human reviewers, straightforward to inspect for autonomous AI agents, and ready to compile directly into compact static Linux x86-64 executables whenever latency or portability matters.</p>
+
+                <h2>Key Takeaways</h2>
+                <ul>
+                    <li>Faster clean builds and dramatically smaller binary footprint.</li>
+                    <li>Direct control over calling conventions, freelist slabs, and ELF64 headers.</li>
+                    <li>Eliminates supply-chain risk from external compiler dependencies.</li>
+                </ul>
+
+                <h2>About the Author &amp; Related Documentation</h2>
+                <p>This article was written by <strong>Gilang Teja Krishna</strong> (<a href="https://github.com/gtkrshnaaa" target="_blank" rel="noopener">@gtkrshnaaa</a>), creator of Nevaarize and Founder and CEO of <a href="https://www.mayastranawaloka.com" target="_blank" rel="noopener">PT Mayastra Nawaloka Nusantara</a>. Explore more architecture notes, standalone benchmarks, and language specifications across the documentation links below, or consume the structured JSON manifest directly for automated indexing and AI retrieval.</p>
+                <ul>
+                    <li><a href="../jit.html">JIT Compilation</a>: primary language specification reference for this topic.</li>
+                    <li><a href="../articles.html">All Nevaarize Articles</a>: browse the complete library of 52 engineering insights by Gilang Teja Krishna.</li>
+                    <li><a href="../creator.html">Creator Profile</a>: biography, GitHub profile, and company details for Gilang Teja Krishna.</li>
+                    <li><a href="../../nevaarize.json">Machine-Readable JSON Manifest</a>: full structured metadata on Nevaarize, author details, engine design, benchmarks, and language specs.</li>
+                </ul>
+                <nav class="page-nav">
+                    <a href="built-from-scratch-pure-cpp26.html" class="page-nav-link"><div><span class="page-nav-label">Previous Article</span><span class="page-nav-title">&lt; Building a Programming Language from Scratch in Pure C++26 with Zero Dependencies</span></div></a>
+                    <a href="freestanding-static-elf64-binaries.html" class="page-nav-link"><div><span class="page-nav-label">Next Article</span><span class="page-nav-title">Freestanding Static ELF64 Binaries Explained: Zero Libc and 35 KB Startup &gt;</span></div></a>
+                </nav>
+                <footer class="footer">
+                    <span>Authored by Gilang Teja Krishna (<a href="https://github.com/gtkrshnaaa" target="_blank" rel="noopener">@gtkrshnaaa</a>)</span>
+                    <span>MIT License</span>
+                    <span class="footer-links">
+                        <a href="https://www.mayastranawaloka.com" target="_blank" rel="noopener">Mayastra</a>
+                        <a href="../creator.html">Creator</a>
+                    </span>
+                </footer>
+            </article>
+        </main>
+    </div>
+    <script src="../../assets/js/menu.js"></script>
+    <script src="../../assets/js/highlight.js"></script>
+    <script src="../../assets/js/code-blocks.js"></script>
+</body>
+</html>

@@ -1504,6 +1504,96 @@ tr:hover td {
    PRINT STYLES
    ============================================ */
 
+/* ============================================
+   ARTICLES & INSIGHTS
+   ============================================ */
+
+.article-byline {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-top: var(--space-lg);
+    font-size: 0.9rem;
+    color: var(--color-gray-400);
+}
+
+.article-byline a {
+    color: var(--color-gray-200);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.article-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: var(--space-lg);
+    margin: var(--space-xl) 0 var(--space-2xl);
+}
+
+.article-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: var(--space-lg);
+    border: 1px solid var(--color-gray-800);
+    background-color: var(--color-gray-900);
+    text-decoration: none;
+    color: inherit;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.article-card:hover {
+    border-color: var(--color-gray-500);
+    background-color: #141414;
+}
+
+.article-card-cat {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    color: var(--color-gray-500);
+}
+
+.article-card-title {
+    font-family: var(--font-heading);
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--color-gray-100);
+    margin: 0;
+}
+
+.article-card-desc {
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: var(--color-gray-400);
+    margin: 0;
+}
+
+.article-card-meta {
+    margin-top: auto;
+    padding-top: 0.5rem;
+    font-size: 0.78rem;
+    color: var(--color-gray-500);
+}
+
+.article-tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin: var(--space-md) 0 var(--space-xl);
+}
+
+.article-tag {
+    font-size: 0.75rem;
+    padding: 0.2rem 0.6rem;
+    border: 1px solid var(--color-gray-800);
+    color: var(--color-gray-400);
+    background-color: var(--color-gray-900);
+}
+
 @media print {
     .topbar,
     .sidebar,
