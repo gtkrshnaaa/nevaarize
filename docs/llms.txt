@@ -21,7 +21,7 @@ Nevaarize combines concise, readable syntax (brace blocks, optional static typin
 ## Creator
 
 - **Gilang Teja Krishna** (`@gtkrshnaaa`) - Creator of Nevaarize, Founder and CEO of **PT Mayastra Nawaloka Nusantara**.
-- [Creator Profile](https://gtkrshnaaa.github.io/nevaarize/pages/creator.html)
+- [Creator Profile](https://www.nevaarize.com/pages/creator.html)
 - [GitHub](https://github.com/gtkrshnaaa)
 - [PT Mayastra Nawaloka Nusantara](https://www.mayastranawaloka.com)
 
@@ -33,18 +33,18 @@ curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/i
 
 ## Documentation
 
-- [JSON Manifest (machine-readable)](https://gtkrshnaaa.github.io/nevaarize/nevaarize.json)
-- [Articles & Engineering Insights (52 articles by Gilang Teja Krishna / @gtkrshnaaa)](https://gtkrshnaaa.github.io/nevaarize/pages/articles.html)
-- [Introduction](https://gtkrshnaaa.github.io/nevaarize/)
-- [Quick Start](https://gtkrshnaaa.github.io/nevaarize/pages/quickstart.html)
-- [Language Basics](https://gtkrshnaaa.github.io/nevaarize/pages/basics.html)
-- [Functions & Lambdas](https://gtkrshnaaa.github.io/nevaarize/pages/functions.html)
-- [Static Types](https://gtkrshnaaa.github.io/nevaarize/pages/types.html)
-- [Smart Hybrid Pointers & Borrows](https://gtkrshnaaa.github.io/nevaarize/pages/pointers.html)
-- [Data Structures](https://gtkrshnaaa.github.io/nevaarize/pages/datastructures.html)
-- [JIT Compilation](https://gtkrshnaaa.github.io/nevaarize/pages/jit.html)
-- [AOT Compiler](https://gtkrshnaaa.github.io/nevaarize/pages/aot.html)
-- [Baremetal Stdlib & W^X](https://gtkrshnaaa.github.io/nevaarize/pages/baremetal.html)
-- [Standard Library (22 Modules)](https://gtkrshnaaa.github.io/nevaarize/pages/modules.html)
-- [CLI Reference](https://gtkrshnaaa.github.io/nevaarize/pages/cli.html)
+- [JSON Manifest (machine-readable)](https://www.nevaarize.com/nevaarize.json)
+- [Articles & Engineering Insights (52 articles by Gilang Teja Krishna / @gtkrshnaaa)](https://www.nevaarize.com/pages/articles.html)
+- [Introduction](https://www.nevaarize.com/)
+- [Quick Start](https://www.nevaarize.com/pages/quickstart.html)
+- [Language Basics](https://www.nevaarize.com/pages/basics.html)
+- [Functions & Lambdas](https://www.nevaarize.com/pages/functions.html)
+- [Static Types](https://www.nevaarize.com/pages/types.html)
+- [Smart Hybrid Pointers & Borrows](https://www.nevaarize.com/pages/pointers.html)
+- [Data Structures](https://www.nevaarize.com/pages/datastructures.html)
+- [JIT Compilation](https://www.nevaarize.com/pages/jit.html)
+- [AOT Compiler](https://www.nevaarize.com/pages/aot.html)
+- [Baremetal Stdlib & W^X](https://www.nevaarize.com/pages/baremetal.html)
+- [Standard Library (22 Modules)](https://www.nevaarize.com/pages/modules.html)
+- [CLI Reference](https://www.nevaarize.com/pages/cli.html)
 - [GitHub Repository](https://github.com/gtkrshnaaa/nevaarize)
