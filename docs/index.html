@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Nevaarize - Clean, AI-Agent Friendly Programming Language with JIT &amp; AOT</title>
     <meta name="description" content="Nevaarize is a simple, clean, high-performance programming language built for AI agents and humans on Linux x86-64. It features a dual-engine compiler (native JIT and freestanding ELF64 AOT), complete one-liner scripting, opt-in static typing, smart hybrid pointers, 22 native stdlib modules, and zero external dependencies.">
-    <meta name="keywords" content="AI agent programming language, agent friendly programming language, human friendly high performance language, Nevaarize, dual engine compiler, JIT and AOT compiler, Linux x86-64 one-liner scripting, replace Python bash scripting, ELF64 AOT, smart hybrid pointers, zero dependencies, C++26">
+    <meta name="keywords" content="AI agent programming language, agent friendly programming language, human friendly high performance language, Nevaarize, dual engine compiler, JIT and AOT compiler, Linux x86-64 one-liner scripting, replace Python bash scripting, ELF64 AOT, smart hybrid pointers, zero dependencies, built from scratch C++26, latest C++ standard, pure C++ stdlib, no LLVM">
     <meta name="theme-color" content="#0a0a0a">
     <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/">
     <link rel="alternate" type="text/plain" title="LLMs manifest" href="https://gtkrshnaaa.github.io/nevaarize/llms.txt">
@@ -75,6 +75,14 @@
           "acceptedAnswer": {
             "@type": "Answer",
             "text": "Yes. Nevaarize supports opt-in smart hybrid pointers (*T) and scoped borrows (&T) with GC-bypassing freelist allocation, deterministic auto-free, static ownership checks, hexadecimal literals (0x...), and W^X executable memory helpers in stdlib baremetal."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is Nevaarize built from scratch without external dependencies or LLVM?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Nevaarize is written completely from scratch using only the C++ standard library with zero external dependencies and no LLVM. It continuously tracks the latest C++ standard (currently C++26) to keep the compiler, JIT, freestanding ELF64 AOT backend, and 22-module standard library self-contained, auditable, and fast."
           }
         }
       ]
@@ -249,9 +257,9 @@
                         <div class="feature-icon"></div>
                         <h3 class="feature-title">Zero Dependencies</h3>
                         <p class="feature-description">
-                            Built entirely in C++26 with no LLVM and no external libraries.
-                            Includes baremetal Linux syscalls (<code>mmap</code>, <code>epoll</code>,
-                            <code>io_uring</code> probe, arenas) directly in stdlib.
+                            Written completely from scratch using only the C++ standard library, with no LLVM
+                            and no external libraries. Always built against the latest C++ standard (currently
+                            <code>C++26</code>) for a clean, self-contained toolchain.
                         </p>
                     </div>
 
