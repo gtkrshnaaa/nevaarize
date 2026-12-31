@@ -73,6 +73,51 @@
     box-sizing: border-box;
     margin: 0;
     padding: 0;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* Custom Minimalist Scrollbars (Vertical & Horizontal) */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-gray-800) transparent;
+}
+
+*::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+    background-color: var(--color-gray-800);
+    border-radius: 999px;
+    transition: background-color var(--transition-fast);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-gray-600);
+}
+
+*::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+a, button, input, select, textarea, summary, [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+    outline: none;
+}
+
+a:active, button:active, .nav-link:active, .topbar-link:active, .btn:active {
+    transform: scale(0.97);
+    opacity: 0.85;
+}
+
+a:focus-visible, button:focus-visible, input:focus-visible {
+    outline: 1px solid var(--color-gray-500);
+    outline-offset: 2px;
 }
 
 html, body {
@@ -459,63 +504,83 @@ pre code {
     justify-content: center;
     flex-shrink: 0;
     background-color: transparent;
-    border: 1px solid var(--hairline);
-    color: var(--color-gray-200);
+    border: none;
+    border-radius: 6px;
+    color: var(--color-gray-300);
     cursor: pointer;
-    transition: border-color var(--transition-fast), color var(--transition-fast);
+    -webkit-tap-highlight-color: transparent;
+    transition: color var(--transition-fast), background-color var(--transition-fast), transform var(--transition-fast);
 }
 
 .menu-toggle:hover {
-    border-color: var(--hairline-strong);
     color: var(--color-white);
+    background-color: rgba(255, 255, 255, 0.05);
 }
 
+.menu-toggle:active {
+    transform: scale(0.92);
+    background-color: rgba(255, 255, 255, 0.09);
+}
+
+/* Minimalist 3-dot icon */
 .menu-toggle-icon {
     position: relative;
     display: block;
-    width: 15px;
-    height: 1px;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
     background-color: currentColor;
-    transition: background-color var(--transition-fast);
+    transition: background-color var(--transition-fast), transform var(--transition-fast);
 }
 
 .menu-toggle-icon::before,
 .menu-toggle-icon::after {
     content: '';
     position: absolute;
-    left: 0;
-    width: 15px;
-    height: 1px;
+    top: 0;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
     background-color: currentColor;
-    transition: transform var(--transition-fast), top var(--transition-fast);
+    transition: transform var(--transition-fast), left var(--transition-fast), opacity var(--transition-fast);
 }
 
 .menu-toggle-icon::before {
-    top: -5px;
+    left: -6px;
 }
 
 .menu-toggle-icon::after {
-    top: 5px;
+    left: 6px;
 }
 
 .menu-toggle[aria-expanded="true"] .menu-toggle-icon {
+    width: 14px;
+    height: 1px;
+    border-radius: 0;
     background-color: transparent;
 }
 
-.menu-toggle[aria-expanded="true"] .menu-toggle-icon::before {
+.menu-toggle[aria-expanded="true"] .menu-toggle-icon::before,
+.menu-toggle[aria-expanded="true"] .menu-toggle-icon::after {
+    left: 0;
     top: 0;
+    width: 14px;
+    height: 1px;
+    border-radius: 0;
+}
+
+.menu-toggle[aria-expanded="true"] .menu-toggle-icon::before {
     transform: rotate(45deg);
 }
 
 .menu-toggle[aria-expanded="true"] .menu-toggle-icon::after {
-    top: 0;
     transform: rotate(-45deg);
 }
 
 .brand:focus-visible,
 .topbar-link:focus-visible,
 .menu-toggle:focus-visible {
-    outline: 1px solid var(--color-white);
+    outline: 1px solid var(--color-gray-500);
     outline-offset: 2px;
 }
 

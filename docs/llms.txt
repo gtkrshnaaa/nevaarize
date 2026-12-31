@@ -1,0 +1,34 @@
+# Nevaarize
+
+> A clean, high-performance programming language for Linux x86-64 designed to be both AI-agent friendly and human-friendly, with a dual-engine compiler (native JIT and freestanding static ELF64 AOT) and zero external dependencies.
+
+Nevaarize combines concise, readable syntax (brace blocks, optional static typing, f-strings, multiline/raw strings, slicing, destructuring, compound assignments, default arguments, arrow lambdas) with a single C++26 binary built for daily one-liner automation (`nevaarize -e`) as well as standalone native binaries (`nevaarize build`).
+
+## Why Nevaarize
+
+- **AI-Agent Friendly & Human Friendly**: Minimal syntax friction, deterministic diagnostics (`file:line:col` and `--json-diagnostics`), offline machine-readable manual (`nevaarize docs --json`), and atomic file editing via `stdlib edit`.
+- **Dual-Engine Compiler (JIT + True AOT)**: Execute scripts instantly with the native Linux x86-64 JIT compiler, or emit tiny freestanding static ELF64 binaries with `nevaarize build` (zero embedded engine, zero libc).
+- **Complete Linux x86-64 One-Liner Scripting**: Built-in `stdinLines()`, `f`-strings, raw `r`-strings, `\xNN` hex escapes, `in`/`not in`, ternary, slicing, negative indexing, destructuring, spread, `m.get(key, default)`, and default `30000` ms process timeouts in `stdlib system`.
+- **Optional Systems Power**: Opt-in static typing (`int`, `float`, `string`, `bool`, structs, tuples, tagged enums, `result<T, E>`), smart hybrid pointers (`*T`, `&T`) with deterministic auto-free and static ownership checks (`mem.*`), hex literals (`0x...`), and `stdlib baremetal` W^X helpers (`mmapExec`, `protectRx`, `protectRw`, `munmapExec`, `callFn0`..`callFn4`).
+- **Zero External Dependencies**: 22 native C++26 stdlib modules (`ai`, `baremetal`, `buffer`, `claw`, `crypto`, `csv`, `edit`, `harness`, `http`, `io`, `json`, `lock`, `math`, `net`, `orchestrator`, `regex`, `simd`, `string`, `system`, `task`, `time`, `websocket`).
+
+## Quick Install (Linux x86-64)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh | bash
+```
+
+## Documentation
+
+- [Introduction](https://gtkrshnaaa.github.io/nevaarize/)
+- [Quick Start](https://gtkrshnaaa.github.io/nevaarize/pages/quickstart.html)
+- [Language Basics](https://gtkrshnaaa.github.io/nevaarize/pages/basics.html)
+- [Functions & Lambdas](https://gtkrshnaaa.github.io/nevaarize/pages/functions.html)
+- [Static Types & Smart Hybrid Pointers](https://gtkrshnaaa.github.io/nevaarize/pages/types.html)
+- [Data Structures](https://gtkrshnaaa.github.io/nevaarize/pages/datastructures.html)
+- [JIT Compilation](https://gtkrshnaaa.github.io/nevaarize/pages/jit.html)
+- [AOT Compiler](https://gtkrshnaaa.github.io/nevaarize/pages/aot.html)
+- [Baremetal Stdlib & W^X](https://gtkrshnaaa.github.io/nevaarize/pages/baremetal.html)
+- [Standard Library (22 Modules)](https://gtkrshnaaa.github.io/nevaarize/pages/modules.html)
+- [CLI Reference](https://gtkrshnaaa.github.io/nevaarize/pages/cli.html)
+- [GitHub Repository](https://github.com/gtkrshnaaa/nevaarize)
