@@ -1,0 +1,23 @@
+function testEscapesAndFloats(): void {
+    hexStr: string = "\x41\x42\x43"
+    rawStr: string = r"\x41\x42"
+    print("hex:", hexStr, "len:", len(hexStr))
+    print("raw:", rawStr, "len:", len(rawStr))
+
+    s: string = "abcdef"
+    print("slice:", s[1:4], "neg:", s[-1], "neg2:", s[-2])
+
+    arr: array<int> = [10, 20, 30, 40]
+    print("arr_neg:", arr[-1], "arr_slice:", arr[1:3])
+    print("in_hit:", 20 in arr, "in_miss:", 99 in arr)
+
+    posZero: float = 0.0
+    negZero: float = -0.0
+    print("zero_eq:", posZero == negZero)
+
+    nanVal: float = 0.0 / 0.0
+    print("nan_self_eq:", nanVal == nanVal)
+    print("nan_self_neq:", nanVal != nanVal)
+}
+
+testEscapesAndFloats()

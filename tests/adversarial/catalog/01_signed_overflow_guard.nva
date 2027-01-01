@@ -1,0 +1,19 @@
+function checkOverflowGuards(): void {
+    big: int = 9223372036854775806
+    next: int = big + 1
+    wrapped: int = next + 1
+    guardTriggered: bool = (wrapped < next)
+    print("next_pos:", next > 0)
+    print("wrap_guard:", guardTriggered)
+
+    negBig: int = -9223372036854775807
+    subOne: int = negBig - 1
+    print("sub_neg:", subOne < 0)
+
+    a: int = 1000000000
+    b: int = 1000000000
+    c: int = a * b
+    print("mul_ok:", c == 1000000000000000000)
+}
+
+checkOverflowGuards()

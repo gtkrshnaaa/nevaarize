@@ -537,10 +537,23 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
         node.declaredType.kind != TypeKind::RESULT && node.declaredType.kind != TypeKind::TUPLE &&
         node.declaredType.kind != TypeKind::ENUM && node.declaredType.kind != TypeKind::PTR &&
         node.declaredType.kind != TypeKind::REF) {
+        bool isBoolProducer = false;
+        if (node.declaredType.kind == TypeKind::BOOL && node.left != INVALID_NODE) {
+            const ASTNode& rhs = ast.get(node.left);
+            isBoolProducer =
+                rhs.type == NodeType::LITERAL_BOOL ||
+                (rhs.type == NodeType::UNARY_OP && rhs.unaryOp == UnaryOp::NOT) ||
+                (rhs.type == NodeType::BINARY_OP &&
+                 (rhs.binaryOp == BinaryOp::EQ || rhs.binaryOp == BinaryOp::NEQ ||
+                  rhs.binaryOp == BinaryOp::LT || rhs.binaryOp == BinaryOp::LTE ||
+                  rhs.binaryOp == BinaryOp::GT || rhs.binaryOp == BinaryOp::GTE ||
+                  rhs.binaryOp == BinaryOp::AND || rhs.binaryOp == BinaryOp::OR));
+        }
         bool provenSafe =
             (node.declaredType.isIntegerKind() && isStaticInt(ast, node.left)) ||
             (node.declaredType.isFloatKind() &&
              (isStaticFloat(ast, node.left) || isStaticInt(ast, node.left))) ||
+            isBoolProducer ||
             (node.declaredType.kind == TypeKind::STRUCT && node.left != INVALID_NODE &&
              ast.get(node.left).type == NodeType::CALL &&
              ast.get(node.left).left != INVALID_NODE &&

@@ -1,0 +1,47 @@
+function bump(target: &int, delta: int): void {
+    *target = *target + delta
+}
+
+function earlyReturnPtr(flag: bool): int {
+    cell: *int = 10
+    if (flag) {
+        bump(&cell, 5)
+        return *cell
+    }
+    bump(&cell, 20)
+    return *cell
+}
+
+function loopBorrowPtr(limit: int): int {
+    acc: *int = 0
+    for (i in Range(0, limit)) {
+        bump(&acc, i)
+    }
+    return *acc
+}
+
+function exceptionUnwindPtr(): int {
+    caught: int = 0
+    try {
+        temp: *int = 77
+        bump(&temp, 3)
+        if (*temp == 80) {
+            throw "unwind-test"
+        }
+        caught = 1
+    } catch (e) {
+        caught = 99
+    } finally {
+        caught = caught + 1
+    }
+    return caught
+}
+
+function main(): void {
+    print("early_true:", earlyReturnPtr(true))
+    print("early_false:", earlyReturnPtr(false))
+    print("loop_borrow:", loopBorrowPtr(10))
+    print("unwind:", exceptionUnwindPtr())
+}
+
+main()

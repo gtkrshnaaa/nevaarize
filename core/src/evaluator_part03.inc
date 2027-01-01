@@ -787,7 +787,25 @@ void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::share
                     case TypeKind::F32:
                         ok = (val.type == ValueType::FLOAT || val.type == ValueType::INT);
                         break;
-                    case TypeKind::BOOL: ok = (val.type == ValueType::BOOL); break;
+                    case TypeKind::BOOL: {
+                        bool isBoolProducer = false;
+                        if (node.left != INVALID_NODE) {
+                            const ASTNode& rhs = ast.get(node.left);
+                            if (rhs.type == NodeType::LITERAL_BOOL ||
+                                (rhs.type == NodeType::UNARY_OP && rhs.unaryOp == UnaryOp::NOT) ||
+                                (rhs.type == NodeType::BINARY_OP &&
+                                 (rhs.binaryOp == BinaryOp::EQ || rhs.binaryOp == BinaryOp::NEQ ||
+                                  rhs.binaryOp == BinaryOp::LT || rhs.binaryOp == BinaryOp::LTE ||
+                                  rhs.binaryOp == BinaryOp::GT || rhs.binaryOp == BinaryOp::GTE ||
+                                  rhs.binaryOp == BinaryOp::AND || rhs.binaryOp == BinaryOp::OR))) {
+                                isBoolProducer = true;
+                            }
+                        }
+                        ok = (val.type == ValueType::BOOL ||
+                              (isBoolProducer && val.type == ValueType::INT &&
+                               (val.intVal == 0 || val.intVal == 1)));
+                        break;
+                    }
                     case TypeKind::STRING: ok = (val.type == ValueType::STRING); break;
                     case TypeKind::NIL: ok = (val.type == ValueType::NIL); break;
                     case TypeKind::ARRAY:

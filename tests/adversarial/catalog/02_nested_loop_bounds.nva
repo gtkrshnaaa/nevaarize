@@ -1,0 +1,35 @@
+function testNestedLoops(): int {
+    total: int = 0
+    for (i in Range(0, 5)) {
+        j: int = 5
+        while (j > i) {
+            total = total + (i * 10 + j)
+            j = j - 1
+        }
+    }
+
+    zeroTrips: int = 0
+    for (k in Range(10, 10)) {
+        zeroTrips = zeroTrips + 1
+    }
+    for (k in Range(10, 5)) {
+        zeroTrips = zeroTrips + 1
+    }
+
+    countDown: int = 0
+    n: int = 10
+    while (n > 0) {
+        if (n % 2 == 0) {
+            countDown = countDown + n
+        }
+        n = n - 1
+    }
+
+    print("total:", total)
+    print("zeroTrips:", zeroTrips)
+    print("countDown:", countDown)
+    return total + zeroTrips + countDown
+}
+
+res: int = testNestedLoops()
+print("res:", res)
