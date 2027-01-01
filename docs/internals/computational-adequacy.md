@@ -33,7 +33,7 @@ Run inside the 50% free-capacity Docker sandbox:
 - `./scripts/test.sh sandbox`: monotonic capability masks, startup masks, per-job mask subsets, environment scrubbing, explicit overrides, `no_new_privs`, rlimits, and evaluator/JIT/no-opt parity.
 - `./scripts/test.sh stress-gc-suite`: golden and torture suites with collection forced every two allocations.
 - `./scripts/test.sh asan-suite` and `./scripts/test.sh ubsan-suite`: sanitizer builds over golden and torture suites.
-- `./scripts/test.sh valgrind tests/golden/08_http_server_and_json.nva`: leak and memory error check.
+- `./scripts/test.sh valgrind tests/golden/httpServerAndJson.nva`: leak and memory error check.
 - `./scripts/test.sh diff 100 2026`: seeded differential JIT/no-opt/evaluator/IR pipeline comparisons.
 - `./scripts/test.sh fuzz 3`: frontend, JIT, and JSON fuzz targets under ASan.
-- `./scripts/test.sh build-tsan` and `./scripts/test.sh tsan tests/golden/07_async_concurrency.nva`: ThreadSanitizer build and async concurrency check. The runner falls back to bounded retries only when the TSan runtime reports shadow-mapping initialization failure under container ASLR restrictions; real race reports propagate immediately.
+- `./scripts/test.sh build-tsan` and `./scripts/test.sh tsan tests/golden/asyncConcurrency.nva`: ThreadSanitizer build and async concurrency check. The runner falls back to bounded retries only when the TSan runtime reports shadow-mapping initialization failure under container ASLR restrictions; real race reports propagate immediately.

@@ -47,7 +47,7 @@ function main(): int {
         ai = ai + 2
     }
 
-    soak: string = sys.join(root, "tests/stability/fixtures/soak/01-mixed-lifetime-soak.nva")
+    soak: string = sys.join(root, "tests/stability/fixtures/soak/mixedLifetimeSoak.nva")
     marker: string = "[PASS] stability-soak"
     labels = ["release", "no-opt", "stress-gc", "asan"]
     bins = [binPath, binPath, stressBin, asanBin]

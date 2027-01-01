@@ -49,8 +49,8 @@ function main(): int {
         [sys.join(fixDir, "async-sync.nva"), "[PASS] tsan-async-sync"],
         [sys.join(fixDir, "http-localhost.nva"), "[PASS] tsan-http-localhost"],
         [sys.join(fixDir, "async-errors.nva"), "[PASS] tsan-async-errors"],
-        [sys.join(root, "tests/golden/07_async_concurrency.nva"), ""],
-        [sys.join(root, "tests/torture/recursion_and_async_torture.nva"), ""]
+        [sys.join(root, "tests/golden/asyncConcurrency.nva"), ""],
+        [sys.join(root, "tests/torture/recursionAndAsyncTorture.nva"), ""]
     ]
 
     passed: int = 0

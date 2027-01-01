@@ -28,7 +28,7 @@ Task handles are value type tag `10`. Arguments and results crossing worker boun
 
 - `NEVAARIZE_MAX_ASYNC_QUEUE` caps queued tasks and applies backpressure. The smart dynamic default is finite, explicit `0` disables the cap, and explicit nonzero values override it exactly.
 - OOM while cloning async arguments or receiving results raises a catchable runtime error.
-- Parameter and result cloning preserves cyclic arrays, maps, and structs (see `tests/adequacy/positive/08-async-gc-cycles.nva`).
+- Parameter and result cloning preserves cyclic arrays, maps, and structs (see `tests/adequacy/positive/asyncGcCycles.nva`).
 
 ## Example
 

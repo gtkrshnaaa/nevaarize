@@ -88,13 +88,13 @@ function main(): int {
 
     validDir: string = sys.join(root, "tests/stability/valid")
     resDir: string = sys.join(root, "tests/stability/resource")
-    bridgeFix: string = sys.join(root, "tests/torture/bridge_hardening_torture.nva")
+    bridgeFix: string = sys.join(root, "tests/torture/bridgeHardeningTorture.nva")
     fixtures = [
-        [sys.join(validDir, "01-core-semantics.nva"), "[PASS] stability-core", ""],
+        [sys.join(validDir, "coreSemantics.nva"), "[PASS] stability-core", ""],
         [sys.join(validDir, "02-calls-and-closures.nva"), "[PASS] stability-calls", ""],
         [sys.join(validDir, "03-exceptions-and-loops.nva"), "[PASS] stability-exceptions", ""],
-        [sys.join(validDir, "04-gc-churn.nva"), "[PASS] stability-gc", ""],
-        [sys.join(resDir, "01-oom-catch.nva"), "[PASS] stability-resource-catch", "NEVAARIZE_MAX_MEMORY_BYTES=786432"],
+        [sys.join(validDir, "gcChurn.nva"), "[PASS] stability-gc", ""],
+        [sys.join(resDir, "oomCatch.nva"), "[PASS] stability-resource-catch", "NEVAARIZE_MAX_MEMORY_BYTES=786432"],
         [bridgeFix, "[PASS] bridge-hardening", ""]
     ]
 
@@ -103,7 +103,7 @@ function main(): int {
     triggered: int = 0
 
     // Release ignores debug-only injection variable.
-    rRel = runFixture(releaseBin, sys.join(validDir, "01-core-semantics.nva"), ["NEVAARIZE_FAIL_ALLOC_AT=1"], 30000)
+    rRel = runFixture(releaseBin, sys.join(validDir, "coreSemantics.nva"), ["NEVAARIZE_FAIL_ALLOC_AT=1"], 30000)
     totalChecks = totalChecks + 1
     fRel: string = hasEngineFault(int(rRel["exitCode"]), str(rRel["stdout"]), str(rRel["stderr"]))
     if (len(fRel) > 0 || int(rRel["exitCode"]) != 0 || s.contains(str(rRel["stdout"]), "[PASS] stability-core") == 0) {
@@ -149,13 +149,13 @@ function main(): int {
         fi = fi + 1
     }
 
-    rStr = runFixture(stressBin, sys.join(validDir, "04-gc-churn.nva"), ["NEVAARIZE_FAIL_ALLOC_AT=8"], 30000)
+    rStr = runFixture(stressBin, sys.join(validDir, "gcChurn.nva"), ["NEVAARIZE_FAIL_ALLOC_AT=8"], 30000)
     totalChecks = totalChecks + 1
     if (len(hasEngineFault(int(rStr["exitCode"]), str(rStr["stdout"]), str(rStr["stderr"]))) > 0) {
         errors.push("stress-gc injection check failed")
     }
 
-    rUb = runFixture(ubsanBin, sys.join(validDir, "01-core-semantics.nva"), ["NEVAARIZE_FAIL_ALLOC_AT=1"], 30000)
+    rUb = runFixture(ubsanBin, sys.join(validDir, "coreSemantics.nva"), ["NEVAARIZE_FAIL_ALLOC_AT=1"], 30000)
     totalChecks = totalChecks + 1
     if (len(hasEngineFault(int(rUb["exitCode"]), str(rUb["stdout"]), str(rUb["stderr"]))) > 0) {
         errors.push("ubsan injection check failed")

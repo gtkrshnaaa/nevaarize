@@ -33,7 +33,7 @@ function main(): int {
         sys.exit(1)
     }
 
-    probe: string = sys.join(root, "tests/tooling/regex_probe.nva")
+    probe: string = sys.join(root, "tests/tooling/regexProbe.nva")
     modes = ["release", "no-opt", "eval"]
     passed: int = 0
     total: int = 0

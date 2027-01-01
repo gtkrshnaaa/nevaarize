@@ -1,7 +1,7 @@
 // VALIDATOR_GRAMMAR_EXIT: nonzero
 // VALIDATOR_RUN_EXIT: nonzero
-// VALIDATOR_GRAMMAR_CONTAINS: Imported file '../support/broken_syntax.nva' has syntax errors
+// VALIDATOR_GRAMMAR_CONTAINS: Imported file '../support/brokenSyntax.nva' has syntax errors
 // VALIDATOR_GRAMMAR_CONTAINS: Expected ')' after parameters
 // VALIDATOR_RUN_CONTAINS: Parse error in imported file
-import "../support/broken_syntax.nva" as broken
+import "../support/brokenSyntax.nva" as broken
 print(1)

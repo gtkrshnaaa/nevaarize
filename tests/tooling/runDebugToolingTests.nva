@@ -49,7 +49,7 @@ function main(): int {
         sys.exit(1)
     }
 
-    probe: string = sys.join(root, "tests/tooling/dap_probe.nva")
+    probe: string = sys.join(root, "tests/tooling/dapProbe.nva")
     passed: int = 0
     total: int = 15
 

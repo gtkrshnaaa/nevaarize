@@ -57,21 +57,21 @@ function main(): int {
 
     // 1. Semantics and differential oracle
     scripts = [
-        ["01-conversions.nva", "[PASS] conversions", []],
-        ["02-map-keys.nva", "[PASS] mapKeys", []],
-        ["03-strings-utf8.nva", "[PASS] stringsUtf8", []],
-        ["04-binary-system.nva", "[PASS] binarySystem", []],
-        ["05-network.nva", "[PASS] network", []],
-        ["06-sync.nva", "[PASS] sync", []],
-        ["07-capabilities.nva", "[PASS] capabilities", []],
-        ["08-async-gc-cycles.nva", "[PASS] asyncGcCycles", []],
-        ["09-parser-depth.nva", "[PASS] parserDepth", []],
-        ["10-json-limits.nva", "[PASS] jsonLimits", []],
-        ["11-buffer-limits.nva", "[PASS] bufferLimits", ["NEVAARIZE_BUFFER_MAX_BYTES=64", "NEVAARIZE_BUFFER_MAX_TOTAL_BYTES=96"]],
-        ["12-handle-limits.nva", "[PASS] handleLimits", ["NEVAARIZE_MAX_HANDLES=4"]],
-        ["13-recursion-depth.nva", "[PASS] recursionDepth", []],
-        ["15-large-json.nva", "[PASS] largeJson", []],
-        ["16-modules-hardening.nva", "[PASS] modulesHardening", []]
+        ["conversions.nva", "[PASS] conversions", []],
+        ["mapKeys.nva", "[PASS] mapKeys", []],
+        ["stringsUtf8.nva", "[PASS] stringsUtf8", []],
+        ["binarySystem.nva", "[PASS] binarySystem", []],
+        ["network.nva", "[PASS] network", []],
+        ["sync.nva", "[PASS] sync", []],
+        ["capabilities.nva", "[PASS] capabilities", []],
+        ["asyncGcCycles.nva", "[PASS] asyncGcCycles", []],
+        ["parserDepth.nva", "[PASS] parserDepth", []],
+        ["jsonLimits.nva", "[PASS] jsonLimits", []],
+        ["bufferLimits.nva", "[PASS] bufferLimits", ["NEVAARIZE_BUFFER_MAX_BYTES=64", "NEVAARIZE_BUFFER_MAX_TOTAL_BYTES=96"]],
+        ["handleLimits.nva", "[PASS] handleLimits", ["NEVAARIZE_MAX_HANDLES=4"]],
+        ["recursionDepth.nva", "[PASS] recursionDepth", []],
+        ["largeJson.nva", "[PASS] largeJson", []],
+        ["modulesHardening.nva", "[PASS] modulesHardening", []]
     ]
     sPass: int = 0
     sTot: int = 0
@@ -105,11 +105,11 @@ function main(): int {
     // 2. Resource policy and OOM safety
     rPass: int = 0
     rTot: int = 5
-    if (checkMarker(runEnv(binary, ["NEVAARIZE_MAX_MEMORY_BYTES=4194304"], [], sys.join(posDir, "14-oom-budget.nva"), 60000), "[PASS] oomBudget")) { rPass = rPass + 1 }
-    if (checkNegative(runEnv(binary, ["NEVAARIZE_MAX_PARSE_DEPTH=32"], [], sys.join(posDir, "09-parser-depth.nva"), 60000), "Maximum expression nesting depth exceeded")) { rPass = rPass + 1 }
-    if (checkNegative(runEnv(binary, ["NEVAARIZE_MAX_CALL_DEPTH=10"], [], sys.join(posDir, "13-recursion-depth.nva"), 60000), "Maximum call stack depth exceeded")) { rPass = rPass + 1 }
-    if (checkNegative(runEnv(binary, ["NEVAARIZE_EVALUATOR_MAX_CALL_DEPTH=10"], ["--eval-oracle"], sys.join(posDir, "13-recursion-depth.nva"), 60000), "Maximum call stack depth exceeded")) { rPass = rPass + 1 }
-    hLim = runEnv(binary, ["NEVAARIZE_MAX_HANDLES=2"], [], sys.join(posDir, "12-handle-limits.nva"), 60000)
+    if (checkMarker(runEnv(binary, ["NEVAARIZE_MAX_MEMORY_BYTES=4194304"], [], sys.join(posDir, "oomBudget.nva"), 60000), "[PASS] oomBudget")) { rPass = rPass + 1 }
+    if (checkNegative(runEnv(binary, ["NEVAARIZE_MAX_PARSE_DEPTH=32"], [], sys.join(posDir, "parserDepth.nva"), 60000), "Maximum expression nesting depth exceeded")) { rPass = rPass + 1 }
+    if (checkNegative(runEnv(binary, ["NEVAARIZE_MAX_CALL_DEPTH=10"], [], sys.join(posDir, "recursionDepth.nva"), 60000), "Maximum call stack depth exceeded")) { rPass = rPass + 1 }
+    if (checkNegative(runEnv(binary, ["NEVAARIZE_EVALUATOR_MAX_CALL_DEPTH=10"], ["--eval-oracle"], sys.join(posDir, "recursionDepth.nva"), 60000), "Maximum call stack depth exceeded")) { rPass = rPass + 1 }
+    hLim = runEnv(binary, ["NEVAARIZE_MAX_HANDLES=2"], [], sys.join(posDir, "handleLimits.nva"), 60000)
     if (int(hLim["exitCode"]) == 0 && s.contains(str(hLim["stdout"]), "[FAIL]") == 1) { rPass = rPass + 1 }
     totalCats = totalCats + 1
     if (rPass == rTot) {

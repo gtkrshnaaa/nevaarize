@@ -38,7 +38,7 @@ The repository follows these engineering rules:
 
 ```bash
 ./scripts/test.sh build
-./scripts/test.sh run --verify-jit tests/golden/01_arithmetic_and_promotion.nva
+./scripts/test.sh run --verify-jit tests/golden/arithmeticAndPromotion.nva
 ./scripts/test.sh all
 ./scripts/test.sh docs
 ./scripts/test.sh hygiene

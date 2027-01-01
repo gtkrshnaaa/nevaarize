@@ -1,2 +1,2 @@
-import "cycle_b.nva" as cb
+import "cycleB.nva" as cb
 function cycleA() { return 1 }

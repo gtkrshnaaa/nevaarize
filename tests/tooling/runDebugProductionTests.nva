@@ -69,8 +69,8 @@ function main(): int {
         sys.exit(1)
     }
 
-    probe: string = sys.join(root, "tests/tooling/dap_production_probe.nva")
-    loopProbe: string = sys.join(root, "tests/tooling/profile_loop_probe.nva")
+    probe: string = sys.join(root, "tests/tooling/dapProductionProbe.nva")
+    loopProbe: string = sys.join(root, "tests/tooling/profileLoopProbe.nva")
     tmp: string = sys.join(sys.tempDir(), "nva_dap_prod_" + str(sys.pid()))
     sys.removeAll(tmp)
     sys.mkdirAll(tmp)

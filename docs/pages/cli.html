@@ -208,9 +208,9 @@ nevaarize app.nva alpha beta
 nevaarize --jit-no-opt examples/basics.nva
 nevaarize --eval-oracle examples/basics.nva
 nevaarize --ir-opt examples/basics.nva
-nevaarize --verify-jit tests/golden/01_arithmetic_and_promotion.nva
+nevaarize --verify-jit tests/golden/arithmeticAndPromotion.nva
 nevaarize -grammar examples/
-./scripts/test.sh run --verify-jit tests/golden/01_arithmetic_and_promotion.nva</code></pre>
+./scripts/test.sh run --verify-jit tests/golden/arithmeticAndPromotion.nva</code></pre>
 </div>
 <p><code>--verify-jit</code> requires deterministic programs. Avoid printing process IDs, timestamps, unseeded randomness, or concurrent worker output without an explicit ordering. On divergence, inspect the first differing byte offset and reproduce with <code>--jit-no-opt</code> and <code>--eval-oracle</code> separately.</p>
 

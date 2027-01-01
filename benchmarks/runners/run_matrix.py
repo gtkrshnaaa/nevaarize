@@ -66,7 +66,7 @@ def build_commands() -> dict[str, list[str]]:
     commands = {
         "nevaarize": [
             str(ROOT / "bin" / "nevaarize"),
-            str(TARGETS_DIR / "nevaarize" / "bench_matrix.nva"),
+            str(TARGETS_DIR / "nevaarize" / "benchMatrix.nva"),
         ],
         "c": [str(BUILD_DIR / "bench_c")],
         "cpp": [str(BUILD_DIR / "bench_cpp")],

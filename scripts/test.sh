@@ -635,7 +635,7 @@ case "$MODE" in
             ./bin/nevaarize-fuzz-json tests/fuzz/corpus_json -max_total_time=30 -max_len=65536 -seed=2026
             ./bin/nevaarize-fuzz-protocols tests/fuzz/corpus_protocols -max_total_time=30 -max_len=8192 -seed=2026
             if command -v valgrind >/dev/null 2>&1; then
-                valgrind --leak-check=full --error-exitcode=1 ./bin/nevaarize-debug tests/torture/memory_gc_torture.nva
+                valgrind --leak-check=full --error-exitcode=1 ./bin/nevaarize-debug tests/torture/memoryGcTorture.nva
             else
                 echo '[!] valgrind not installed in fallback image; ASan+LSan+UBSan checks already executed.'
             fi

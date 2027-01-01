@@ -6332,12 +6332,12 @@
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "bebdb76717a92d47c13ad1c3914ebf4d811a6ed29acf1cd40f829104de2a6aa5"
     },
-    "languagebench/bench_nevaarize.nva": {
+    "languagebench/benchNevaarize.nva": {
       "rc": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "fc6ce1e301ad5e68334307a887b2f3fbe60e5316bef34e17ec61d8b9d8099956"
     },
-    "languagebench/bench_verified.nva": {
+    "languagebench/benchVerified.nva": {
       "rc": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "34be1a1e52c59b9ea9f900ae4712edcb4ebf5219a14c5d62f28bc984ccc4f43a"
@@ -6347,47 +6347,47 @@
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "06e3da31492c2e24a123ae3f92b6ef1986a889f19cae6335890615e98b795e75"
     },
-    "tests/golden/01_arithmetic_and_promotion.nva": {
+    "tests/golden/arithmeticAndPromotion.nva": {
       "rc": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "ebc4cbe3c782cdca93a869a34c596c4562bb9c4408a6c8e073338ba37ec0e3df"
     },
-    "tests/golden/02_strings_and_io.nva": {
+    "tests/golden/stringsAndIo.nva": {
       "rc": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "eb208a4234d49a67bc9024cdb5d67f4f533ed91772cd8096a8837902cd0abba1"
     },
-    "tests/golden/03_collections_arrays_maps.nva": {
+    "tests/golden/collectionsArraysMaps.nva": {
       "rc": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "14f4ecaf7e8106b97b98ae81317c14c7a28db4bc6c3171e041a5df8a9da58259"
     },
-    "tests/golden/04_structs_and_collisions.nva": {
+    "tests/golden/structsAndCollisions.nva": {
       "rc": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "76f6734c28b360f440358ccf5f2bfc39c6e7c0381c38103e3233353743394a92"
     },
-    "tests/golden/05_functions_recursion_modules.nva": {
+    "tests/golden/functionsRecursionModules.nva": {
       "rc": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "7f91c94a68a12761855414acc9321148bf644b67f6c555d15f27947186a8147c"
     },
-    "tests/golden/06_control_flow_and_exceptions.nva": {
+    "tests/golden/controlFlowAndExceptions.nva": {
       "rc": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "8585d9cfd0cee41c2be0c50df5752d6c21cec4798d930b95876bb5ddf5a9756e"
     },
-    "tests/golden/07_async_concurrency.nva": {
+    "tests/golden/asyncConcurrency.nva": {
       "rc": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "4498b99e96b011dd422f4bcfe3f069e5f3e038ef09bd5a319d01844bfee4d51e"
     },
-    "tests/golden/08_http_server_and_json.nva": {
+    "tests/golden/httpServerAndJson.nva": {
       "rc": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "971b5d6844b6909408c8bd64ee01543f4f666f964c1aac3408267a8cce99a7d1"
     },
-    "tests/golden/09_crypto_primitives.nva": {
+    "tests/golden/cryptoPrimitives.nva": {
       "rc": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "2d7b815423f6fae0e3e3decbebbcdef99da09579825fc2205d9748715b24547c"
@@ -6397,47 +6397,47 @@
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "fd4177368ffff7542b039d8ad04a6a45ca3919ba2267926af09c4bbeab66a2e4"
     },
-    "tests/negative/01_no_underscore_policy.nva": {
+    "tests/negative/noUnderscorePolicy.nva": {
       "rc": 1,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "77c37dcba74dff57bcd24b8ae42bb951187c9bc7a0ea152e679a5e1bc953a0e1"
     },
-    "tests/negative/02_undefined_variable.nva": {
+    "tests/negative/undefinedVariable.nva": {
       "rc": 1,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "60f38b154ae6fa672a1cfea95566596d069338345c3ed730a548f925ecfa3f87"
     },
-    "tests/negative/03_stray_prefix_syntax_error.nva": {
+    "tests/negative/strayPrefixSyntaxError.nva": {
       "rc": 1,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "a448cabe8411915a7a42853f11635ae6d610cbb3548f9007b1949d3412db47bd"
     },
-    "tests/negative/04_unterminated_string.nva": {
+    "tests/negative/unterminatedString.nva": {
       "rc": 1,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "e5bb7735a864571ae1f6908535da83614e32ad48a7ed4abe47e388aefb823fae"
     },
-    "tests/negative/05_division_by_zero_trap.nva": {
+    "tests/negative/divisionByZeroTrap.nva": {
       "rc": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "c6339dc9edc38c2c7bb6524ae6fa05c7cf5a0da7088468fd33dce19a5345c678"
     },
-    "tests/negative/06_uncaught_throw.nva": {
+    "tests/negative/uncaughtThrow.nva": {
       "rc": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "6e1f74e3a0b4b06bc7c1b22c37c02dc28d0d61809729e60243e43975bc68a7bb"
     },
-    "tests/negative/07_missing_import_file.nva": {
+    "tests/negative/missingImportFile.nva": {
       "rc": 1,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "098b5c175282b1a0e414ed81f931874a86971bd541d9e1cf51cddd2834251ec7"
     },
-    "tests/negative/08_stack_depth_guard.nva": {
+    "tests/negative/stackDepthGuard.nva": {
       "rc": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "69581c4eecbe165bcba06b8558dd79415a91e56a4f4282f1d9d59f168a95c5fa"
     },
-    "tests/negative/09_unknown_stdlib_or_method.nva": {
+    "tests/negative/unknownStdlibOrMethod.nva": {
       "rc": 1,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "54b6939522ad53e791a04f07688c8d584079f52acbe3ad2a7c955c940c4249a6"

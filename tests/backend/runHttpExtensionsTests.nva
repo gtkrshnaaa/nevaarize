@@ -77,7 +77,7 @@ function main(): int {
     total: int = 0
 
     sys.setEnv("NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL", "1")
-    job: int = orch.create(binary, [sys.join(fixtures, "http_extensions_service.nva")])
+    job: int = orch.create(binary, [sys.join(fixtures, "httpExtensionsService.nva")])
     orch.start(job)
     portLine: string = waitLine(job, 10000)
     port: int = 0
@@ -197,7 +197,7 @@ function main(): int {
     if (sys.fileExists(unixSock) == 1) {
         sys.remove(unixSock)
     }
-    uJob: int = orch.create(binary, [sys.join(fixtures, "http_unix_service.nva")])
+    uJob: int = orch.create(binary, [sys.join(fixtures, "httpUnixService.nva")])
     orch.start(uJob)
     uLine: string = waitLine(uJob, 10000)
     total = total + 1

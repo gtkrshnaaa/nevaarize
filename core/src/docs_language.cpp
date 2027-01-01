@@ -442,12 +442,12 @@ EXAMPLES
 --------
   nevaarize examples/basics.nva
   nevaarize -grammar examples/basics.nva
-  nevaarize --verify-jit tests/golden/01_arithmetic_and_promotion.nva
+  nevaarize --verify-jit tests/golden/arithmeticAndPromotion.nva
   nevaarize docs getting-started
   nevaarize docs module orchestrator
   nevaarize docs search capability
   nevaarize guide troubleshooting
-  ./scripts/test.sh run --verify-jit tests/golden/01_arithmetic_and_promotion.nva
+  ./scripts/test.sh run --verify-jit tests/golden/arithmeticAndPromotion.nva
 )NVA_DOC";
 }
 

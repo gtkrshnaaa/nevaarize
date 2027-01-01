@@ -100,11 +100,11 @@ function main(): int {
         if (len(prefixArgs) > 0) {
             args4.push(prefixArgs[0])
         }
-        args4.push(sys.join(fixturesDir, "import_main.nva"))
+        args4.push(sys.join(fixturesDir, "importMain.nva"))
         r4 = sys.runProcess(binary, args4, "", 12000)
         o4: string = str(r4["stdout"]) + str(r4["stderr"])
         total = total + 1
-        if (int(r4["exitCode"]) == 1 && s.contains(o4, "Division by zero") == 1 && s.contains(o4, "importedBoom (") == 1 && s.contains(o4, "import_mod.nva:2:") == 1 && s.contains(o4, "import_main.nva:4:") == 1 && countTraceLines(o4) <= 16) {
+        if (int(r4["exitCode"]) == 1 && s.contains(o4, "Division by zero") == 1 && s.contains(o4, "importedBoom (") == 1 && s.contains(o4, "importMod.nva:2:") == 1 && s.contains(o4, "importMain.nva:4:") == 1 && countTraceLines(o4) <= 16) {
             passed = passed + 1
             print("[PASS] import boundary stack", mode)
         } else {

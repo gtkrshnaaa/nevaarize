@@ -43,7 +43,7 @@ Audit method: source review plus a C++26 release binary built inside Docker at `
 - Probe `06_orchestrator_nonblocking_child.nva`: a child running `head -c 1048576 /dev/zero` exits with `HEAD_RC=1`, captures only `8201` bytes, and reports `Resource temporarily unavailable` on stderr.
 - Probe `09_orchestrator_nevaarize_child.nva`: a Nevaarize child printing `740000` expected bytes exits with code `0`, records `stdoutBytes: 642895`, `captured: 642895`, `dropped: 0`, and `truncated: 0`, silently losing `97105` bytes.
 - The durable job API starts workers through the orchestrator at `core/stdlib/src/job_store.cpp:337-360`, so queued scripts with fast or bursty output can lose bytes below the configured output ceiling.
-- Confirmed unaffected paths that must stay intact: `harness.runWorker` captured `740000/740000` bytes in probe `10_harness_worker_writer.nva`; `system.runProcess` captured `1048585` bytes in probe `07_runprocess_nonblocking_child.nva` because it uses blocking pipes and only marks parent read ends nonblocking at `core/stdlib/src/system.cpp:390` and `:457-459`.
+- Confirmed unaffected paths that must stay intact: `harness.runWorker` captured `740000/740000` bytes in probe `10_harness_workerWriter.nva`; `system.runProcess` captured `1048585` bytes in probe `07_runprocess_nonblocking_child.nva` because it uses blocking pipes and only marks parent read ends nonblocking at `core/stdlib/src/system.cpp:390` and `:457-459`.
 
 ### F2 High: Child capability masks do not constrain arbitrary executables
 

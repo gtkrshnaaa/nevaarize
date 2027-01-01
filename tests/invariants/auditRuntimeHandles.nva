@@ -135,7 +135,7 @@ function main(): int {
     requireCond(s.contains(httpHpp, "std::atomic<int> serverSocket_;") == 1, "HTTP server socket state must be atomic under stop/accept concurrency", errors)
     requireCond(s.contains(httpCpp, "serverSocket_.exchange(-1, std::memory_order_acq_rel)") == 1, "HTTP stop must atomically detach listener before waking accept loop", errors)
 
-    fixtures = ["01-malformed-values.nva", "02-malformed-handles.nva", "03-invalid-states.nva"]
+    fixtures = ["malformedValues.nva", "malformedHandles.nva", "invalidStates.nva"]
     markers = ["[PASS] hardening-malformed-values", "[PASS] hardening-malformed-handles", "[PASS] hardening-invalid-states"]
     i = 0
     while (i < len(fixtures)) {

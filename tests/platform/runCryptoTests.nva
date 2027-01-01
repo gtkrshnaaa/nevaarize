@@ -83,7 +83,7 @@ function main(): int {
         sys.exit(1)
     }
 
-    probePath: string = sys.join(root, "tests/tooling/crypto_asymmetric_probe.nva")
+    probePath: string = sys.join(root, "tests/tooling/cryptoAsymmetricProbe.nva")
     pr = sys.runProcess(binary, [probePath], "", 30000)
     pOut: string = str(pr["stdout"])
     markers = [

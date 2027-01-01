@@ -123,7 +123,7 @@ function main(): int {
         print("[x] Binary not found:", binary)
         sys.exit(1)
     }
-    statsFix: string = sys.join(root, "tests/resources/resource_stats_fixture.nva")
+    statsFix: string = sys.join(root, "tests/resources/resourceStatsFixture.nva")
 
     tmp: string = sys.join(sys.tempDir(), "nva_resource_" + str(sys.pid()))
     sys.removeAll(tmp)

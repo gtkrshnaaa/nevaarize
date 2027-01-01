@@ -38,7 +38,7 @@ Bring textbook LLVM-class loop optimization passes directly into Nevaarize's zer
 
 ### Phase 3: Regression, Parity, and 100M Benchmark Gate
 
-- [x] Added permanent regression test `tests/regressions/006-licm-purity-and-zero-iter-guard.nva` verifying LICM never hoists mutated variables, never evaluates on 0-iteration loops, and matches `--jit-no-opt` and `--eval-oracle`.
+- [x] Added permanent regression test `tests/regressions/licmPurityAndZeroIterGuard.nva` verifying LICM never hoists mutated variables, never evaluates on 0-iteration loops, and matches `--jit-no-opt` and `--eval-oracle`.
 - [x] Verified core suites (`regressions 6/6`, `typed 73/73`, `g006 18/18`, `math 5/5`, `performance 4/4`, `invariants 6/6`).
 - [x] Re-ran 100M cross-language benchmark inside Docker (`NVA_XL_INT_N=100000000`, `NVA_XL_FIB_N=40`, `NVA_XL_STRUCT_N=100000000`).
 
@@ -52,4 +52,4 @@ Bring textbook LLVM-class loop optimization passes directly into Nevaarize's zer
 ## Timeline
 
 - 2026-12-27T23:42:17+00:00: goal created and registered in planned status in INDEX.md with ordered Phases 1-3 covering safe LICM, counted loop unrolling, and regression/100M benchmark verification.
-- 2026-12-27T23:54:52+00:00: G010 achieved (task 251): implemented safe condition-guarded LICM in `core/src/astLicm.cpp`, locked `tests/regressions/006-licm-purity-and-zero-iter-guard.nva` (`6/6` 3-way parity), zero compiler warnings, and dropped 100M `struct_dot` typed latency from `115.74 ms` to `99.81 ms` (`100M int_sum`: `11.90 ms`).
+- 2026-12-27T23:54:52+00:00: G010 achieved (task 251): implemented safe condition-guarded LICM in `core/src/astLicm.cpp`, locked `tests/regressions/licmPurityAndZeroIterGuard.nva` (`6/6` 3-way parity), zero compiler warnings, and dropped 100M `struct_dot` typed latency from `115.74 ms` to `99.81 ms` (`100M int_sum`: `11.90 ms`).

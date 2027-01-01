@@ -72,7 +72,7 @@ function print_sep() {
 print_sep
 echo "--- Nevaarize ---"
 echo "Arch: JIT Compiled (Linux x86-64 Native) - High Performance"
-run_bench ../bin/nevaarize bench_nevaarize.nva
+run_bench ../bin/nevaarize benchNevaarize.nva
 
 # C++
 print_sep

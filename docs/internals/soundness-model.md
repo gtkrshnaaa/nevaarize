@@ -84,8 +84,8 @@ All handle registries map positive integer handles to shared entries under a mut
 | Error containment | S2, G6 | stability user-error/resource clusters, `tests/stability/run_fault_injection.py`, `tests/adversarial/run_failure_injection.py` |
 | Bridge unwind safety | S3, B1-B4 | `tests/invariants/audit_bridge_error_paths.py`, ASan/LSan caught-error fixtures |
 | Value/GC validation | G1-G5 | `tests/invariants/gc_invariants.cpp`, `audit_gc_bridges.py`, checked helpers in `core/include/jit_internal.hpp` |
-| Fail-closed values and codegen guards | B5, C1-C3 | `tests/invariants/audit_runtime_handles.py`, `tests/stability/fixtures/hardening/01-malformed-values.nva` |
-| Handle state machines | S4 | `tests/invariants/check_soundness_model.py`, `tests/stability/fixtures/hardening/02-malformed-handles.nva`, `03-invalid-states.nva` |
+| Fail-closed values and codegen guards | B5, C1-C3 | `tests/invariants/audit_runtime_handles.py`, `tests/stability/fixtures/hardening/malformedValues.nva` |
+| Handle state machines | S4 | `tests/invariants/check_soundness_model.py`, `tests/stability/fixtures/hardening/malformedHandles.nva`, `invalidStates.nva` |
 | Concurrency invariants | T1-T3 | `tests/concurrency/run_tsan.py` (sync, HTTP, resolver, async) |
 | Bounded memory/lifetime | T4 | `tests/stability/run_soak.py`, LSan/ASan full valid and example suites |
 

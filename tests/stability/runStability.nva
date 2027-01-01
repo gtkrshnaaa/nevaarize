@@ -81,26 +81,26 @@ function main(): int {
     resDir: string = sys.join(root, "tests/stability/fixtures/resource")
     hardDir: string = sys.join(root, "tests/stability/fixtures/hardening")
     validCases = [
-        ["01-core-semantics.nva", "[PASS] stability-core"],
-        ["02-async-gc.nva", "[PASS] stability-async"],
-        ["03-error-boundaries.nva", "[PASS] stability-errors"],
-        ["04-gc-churn.nva", "[PASS] stability-gc"],
-        ["05-stdlib-error-paths.nva", "[PASS] stability-stdlib-errors"],
-        ["06-strings-json-buffer.nva", "[PASS] stability-serialization"],
-        ["07-nested-await-progress.nva", "[PASS] stability-nested-await"],
-        ["08-sharded-handles.nva", "[PASS] stability-sharded-handles"]
+        ["coreSemantics.nva", "[PASS] stability-core"],
+        ["asyncGc.nva", "[PASS] stability-async"],
+        ["errorBoundaries.nva", "[PASS] stability-errors"],
+        ["gcChurn.nva", "[PASS] stability-gc"],
+        ["stdlibErrorPaths.nva", "[PASS] stability-stdlib-errors"],
+        ["stringsJsonBuffer.nva", "[PASS] stability-serialization"],
+        ["nestedAwaitProgress.nva", "[PASS] stability-nested-await"],
+        ["shardedHandles.nva", "[PASS] stability-sharded-handles"]
     ]
     invalidCases = [
-        ["01-undefined.nva", "Undefined variable"],
-        ["02-syntax.nva", "error"],
-        ["03-missing-import.nva", "not found"],
-        ["04-uncaught-throw.nva", "user-fault-marker"],
-        ["05-division-zero.nva", "Division by zero"]
+        ["undefined.nva", "Undefined variable"],
+        ["syntax.nva", "error"],
+        ["missingImport.nva", "not found"],
+        ["uncaughtThrow.nva", "user-fault-marker"],
+        ["divisionZero.nva", "Division by zero"]
     ]
     hardCases = [
-        ["01-malformed-values.nva", "[PASS] hardening-malformed-values"],
-        ["02-malformed-handles.nva", "[PASS] hardening-malformed-handles"],
-        ["03-invalid-states.nva", "[PASS] hardening-invalid-states"]
+        ["malformedValues.nva", "[PASS] hardening-malformed-values"],
+        ["malformedHandles.nva", "[PASS] hardening-malformed-handles"],
+        ["invalidStates.nva", "[PASS] hardening-invalid-states"]
     ]
 
     passed: int = 0
@@ -161,11 +161,11 @@ function main(): int {
     }
 
     // Resource + sub-gates (all pure Nevaarize!)
-    rOom = runEnv(binary, ["NEVAARIZE_MAX_MEMORY_BYTES=786432"], [], sys.join(resDir, "01-oom-catch.nva"), 60000)
+    rOom = runEnv(binary, ["NEVAARIZE_MAX_MEMORY_BYTES=786432"], [], sys.join(resDir, "oomCatch.nva"), 60000)
     total = total + 1
     if (int(rOom["exitCode"]) == 0 && s.contains(str(rOom["stdout"]), "[PASS] stability-resource-catch") == 1) { passed = passed + 1 } else { allOk = false }
 
-    rLiv = runEnv(binary, ["NEVAARIZE_MAX_MEMORY_BYTES=262144"], [], sys.join(resDir, "02-low-memory-liveness.nva"), 60000)
+    rLiv = runEnv(binary, ["NEVAARIZE_MAX_MEMORY_BYTES=262144"], [], sys.join(resDir, "lowMemoryLiveness.nva"), 60000)
     total = total + 1
     if (int(rLiv["exitCode"]) == 0 && s.contains(str(rLiv["stdout"]), "TEMP_OK 40") == 1) { passed = passed + 1 } else { allOk = false }
 
