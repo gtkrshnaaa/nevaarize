@@ -169,10 +169,10 @@
       "author": "Gilang Teja Krishna",
       "authorGithub": "https://github.com/gtkrshnaaa",
       "category": "Dual-Engine Compiler",
-      "description": "Measured standalone execution times and binary sizes for Nevaarize v0.11.0 on Linux 6.8 x86-64 (2 vCPU).",
+      "description": "Measured standalone execution times and binary sizes for Nevaarize v0.11.1 on Linux 6.8 x86-64 (2 vCPU).",
       "publishedAt": "2026-12-31",
       "slug": "standalone-benchmarks-v0110",
-      "title": "Measuring Standalone Performance: Nevaarize v0.11.0 JIT and AOT Numbers",
+      "title": "Measuring Standalone Performance: Nevaarize v0.11.1 JIT and AOT Numbers",
       "url": "https://www.nevaarize.com/pages/articles/standalone-benchmarks-v0110.html",
       "wordCount": 1395
     },
@@ -609,7 +609,7 @@
         "jitMs": 41.810000000000002
       }
     ],
-    "version": "0.11.0"
+    "version": "0.11.1"
   },
   "brandAssets": {
     "badgeDarkSvg": "https://www.nevaarize.com/assets/img/nva-badge-dark.svg",
@@ -725,7 +725,7 @@
         "jit"
       ],
       "section": "Getting Started",
-      "summary": "Overview, positioning, architecture principles, and standalone v0.11.0 benchmarks.",
+      "summary": "Overview, positioning, architecture principles, and standalone v0.11.1 benchmarks.",
       "title": "Introduction",
       "url": "https://www.nevaarize.com/"
     },
@@ -1021,7 +1021,7 @@
     "repository": "https://github.com/gtkrshnaaa/nevaarize",
     "summary": "A clean, high-performance programming language for Linux x86-64 designed to be both AI-agent friendly and human-friendly, with a dual-engine compiler (native JIT and freestanding static ELF64 AOT), complete one-liner scripting, opt-in static typing, smart hybrid pointers, 22 native stdlib modules, and zero external dependencies.",
     "targetPlatform": "Linux x86-64 (x86-64-v2 baseline)",
-    "version": "0.11.0",
+    "version": "0.11.1",
     "wiki": "https://github.com/gtkrshnaaa/nevaarize/wiki"
   },
   "resources": {

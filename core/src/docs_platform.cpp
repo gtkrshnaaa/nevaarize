@@ -919,7 +919,7 @@ DESIGN
 - Unsupported constructs fail closed with error[aot.unsupported] instead of
   silently bundling the JIT runtime.
 
-DIAGNOSTICS & FAULT HANDLING (v0.11.0)
+DIAGNOSTICS & FAULT HANDLING (v0.11.1)
 -------------------------------------
 - Source-fidelity compile errors: inlineImportedModules tracks the originating
   module path per AST node, and TrueAotEmitter tracks the last visited line and

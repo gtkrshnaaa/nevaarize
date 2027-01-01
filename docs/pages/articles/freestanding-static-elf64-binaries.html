@@ -92,7 +92,7 @@
             </div>
         </div>
         <div class="topbar-actions">
-            <span class="topbar-version">v0.11.0</span>
+            <span class="topbar-version">v0.11.1</span>
             <a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="topbar-link" target="_blank" rel="noopener">
                 <span>Wiki</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
             </a>
@@ -168,7 +168,7 @@
             </div>
             <p class="nav-empty" id="navEmpty" hidden>No matching pages</p>
             <div class="sidebar-meta">
-                <span>Nevaarize v0.11.0</span>
+                <span>Nevaarize v0.11.1</span>
                 <span>MIT License</span>
             </div>
         </nav>
@@ -181,13 +181,13 @@
                     <div class="article-byline">
                         <span>By <a href="../creator.html">Gilang Teja Krishna</a> (<a href="https://github.com/gtkrshnaaa" target="_blank" rel="noopener">@gtkrshnaaa</a>)</span>
                         <span>Published 2026-12-31</span>
-                        <span>Nevaarize v0.11.0</span>
+                        <span>Nevaarize v0.11.1</span>
                     </div>
                 </header>
 
                 <h2>Overview &amp; Context</h2>
                 <p>When you run nevaarize build, Nevaarize does not bundle a VM or link glibc. It emits a freestanding static ELF64 binary with direct Linux x86-64 syscalls (SYS_write, SYS_read, SYS_exit_group).</p>
-                <p>When working on Linux x86-64 infrastructure, engineers frequently encounter unnecessary friction caused by fragmented toolchains, mismatched runtime versions, and heavy external dependencies. Nevaarize addresses that reality with a focused, zero-dependency design: one clean syntax, one static compiler binary, and direct access to both rapid JIT execution and freestanding ELF64 ahead-of-time compilation. Every feature covered in this article is shipped directly in Nevaarize v0.11.0 and verified without relying on external libraries or LLVM.</p>
+                <p>When working on Linux x86-64 infrastructure, engineers frequently encounter unnecessary friction caused by fragmented toolchains, mismatched runtime versions, and heavy external dependencies. Nevaarize addresses that reality with a focused, zero-dependency design: one clean syntax, one static compiler binary, and direct access to both rapid JIT execution and freestanding ELF64 ahead-of-time compilation. Every feature covered in this article is shipped directly in Nevaarize v0.11.1 and verified without relying on external libraries or LLVM.</p>
 
                 <h2>Architecture &amp; Design Rationale</h2>
                 <p>Most language implementations force a permanent commitment to either fast startup interpretation or slow ahead-of-time compilation backed by massive external frameworks. Exploring Freestanding Static ELF64 Binaries Explained: Zero Libc and 35 KB Startup highlights how Nevaarize avoids that compromise by sharing a single C++26 frontend across two native Linux x86-64 backends. The lexer, parser, AST builder, optional static type checker, and smart hybrid pointer ownership analyzer all run before either code generator sees the program. As a result, syntax rules, error locations, <code>type.*</code> diagnostics, and <code>mem.*</code> lifetime checks behave identically across interactive runs, LSP editing sessions, and standalone release binaries.</p>
@@ -212,7 +212,7 @@ file hello
                 <p>For teams maintaining multi-file repositories, adopting the functional-first typed style keeps interfaces clear across modules. Place reusable logic inside small typed helper functions using <code>camelCase</code> names without underscores, reserve <code>PascalCase</code> for struct definitions, keep entry points inside <code>function main(): void</code>, and call <code>main()</code> explicitly at the bottom of each executable script. This pattern works seamlessly with both rapid JIT runs and freestanding <code>nevaarize build</code> compilation.</p>
 
                 <h2>Performance, Safety, and Verification</h2>
-                <p>Nevaarize measures performance honestly using standalone Linux x86-64 workloads so every optimization can be tracked release by release. On Linux 6.8.0-155-generic x86-64 (2 vCPU), Nevaarize v0.11.0 averages <code>6.28 ms</code> cold startup in JIT mode and <code>0.50 ms</code> in freestanding True AOT (<code>35.4 KB</code> ELF64 binary). A 10-million-iteration integer sum loop completes in <code>17.30 ms</code> in JIT and <code>4.72 ms</code> in True AOT (<code>35.5 KB</code> ELF64), while recursive <code>fib(35)</code> completes in <code>41.81 ms</code> in JIT and <code>1.13 ms</code> in True AOT (<code>35.5 KB</code> ELF64). These numbers reflect a pure C++26 engine built from scratch without external dependencies or shared runtime libraries.</p>
+                <p>Nevaarize measures performance honestly using standalone Linux x86-64 workloads so every optimization can be tracked release by release. On Linux 6.8.0-155-generic x86-64 (2 vCPU), Nevaarize v0.11.1 averages <code>6.28 ms</code> cold startup in JIT mode and <code>0.50 ms</code> in freestanding True AOT (<code>35.4 KB</code> ELF64 binary). A 10-million-iteration integer sum loop completes in <code>17.30 ms</code> in JIT and <code>4.72 ms</code> in True AOT (<code>35.5 KB</code> ELF64), while recursive <code>fib(35)</code> completes in <code>41.81 ms</code> in JIT and <code>1.13 ms</code> in True AOT (<code>35.5 KB</code> ELF64). These numbers reflect a pure C++26 engine built from scratch without external dependencies or shared runtime libraries.</p>
                 <p>Correctness is enforced through layered verification rather than guesswork. Every release builds cleanly with <code>make CXX=clang++-19 -j$(nproc) release</code> under <code>-Wall -Wextra -Wpedantic</code> with zero compiler warnings and no custom <code>-Wl,</code> linker hacks. Runtime semantics are cross-checked across the reference evaluator (<code>--eval-oracle</code>), the native JIT compiler, and the freestanding ELF64 AOT backend, backed by a 64/64 AOT parity regression suite alongside dedicated debug, GC-stress, ASAN, UBSAN, TSAN, and frontend fuzzing targets.</p>
 
                 <h2>Common Pitfalls and How to Avoid Them</h2>
