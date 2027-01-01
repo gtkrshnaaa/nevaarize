@@ -685,6 +685,23 @@ extern "C" NEVAARIZE_HOT_CODE int64_t jit_string_eq(void* strPtr1, void* strPtr2
     return (memcmp(s1->data, s2->data, s1->length) == 0) ? 1 : 0;
 }
 
+extern "C" NEVAARIZE_HOT_CODE int64_t jit_string_cmp(void* strPtr1, void* strPtr2) {
+    JITExecutionGuard guard;
+    if (strPtr1 == strPtr2) return 0;
+    if (!strPtr1) return -1;
+    if (!strPtr2) return 1;
+    JITString* s1 = jitRequireString(strPtr1, "String comparison requires string operands");
+    JITString* s2 = jitRequireString(strPtr2, "String comparison requires string operands");
+    int64_t minLen = (s1->length < s2->length) ? s1->length : s2->length;
+    if (minLen > 0) {
+        int c = std::memcmp(s1->data, s2->data, static_cast<size_t>(minLen));
+        if (c != 0) return (c < 0) ? -1 : 1;
+    }
+    if (s1->length < s2->length) return -1;
+    if (s1->length > s2->length) return 1;
+    return 0;
+}
+
 static size_t findBytes(const char* haystack, size_t hayLen, const char* needle, size_t needleLen) {
     if (needleLen == 0) return 0;
     if (needleLen > hayLen) return SIZE_MAX;

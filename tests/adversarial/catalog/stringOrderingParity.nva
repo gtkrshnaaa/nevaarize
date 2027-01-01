@@ -1,0 +1,41 @@
+function main(): void {
+    s = "01_a.nva"
+    print("c01:", s[0] < "9", s[0] <= "9", s[0] > "9", s[0] >= "9")
+    print("c02:", s[0] >= "0", s[0] <= "0", s[0] == "0", s[0] != "9")
+    print("c03:", s[1] > "0", s[1] < "2", s[1] >= "1", s[1] <= "1")
+    print("c04:", s[0:1] < "9", s[0:1] <= "0", s[0:2] < "02", s[0:2] > "00")
+    print("c05:", "" < "a", "" <= "", "" > "a", "a" > "")
+    print("c06:", "abc" < "abd", "abc" < "abcd", "abcd" > "abc", "abc" <= "abc")
+    print("c07:", "A" < "a", "Z" < "a", "9" < "A", "0" < "Z")
+    d = "90"
+    print("c08:", d[0] > d[1], d[1] < d[0], d[0] >= d[1], d[1] <= d[0])
+    rev = "zyxwv"
+    print("c09:", rev[0] > rev[4], rev[4] < rev[0], rev[1] < rev[0], rev[2] <= rev[1])
+    cat = "ab" + "cd"
+    print("c10:", cat < "abce", cat > "abcc", cat <= "abcd", cat >= "abcd")
+    neg = "alpha"
+    print("c11:", neg[-1] == "a", neg[-1] < "b", neg[-2] > neg[-1], neg[-5] <= "a")
+    print("c12:", "foo" >= "foo", "foo" <= "foo", "foo" > "foo", "foo" < "foo")
+    print("c13:", "10" < "2", "2" > "10", "100" < "11", "09" < "10")
+    print("c14:", "\x01" < "\x02", "\x7F" > "\x7E", "\x00" < "\x01", "\x41" == "A")
+    print("c15:", "\x41" < "\x42", "\x61" > "\x41", "\x30" >= "0", "\x39" <= "9")
+    a = "hello"
+    b = a[0:3]
+    print("c16:", b < a, a > b, b <= a, a >= b)
+    c = "hello world"
+    print("c17:", c[6:11] > "abc", c[6:11] < "xyz", c[0:5] == a, c[0:5] >= a)
+    hi = "z" + "z"
+    lo = "a" + "a"
+    print("c18:", lo < hi, hi > lo, lo <= hi, hi >= lo)
+    t1 = "same" + "Val"
+    t2 = "sameVal"
+    print("c19:", t1 == t2, t1 <= t2, t1 >= t2, t1 < t2)
+    arr = ["0", "5", "9", "A", "a", "z"]
+    ok = 1
+    for (i in Range(0, 5)) {
+        if (!(arr[i] < arr[i + 1])) { ok = 0 }
+    }
+    print("c20:", ok)
+}
+
+main()

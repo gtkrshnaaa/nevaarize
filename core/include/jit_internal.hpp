@@ -615,6 +615,7 @@ extern "C" void* jit_ptr_alloc();
 extern "C" void jit_ptr_free(void* cell);
 extern "C" int64_t jit_string_char_code_at(void* strPtr, int64_t index);
 extern "C" int64_t jit_string_eq(void* strPtr1, void* strPtr2);
+extern "C" int64_t jit_string_cmp(void* strPtr1, void* strPtr2);
 extern "C" int64_t jit_string_contains(void* strPtr, void* subPtr);
 extern "C" int64_t jit_string_index_of(void* strPtr, void* subPtr);
 extern "C" int64_t jit_string_last_index_of(void* strPtr, void* subPtr);

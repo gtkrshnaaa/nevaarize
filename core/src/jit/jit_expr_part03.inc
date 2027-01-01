@@ -238,8 +238,118 @@
                 case BinaryOp::GT:
                 case BinaryOp::LTE:
                 case BinaryOp::GTE: {
-                     // Comparison code (cmp + setcc + movzx)
                      bool resHigh = static_cast<uint8_t>(result.valueReg) >= 8;
+                     bool resTypeHigh = static_cast<uint8_t>(result.typeReg) >= 8;
+                     uint8_t setcc = 0;
+                     switch (node.binaryOp) {
+                         case BinaryOp::LT: setcc = 0x9C; break; // setl (signed)
+                         case BinaryOp::GT: setcc = 0x9F; break; // setg
+                         case BinaryOp::LTE: setcc = 0x9E; break; // setle
+                         case BinaryOp::GTE: setcc = 0x9D; break; // setge
+                         default: break;
+                     }
+
+                     if (!staticIntPath && !rightIsImm) {
+                         bool rTypeHigh = static_cast<uint8_t>(right.typeReg) >= 8;
+                         bool rValHigh = static_cast<uint8_t>(right.valueReg) >= 8;
+                         // Check if both operands are STRING (type tag 4)
+                         buf.emit8(0x48 | (resTypeHigh ? 0x01 : 0));
+                         buf.emit8(0x83);
+                         buf.emit8(0xF8 | (static_cast<uint8_t>(result.typeReg) & 0x7));
+                         buf.emit8(0x04);
+                         buf.emit8(0x75); // jne notBothStr1
+                         size_t jne1 = buf.getOffset();
+                         buf.emit8(0x00);
+
+                         buf.emit8(0x48 | (rTypeHigh ? 0x01 : 0));
+                         buf.emit8(0x83);
+                         buf.emit8(0xF8 | (static_cast<uint8_t>(right.typeReg) & 0x7));
+                         buf.emit8(0x04);
+                         buf.emit8(0x75); // jne notBothStr2
+                         size_t jne2 = buf.getOffset();
+                         buf.emit8(0x00);
+
+                         // === STRING ORDERING PATH ===
+                         int32_t sRet = allocateStackSlot();
+                         int32_t sVal1 = allocateStackSlot();
+                         int32_t sVal2 = allocateStackSlot();
+
+                         buf.emit8(0x48 | (resHigh ? 0x04 : 0));
+                         buf.emit8(0x89);
+                         buf.emit8(0x85 | ((static_cast<uint8_t>(result.valueReg) & 0x7) << 3));
+                         buf.emit32(static_cast<uint32_t>(sVal1));
+
+                         buf.emit8(0x48 | (rValHigh ? 0x04 : 0));
+                         buf.emit8(0x89);
+                         buf.emit8(0x85 | ((static_cast<uint8_t>(right.valueReg) & 0x7) << 3));
+                         buf.emit32(static_cast<uint32_t>(sVal2));
+
+                         buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
+                         buf.emit8(0x56); buf.emit8(0x57);
+                         buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
+                         buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
+
+                         buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0xBD);
+                         buf.emit32(static_cast<uint32_t>(sVal1));
+                         buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0xB5);
+                         buf.emit32(static_cast<uint32_t>(sVal2));
+
+                         buf.emit8(0x53);
+                         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
+                         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+
+                         emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_string_cmp));
+
+                         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
+                         buf.emit8(0x5B);
+
+                         // cmp rax, 0; setcc al; movzx rax, al
+                         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xF8); buf.emit8(0x00);
+                         buf.emit8(0x0F); buf.emit8(setcc); buf.emit8(0xC0);
+                         buf.emit8(0x48); buf.emit8(0x0F); buf.emit8(0xB6); buf.emit8(0xC0);
+
+                         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
+                         buf.emit32(static_cast<uint32_t>(sRet));
+
+                         buf.emit8(0x41); buf.emit8(0x5B);
+                         buf.emit8(0x41); buf.emit8(0x5A);
+                         buf.emit8(0x41); buf.emit8(0x59);
+                         buf.emit8(0x41); buf.emit8(0x58);
+                         buf.emit8(0x5F); buf.emit8(0x5E);
+                         buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
+
+                         buf.emit8(0x48 | (resHigh ? 0x04 : 0));
+                         buf.emit8(0x8B);
+                         buf.emit8(0x85 | ((static_cast<uint8_t>(result.valueReg) & 0x7) << 3));
+                         buf.emit32(static_cast<uint32_t>(sRet));
+
+                         buf.emit8(0xE9); // jmp doneStrCmp
+                         size_t jmpDone = buf.getOffset();
+                         buf.emit32(0);
+
+                         // === NON-STRING FALLBACK (integer compare) ===
+                         size_t notStrPos = buf.getOffset();
+                         buf.patch8(jne1, static_cast<uint8_t>(notStrPos - (jne1 + 1)));
+                         buf.patch8(jne2, static_cast<uint8_t>(notStrPos - (jne2 + 1)));
+
+                         buf.emit8(0x48 | (rValHigh ? 0x04 : 0) | (resHigh ? 0x01 : 0));
+                         buf.emit8(0x39); // CMP r/m64, r64
+                         buf.emit8(0xC0 | ((static_cast<uint8_t>(right.valueReg) & 0x7) << 3) | (static_cast<uint8_t>(result.valueReg) & 0x7));
+                         buf.emit8(0x40 | (resHigh ? 0x01 : 0));
+                         buf.emit8(0x0F); buf.emit8(setcc);
+                         buf.emit8(0xC0 | (static_cast<uint8_t>(result.valueReg) & 0x7));
+                         buf.emit8(0x48 | (resHigh ? 0x04 : 0) | (resHigh ? 0x01 : 0));
+                         buf.emit8(0x0F); buf.emit8(0xB6);
+                         buf.emit8(0xC0 | ((static_cast<uint8_t>(result.valueReg) & 0x7) << 3) | (static_cast<uint8_t>(result.valueReg) & 0x7));
+
+                         size_t donePos = buf.getOffset();
+                         buf.patch32(jmpDone, static_cast<uint32_t>(donePos - (jmpDone + 4)));
+
+                         emitXorReg(buf, result.typeReg);
+                         break;
+                     }
+
+                     // Comparison code (cmp + setcc + movzx)
                      if (rightIsImm) {
                         buf.emit8(0x48 | (resHigh ? 0x01 : 0));
                         buf.emit8(0x81); // CMP r/m64, imm32
@@ -252,15 +362,6 @@
                         buf.emit8(0xC0 | ((static_cast<uint8_t>(right.valueReg) & 0x7) << 3) | (static_cast<uint8_t>(result.valueReg) & 0x7));
                      }
                      
-                     // setcc al
-                     uint8_t setcc = 0;
-                     switch (node.binaryOp) {
-                         case BinaryOp::LT: setcc = 0x9C; break; // setl (signed)
-                         case BinaryOp::GT: setcc = 0x9F; break; // setg
-                         case BinaryOp::LTE: setcc = 0x9E; break; // setle
-                         case BinaryOp::GTE: setcc = 0x9D; break; // setge
-                         default: break;
-                     }
                      buf.emit8(0x40 | (resHigh ? 0x01 : 0));
                      buf.emit8(0x0F);
                      buf.emit8(setcc);
