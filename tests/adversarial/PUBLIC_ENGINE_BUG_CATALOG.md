@@ -57,6 +57,51 @@ Modern compiler auditing (including differential fuzzing and AI-assisted propert
 3. Optimized native JIT (default)
 4. Freestanding static ELF64 AOT (`nevaarize build`, where supported by the feature contract)
 
+## Historical and Non-Viral Case Studies (Empirical Taxonomy)
+
+Beyond headline disclosures, decades of compiler bug trackers, mailing lists, and academic studies reveal recurring structural failures across nearly every major language implementation. The summary below groups classic historical cases and quieter non-viral bug classes strictly for defensive study.
+
+### A. Ahead-of-Time Compilers and Middle-End Optimizers
+
+| Ecosystem | Historical / Quiet Bug Pattern | Lesson for Nevaarize |
+| :--- | :--- | :--- |
+| **GCC** | Signed-overflow elimination deleting safety checks such as `if (x + 1 < x)` because signed overflow is UB in C/C++. | Keep Nevaarize integer overflow semantics explicitly specified and verify optimizer passes never delete guard checks. |
+| **GCC** | Loop iteration count (`niter`) analysis miscompilations in nested unsigned/countdown loops (seen historically across GCC 9-11). | Cross-check counted-loop fast paths against `--jit-no-opt` and `--eval-oracle` on boundary start/end/step values. |
+| **LLVM / Clang** | Global Value Numbering (GVN) wrong-code substitutions under complex pointer aliasing or wraparound arithmetic. | Verify value-forwarding and CSE optimizations preserve exact evaluation order and aliasing rules. |
+| **LLVM / Clang** | Strict-aliasing and induction-variable simplification removing active writes or shifting loop bounds at `-O3`. | Audit IR/AST loop transformations against unoptimized reference execution. |
+| **Rust (`rustc` / LLVM)** | Soundness breakage in safe Rust caused by LLVM GVN miscompilation (e.g., `rustc` issue `#45839`). | Treat backend codegen as a separate trust boundary: static borrow/move checks cannot catch backend miscompiles. |
+| **Rust (`rustc` / LLVM)** | Enum discriminant range-metadata mismatches causing wrong `match` lowering or theoretical OOB reads. | Verify tagged-enum / value-tag dispatch tables across both JIT and True AOT without relying on unreachable UB assumptions. |
+| **Rust (`rustc`)** | Vtable generation bugs emitting null function pointers, turning valid dispatch into `SIGSEGV`. | Validate function-pointer / trampoline tables (`callFn0`..`callFn4`, `callFixups`) for non-null and expected protection bits. |
+
+### B. JIT Engines, Dynamic Runtimes, and Garbage Collectors
+
+| Ecosystem | Historical / Quiet Bug Pattern | Lesson for Nevaarize |
+| :--- | :--- | :--- |
+| **V8 (Chrome / Node.js)** | Speculative JIT type confusion when a side effect (e.g., custom comparator or getter) changes an object's shape/Map during optimized execution (classic pattern exemplified by `CVE-2020-6418`). | Re-validate type tags at dynamic-to-typed boundaries and avoid assuming callbacks/helpers cannot mutate containers. |
+| **SpiderMonkey (Firefox)** | IonMonkey alias-analysis and integer range-analysis errors removing bounds checks improperly. | Keep explicit bounds checks on indexing/slicing unless proven mathematically safe under all integer edge cases. |
+| **SpiderMonkey (Firefox)** | Object slot layout changing while GC inspects live objects, causing UAF. | Keep JIT safepoint maps and GC root layouts strictly synchronized with object shape changes. |
+| **LuaJIT** | Tracing JIT side-exit recovery corrupting registers or shadow stack maps when aborting back to the interpreter. | Verify register spill/reload symmetry across every branch, call, and fallback path in JIT and AOT. |
+| **LuaJIT** | IR simplification eliminating array bounds checks under faulty loop-counter assumptions. | Fuzz loop-bound arithmetic with negative, zero, and very large lengths. |
+| **CPython** | Manual reference-counting leaks/underflows (`Py_INCREF`/`Py_DECREF`) and integer overflows in buffer/unicode formatting sizing. | Keep Nevaarize free of manual third-party C-extension ABIs; test string/buffer growth near size limits. |
+| **Go Runtime** | Rare SSA compiler liveness bugs causing the GC to sweep still-referenced pointers prematurely. | Audit GC root maps under stress-GC (`runExamplesStressGc.nva`) and ASan/LSan. |
+| **Go / HTTP Servers** | Protocol-level DoS (e.g., HTTP/2 rapid reset or malformed framing) exhausting worker queues and memory. | Enforce strict per-connection, header, body, and queue caps in `stdlib http` and `stdlib harness`. |
+
+### C. Parsers, Regex Engines, and Memory Exhaustion
+
+| Ecosystem | Historical / Quiet Bug Pattern | Lesson for Nevaarize |
+| :--- | :--- | :--- |
+| **Perl / PHP / Java / Ruby** | Catastrophic backtracking in regex engines (ReDoS) on ambiguous nested quantifiers such as `(a+)+` or `(a\|ab)+`. | Keep explicit step budgets inside `stdlib regex` (`regex_engine.cpp`) and verify bounded termination. |
+| **PHP (Zend Engine)** | Integer overflows and type-juggling ambiguities in `unserialize()` and C-level parsers. | Enforce strict RFC 8259 JSON parsing (`stdlib json`), reject leading zeros/NaN/Inf/trailing commas, and cap depth/bytes. |
+| **Java (JVM)** | Recursive XML/JSON AST expansion exhausting memory and causing GC thrashing / long Stop-The-World pauses. | Bound parser nesting (`NEVAARIZE_MAX_PARSE_DEPTH`, `NEVAARIZE_JSON_MAX_DEPTH`) and heap budgets. |
+| **OCaml / Recursive Parsers** | Deeply nested valid syntax overflowing the OS C-stack before the managed heap GC ever runs. | Always guard recursion depth explicitly in lexer, parser, evaluator, and JIT compilation passes. |
+| **Erlang (BEAM)** | Atom-table exhaustion or mailbox flooding on untrusted inputs (even though per-process GC isolates crashes well). | Isolate worker tasks (`async`/`task<T>`, `orchestrator`) with explicit queue/memory limits and process cleanup. |
+
+### D. Landmark Empirical Research and Fuzzing Methods
+
+- **Csmith & Differential Fuzzing** (Yang, Chen, Eide, and Regehr, *PLDI 2011*, *"Finding and Understanding Bugs in C Compilers"*): demonstrated that randomly generated well-defined programs compared across compilers or optimization tiers reliably uncover hundreds of latent miscompilation bugs in mature engines (GCC, LLVM).
+- **Compiler Fuzzing Impact & Delta Debugging** (*ESEC/FSE 2012*, *"Compiler Fuzzing: How Much Does It Matter?"*, and **C-Reduce**): proved optimizer bugs found via fuzzing affect real software and established automated test-case minimization as standard compiler practice.
+- **AI-Assisted Auditing & Property-Based Testing (2025-2026)**: modern LLM harnesses and property-based tools (e.g., *Ephyra* and compiler invariant audits across Rust, OCaml, SQLite, and PHP) surfaced decades-old logic flaws, UAFs, and type confusions that survived millions of hours of traditional fuzzing.
+
 ## Maintenance Workflow
 
 When a new public language-engine bug class is reported:
