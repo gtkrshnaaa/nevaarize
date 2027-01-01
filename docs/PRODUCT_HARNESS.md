@@ -13,7 +13,7 @@ reverse proxy (Caddy, nginx, Envoy)
   |
   | HTTP on 127.0.0.1 or private network
   v
-services/jobApi/service.nva
+products/services/jobApi/service.nva
   |-- auth, request IDs, validation, JSON error envelopes
   |-- harness.jobStore* durable state and background workers
   |      |-- jobs/<jobId>.job (atomic fsync + rename)
@@ -42,7 +42,7 @@ export NEVAARIZE_HTTP_BIND_ADDR="127.0.0.1"
 export NEVAARIZE_JOB_API_PORT="8080"
 
 umask 077
-./bin/nevaarize services/jobApi/service.nva
+./bin/nevaarize products/services/jobApi/service.nva
 ```
 
 The service prints the bound port to `stdout` and emits structured JSON logs to `stderr`. Set `NEVAARIZE_JOB_API_PORT=0` to bind an ephemeral port for tests or local discovery.

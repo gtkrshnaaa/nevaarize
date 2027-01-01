@@ -14,8 +14,8 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-BENCH_SCRIPT = ROOT / "languagebench" / "benchNevaarize.nva"
-VERIFIED_SCRIPT = ROOT / "languagebench" / "benchVerified.nva"
+BENCH_SCRIPT = ROOT / "benchmarks/languagebench" / "benchNevaarize.nva"
+VERIFIED_SCRIPT = ROOT / "benchmarks/languagebench" / "benchVerified.nva"
 CATEGORIES = ("Integer Add", "Double Arith", "String Concat", "Array Push", "Struct Access")
 VERIFIED_CATEGORIES = (
     "Integer Add",

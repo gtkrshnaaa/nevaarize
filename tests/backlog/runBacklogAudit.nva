@@ -16,9 +16,9 @@ function main(): int {
         binary = sys.normalize(sys.join(root, binary))
     }
 
-    backlogDoc: string = sys.join(root, "todo/planned-uncompleted-work/UNPROVISIONED_ALGORITHM_CASES.md")
-    todoReadme: string = sys.join(root, "todo/README.md")
-    backlogReadme: string = sys.join(root, "todo/planned-uncompleted-work/README.md")
+    backlogDoc: string = sys.join(root, "tests/backlog/todo/planned-uncompleted-work/UNPROVISIONED_ALGORITHM_CASES.md")
+    todoReadme: string = sys.join(root, "tests/backlog/todo/README.md")
+    backlogReadme: string = sys.join(root, "tests/backlog/todo/planned-uncompleted-work/README.md")
     expectedCases: int = 245
 
     if (sys.fileExists(backlogDoc) != 1) {

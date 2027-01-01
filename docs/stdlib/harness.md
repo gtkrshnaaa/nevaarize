@@ -57,7 +57,7 @@ import stdlib harness as h
 
 ## Durable Job Store
 
-The harness module also provides a durable job store used by the reference `/v1/jobs` product service (`services/jobApi/service.nva`). Methods return deterministic JSON envelopes, require filesystem read+write capability bits, and run jobs in background child processes through `orchestrator`:
+The harness module also provides a durable job store used by the reference `/v1/jobs` product service (`products/services/jobApi/service.nva`). Methods return deterministic JSON envelopes, require filesystem read+write capability bits, and run jobs in background child processes through `orchestrator`:
 
 - `jobStoreInit(directory)` initializes the store, loads existing job files, marks interrupted `running` jobs as `failed` with error `service_restarted`, and resumes persisted `queued` jobs.
 - `jobStoreSubmit(script, idempotencyKey, timeoutMs)` validates script and queue limits, persists `jobs/<id>.job` and `jobs/<id>/script.nva` with atomic `fsync`+rename writes, and enqueues the job. With a non-empty idempotency key it replays the existing job with `duplicate: 1`.

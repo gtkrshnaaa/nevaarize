@@ -66,6 +66,6 @@ echo "==========================================================================
 echo "  Setup Complete! All dependencies for Nevaarize and LanguageBench are ready."
 echo "================================================================================"
 echo "  To run benchmarks:"
-echo "    cd languagebench"
+echo "    cd benchmarks/languagebench"
 echo "    ./runComparison.sh"
 echo "================================================================================"

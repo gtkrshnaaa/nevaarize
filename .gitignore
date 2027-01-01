@@ -39,9 +39,9 @@ docs/*.html
 # Generated model files
 *.nmod
 
-# Script & Temp Dirs
-z_listing/
-inject.py
+# Generated supremacy project cache files
+products/framework/supremacy/projects/*/storage/cache/
+
 # AI and agent artifacts
 .agents/
 

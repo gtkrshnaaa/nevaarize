@@ -689,9 +689,9 @@ DOCUMENTATION SURFACES
   manifest/checksum verification, reproducibility, and Makefile package target.
 - docs/EDITORS.md: editor integration and `nevaarize lsp` protocol capabilities,
   diagnostics, hover, completion, and framed stdio examples.
-- docs/PRODUCT_HARNESS.md and services/jobApi/service.nva: durable /v1/jobs
+- docs/PRODUCT_HARNESS.md and products/services/jobApi/service.nva: durable /v1/jobs
   API architecture, endpoints, configuration, persistence, and deployment.
-- todo/planned-uncompleted-work/: historical 245-case algorithm backlog, now
+- tests/backlog/todo/planned-uncompleted-work/: historical 245-case algorithm backlog, now
   reconciled complete and verified by tests/backlog/run_backlog_audit.py.
 - docs/mddocs/ and docs/pages/: getting started and static website pages.
 Keep counts, module lists, commands, and environment tables synchronized across

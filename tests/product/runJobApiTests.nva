@@ -111,7 +111,7 @@ function main(): int {
     if (s.startsWith(binary, "/") == 0) {
         binary = sys.normalize(sys.join(root, binary))
     }
-    service: string = sys.join(root, "services/jobApi/service.nva")
+    service: string = sys.join(root, "products/services/jobApi/service.nva")
     if (sys.fileExists(binary) != 1 || sys.fileExists(service) != 1) {
         print("[FAIL] missing binary or service")
         sys.exit(1)

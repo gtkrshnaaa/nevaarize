@@ -10,7 +10,7 @@ function collectFiles(root: string) {
     dirs = [
         "examples",
         "services",
-        "languagebench",
+        "benchmarks/languagebench",
         "tests/golden",
         "tests/negative"
     ]

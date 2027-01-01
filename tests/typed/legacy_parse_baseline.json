@@ -6332,17 +6332,17 @@
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "bebdb76717a92d47c13ad1c3914ebf4d811a6ed29acf1cd40f829104de2a6aa5"
     },
-    "languagebench/benchNevaarize.nva": {
+    "benchmarks/languagebench/benchNevaarize.nva": {
       "rc": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "fc6ce1e301ad5e68334307a887b2f3fbe60e5316bef34e17ec61d8b9d8099956"
     },
-    "languagebench/benchVerified.nva": {
+    "benchmarks/languagebench/benchVerified.nva": {
       "rc": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "34be1a1e52c59b9ea9f900ae4712edcb4ebf5219a14c5d62f28bc984ccc4f43a"
     },
-    "services/jobApi/service.nva": {
+    "products/services/jobApi/service.nva": {
       "rc": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stdout_sha256": "06e3da31492c2e24a123ae3f92b6ef1986a889f19cae6335890615e98b795e75"

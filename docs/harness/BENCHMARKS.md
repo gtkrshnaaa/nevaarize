@@ -6,8 +6,8 @@ All runs use the strict default IEEE-754 sequential float semantics. `NEVAARIZE_
 
 Language-level multi-runtime comparison reports:
 
-- Strict sequential IEEE-754 default: [battle_report_strict.txt](../../languagebench/battle_report_strict.txt)
-- Opt-in `NEVAARIZE_FLOAT_REASSOC=1` reassociation: [battle_report.txt](../../languagebench/battle_report.txt)
+- Strict sequential IEEE-754 default: [battle_report_strict.txt](../../benchmarks/languagebench/battle_report_strict.txt)
+- Opt-in `NEVAARIZE_FLOAT_REASSOC=1` reassociation: [battle_report.txt](../../benchmarks/languagebench/battle_report.txt)
 
 Every language benchmark now accumulates and verifies final state before printing a result: Integer Add adds `i & 65535`, String Concat checks length, Array Push checks length and last value, Struct Access accumulates field values, and Double Arith checks the bounded result. Any mismatch exits non-zero, so dead-code elimination, loop collapse, or a wrong answer fails the battle. The prior unchecked loop numbers are retired because they could be optimized away.
 

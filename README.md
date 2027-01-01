@@ -28,7 +28,7 @@ For prerequisites, installer options, PATH setup, custom installations, manual b
 
 ## Product Harness
 
-The repository includes a production-shaped reference harness at [`services/jobApi/service.nva`](services/jobApi/service.nva), backed by the native durable job store and sandboxed `orchestrator` workers:
+The repository includes a production-shaped reference harness at [`products/services/jobApi/service.nva`](products/services/jobApi/service.nva), backed by the native durable job store and sandboxed `orchestrator` workers:
 
 - Authenticated `/v1/jobs` API with `POST`, list, detail, cancel, idempotency keys, request IDs, stable JSON error envelopes, `429` overload backpressure, and graceful shutdown.
 - Durable per-job files with atomic `fsync`+rename persistence, restart recovery for queued jobs, and interrupted-running-job failure classification.
@@ -310,7 +310,7 @@ The repository verification matrix includes:
 - **Production stdlib expansion suite**: 10 checks covering read-write lock and wait-group concurrency behavior, RFC 8439 ChaCha20-Poly1305 vectors/roundtrips/tamper rejection, SHA-512/HMAC-SHA-512/PBKDF2-SHA-512/HKDF-SHA-256/base64url vectors, RFC 6901 JSON Pointer and RFC 7396 Merge Patch vectors/errors/immutability/depth limits, ISO-8601 UTC parsing/formatting/offset/leap-year/rejection behavior, atomic durable file writes and cleanup, capability-denied atomic writes, grammar validation, and documentation coverage across JIT, no-opt, and evaluator modes.
 - **JSON property conformance suite**: 2 deterministic checks using independent Python RFC 6901 and RFC 7396 oracles over 136 pointer property cases and 75 merge-patch property cases across optimized JIT, no-opt JIT, and evaluator modes, including input immutability; wired into `./scripts/test.sh stdlib`, `all`, and full verification. The JSON fuzz target also exercises `PointerGet` and `MergePatch` on arbitrary parsed inputs.
 - **Dynamic resource budget suite**: 22 checks covering cgroup v2, cgroup v1, host fallback, PSI pressure, high-capacity expansion, explicit env and zero precedence, smart-off legacy defaults, startup diagnostics, derived GC/buffer/handle/orchestrator limits, HTTP 503 connection and active-body admission, realtime shrink/restore, and stale snapshot retention; wired into `./scripts/test.sh resources`, `all`, and full verification.
-- **Performance benchmark contract suite**: 2 checks executing `languagebench/benchNevaarize.nva` under strict-default and opt-in reassociation environments and validating finite positive metrics for Integer Add, Double Arith, String Concat, Array Push, and Struct Access; wired into `./scripts/test.sh performance`, `all`, and full verification.
+- **Performance benchmark contract suite**: 2 checks executing `benchmarks/languagebench/benchNevaarize.nva` under strict-default and opt-in reassociation environments and validating finite positive metrics for Integer Add, Double Arith, String Concat, Array Push, and Struct Access; wired into `./scripts/test.sh performance`, `all`, and full verification.
 - **Release packaging suite**: 9 checks covering package CLI/help/error handling, manifest/checksum metadata, deterministic archive layout and modes, extracted binary version/smoke/canonical docs execution, byte-identical rebuild determinism, `--version` override naming, and Makefile/test/documentation wiring; wired into `./scripts/test.sh packaging`, `all`, and full verification.
 - **Language Server Protocol suite**: 11 core plus 14 extended checks covering CLI help advertisement, initialize capabilities, valid and syntax-error diagnostics, full and incremental `didChange`, local import resolution from `file://` URIs, `didClose` clearing, module hover, alias method completion, definition, references, rename, document and workspace symbols, signature help, semantic tokens, code actions, unknown-method errors, and clean shutdown/exit lifecycle over framed stdio; wired into `./scripts/test.sh lsp`, `all`, and full verification.
 - **Formatter suite**: 8 checks covering deterministic indentation and whitespace normalization, `--check` drift reporting, idempotence, parse equivalence, comment and string preservation, fail-closed invalid syntax handling, atomic writes, and CLI help.
@@ -364,7 +364,7 @@ bash examples/runExamples.sh
 
 ## Performance Highlights
 
-> Benchmarks executed in an isolated Ubuntu 26.04.1 LTS Docker sandbox on **Intel Core Ultra 5 115U | 15 GB RAM**. Every process was pinned to CPU 0 and warmed before each run, with artifacts built before timing. Results are indicative and vary by hardware. See [`languagebench/battle_report_strict.txt`](languagebench/battle_report_strict.txt) for the strict-default record and [`languagebench/battle_report.txt`](languagebench/battle_report.txt) for the opt-in reassociation record.
+> Benchmarks executed in an isolated Ubuntu 26.04.1 LTS Docker sandbox on **Intel Core Ultra 5 115U | 15 GB RAM**. Every process was pinned to CPU 0 and warmed before each run, with artifacts built before timing. Results are indicative and vary by hardware. See [`benchmarks/languagebench/battle_report_strict.txt`](benchmarks/languagebench/battle_report_strict.txt) for the strict-default record and [`benchmarks/languagebench/battle_report.txt`](benchmarks/languagebench/battle_report.txt) for the opt-in reassociation record.
 
 | Category | Strict-Default Performance | Comparison |
 |:---|:---|:---|
@@ -439,8 +439,8 @@ See the canonical [security model and deployment boundaries](docs/SECURITY.md), 
 - **Installation guide**: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 - **Release packaging guide**: [docs/RELEASE.md](docs/RELEASE.md).
 - **Editor integration and LSP**: [docs/EDITORS.md](docs/EDITORS.md).
-- **Product harness guide**: [docs/PRODUCT_HARNESS.md](docs/PRODUCT_HARNESS.md) and [`services/jobApi/service.nva`](services/jobApi/service.nva).
-- **Algorithm backlog record**: [todo/planned-uncompleted-work/README.md](todo/planned-uncompleted-work/README.md) and [245 completed cases](todo/planned-uncompleted-work/UNPROVISIONED_ALGORITHM_CASES.md).
+- **Product harness guide**: [docs/PRODUCT_HARNESS.md](docs/PRODUCT_HARNESS.md) and [`products/services/jobApi/service.nva`](products/services/jobApi/service.nva).
+- **Algorithm backlog record**: [tests/backlog/todo/planned-uncompleted-work/README.md](tests/backlog/todo/planned-uncompleted-work/README.md) and [245 completed cases](tests/backlog/todo/planned-uncompleted-work/UNPROVISIONED_ALGORITHM_CASES.md).
 - **Getting started and language guides**: [docs/mddocs/GETTINGSTARTED.md](docs/mddocs/GETTINGSTARTED.md), [docs/mddocs/LANGUAGEREFERENCE.md](docs/mddocs/LANGUAGEREFERENCE.md).
 - **Static documentation site**: [docs/index.html](docs/index.html) and pages under `docs/pages/`.
 - **Harness docs**: [docs/harness/protocol.md](docs/harness/protocol.md), [docs/harness/BENCHMARKS.md](docs/harness/BENCHMARKS.md).

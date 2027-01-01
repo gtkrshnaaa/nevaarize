@@ -373,7 +373,7 @@ run-examples: $(TARGET)
 .PHONY: benchmark
 benchmark: $(TARGET)
 	@echo "Running benchmarks..."
-	@bash languagebench/runComparison.sh
+	@bash benchmarks/languagebench/runComparison.sh
 
 # Build deterministic release package
 PACKAGE_OUTPUT ?= dist
@@ -421,9 +421,9 @@ list:
 		echo "1. core: C++26 compiler, JIT backend, evaluator, runtime, headers, and stdlib modules."; \
 		echo "2. docs: Language specs, stdlib references, internals, guides, and site pages."; \
 		echo "3. examples: Verified example programs demonstrating language and stdlib features."; \
-		echo "4. languagebench: Performance benchmarks across various languages."; \
+		echo "4. benchmarks/languagebench: Performance benchmarks across various languages."; \
 		echo "5. scripts: Docker sandbox runner, dependency guard, and harness scripts."; \
-		echo "6. tasks: Local task tracking history and active task pointer."; \
+		echo "6. goals/tasks: Local task tracking history and active task pointer."; \
 		echo "7. tests: Golden, negative, torture, docs, validator, orchestrator, sanitizer, and fuzz suites."; \
 		echo "8. todo: Project notes and planning documents."; \
 		echo "9. Root files: Makefile, README.md, Dockerfile, docker-compose.yml, .gitignore, and LICENSE."; \
