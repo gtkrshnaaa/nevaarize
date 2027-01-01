@@ -1,0 +1,120 @@
+struct Pair {
+    first: int,
+    second: int
+}
+
+function addInto(dst: &int, delta: int): void {
+    *dst = *dst + delta
+}
+
+function swapTwo(a: &int, b: &int): void {
+    tmp: int = *a
+    *a = *b
+    *b = tmp
+}
+
+function consumeInt(p: *int): int {
+    return *p * 2
+}
+
+function consumeStr(p: *string): int {
+    return len(*p)
+}
+
+function earlyExit(flag: bool): int {
+    cell: *int = 12
+    if (flag) {
+        addInto(&cell, 8)
+        return *cell
+    }
+    addInto(&cell, 30)
+    return *cell
+}
+
+function recurseBorrow(depth: int, acc: &int): void {
+    if (depth <= 0) { return }
+    addInto(acc, depth)
+    recurseBorrow(depth - 1, acc)
+}
+
+function unwindNested(shouldThrow: bool): int {
+    out: int = 0
+    try {
+        a: *int = 5
+        try {
+            b: *int = 15
+            addInto(&a, *b)
+            if (shouldThrow) { throw "boom" }
+            out = *a
+        } catch (inner) {
+            out = *a + 100
+        } finally {
+            out = out + 1
+        }
+    } catch (outer) {
+        out = -1
+    }
+    return out
+}
+
+function slabReuseLoop(iters: int): int {
+    sum: int = 0
+    for (i in Range(0, iters)) {
+        tmp: *int = i + 1
+        addInto(&tmp, 2)
+        sum = sum + *tmp
+    }
+    return sum
+}
+
+function main(): void {
+    c01: *int = 42
+    print("m01:", *c01)
+
+    c02: *int = 10
+    *c02 = *c02 + 5
+    print("m02:", *c02)
+
+    c03: *int = 7
+    addInto(&c03, 13)
+    print("m03:", *c03)
+
+    c04a: *int = 11
+    c04b: *int = 99
+    swapTwo(&c04a, &c04b)
+    print("m04:", *c04a, *c04b)
+
+    c05: *int = 21
+    print("m05:", consumeInt(c05))
+
+    c06: *string = "nevaarize"
+    print("m06:", consumeStr(c06))
+
+    c07: *float = 2.5
+    *c07 = *c07 * 4.0
+    print("m07:", *c07)
+
+    c08: *bool = false
+    *c08 = true
+    print("m08:", *c08)
+
+    c09: Pair = Pair(3, 4)
+    print("m09:", c09.first * c09.first + c09.second * c09.second)
+
+    print("m10:", earlyExit(true), earlyExit(false))
+
+    c11: *int = 0
+    recurseBorrow(6, &c11)
+    print("m11:", *c11)
+
+    print("m12:", unwindNested(true), unwindNested(false))
+    print("m13:", slabReuseLoop(200))
+
+    c14: *int = 100
+    for (i in Range(0, 5)) {
+        addInto(&c14, i)
+    }
+    print("m14:", *c14)
+}
+
+main()

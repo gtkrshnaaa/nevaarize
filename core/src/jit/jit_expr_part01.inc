@@ -218,7 +218,6 @@ bool JIT::isStaticInt(const AST& ast, NodeIndex idx) const {
     const ASTNode& node = ast.get(idx);
     switch (node.type) {
         case NodeType::LITERAL_INT:
-        case NodeType::LITERAL_BOOL:
             return true;
         case NodeType::IDENTIFIER:
             return knownIntVars.count(node.name) > 0;

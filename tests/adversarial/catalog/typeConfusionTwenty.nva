@@ -1,0 +1,66 @@
+struct Boxed {
+    tag: int,
+    label: string
+}
+
+function takeAny(v: any): int {
+    return type(v)
+}
+
+function widenFloat(x: float): float {
+    return x + 0.5
+}
+
+function checkBool(flag: bool): int {
+    return flag ? 1 : 0
+}
+
+function main(): void {
+    print("t01:", type(42), type(3.14), type(true), type(nil), type("hi"))
+    print("t02:", type([1, 2]), type({"k": 1}), type(Boxed(1, "a")))
+
+    dyn: any = 10
+    print("t03:", takeAny(dyn))
+    dyn = 2.5
+    print("t04:", takeAny(dyn))
+    dyn = "str"
+    print("t05:", takeAny(dyn))
+    dyn = [1, 2, 3]
+    print("t06:", takeAny(dyn))
+    dyn = {"a": 1}
+    print("t07:", takeAny(dyn))
+    dyn = Boxed(9, "z")
+    print("t08:", takeAny(dyn))
+    dyn = false
+    print("t09:", takeAny(dyn))
+    dyn = nil
+    print("t10:", takeAny(dyn))
+
+    print("t11:", widenFloat(4), widenFloat(4.25))
+
+    m1 = {"k": 1}
+    m2 = {...m1, "k": 2, "extra": "ok"}
+    print("t12:", m1["k"], m2["k"], m2["extra"], m2.get("missing", -9))
+
+    a1 = [1, 2, 3]
+    a2 = [...a1, 4, 5]
+    print("t13:", len(a1), len(a2), a2[-1], a2[1:4])
+
+    mixed = [10, "ten", 10.0, true, nil]
+    print("t14:", type(mixed[0]), type(mixed[1]), type(mixed[2]), type(mixed[3]), type(mixed[4]))
+
+    print("t15:", checkBool(1 < 2), checkBool(2 < 1), checkBool(3 == 3), checkBool(3 != 3))
+    print("t16:", checkBool(!(1 == 2)), checkBool((1 < 2) && (2 < 3)), checkBool((1 > 2) || (3 > 2)))
+
+    nums: array<int> = [2, 4, 6, 8]
+    print("t17:", nums.map(x => x + 1).filter(x => x >= 5))
+
+    print("t18:", 6 in nums, 7 in nums, 7 not in nums)
+
+    b1 = {"x": 100}
+    print("t19:", "x" in b1, "y" in b1, "y" not in b1)
+
+    print("t20:", int("42"), float("3.5"), str(99), int(true), int(false))
+}
+
+main()
