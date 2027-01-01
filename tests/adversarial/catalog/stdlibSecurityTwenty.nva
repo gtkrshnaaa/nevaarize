@@ -1,0 +1,65 @@
+import stdlib json as j
+import stdlib regex as rx
+import stdlib baremetal as bm
+import stdlib crypto as cr
+import stdlib buffer as buf
+import stdlib string as st
+
+function main(): void {
+    // JSON strict RFC 8259 & RFC 6901/7396 checks
+    print("s01:", j.IsValid("{\"a\":1,\"b\":[2,3]}"))
+    print("s02:", j.IsValid("{\"a\":1,}"))
+    print("s03:", j.IsValid("{\"a\":01}"))
+    print("s04:", j.IsValid("{\"a\":NaN}"))
+    print("s05:", j.IsValid("{\"a\":Infinity}"))
+    print("s06:", j.IsValid("{\"a\":1} trailing"))
+
+    doc = j.ParseJSONString("{\"svc\":{\"port\":8080,\"ok\":true}}")
+    print("s07:", j.PointerGet(doc, "/svc/port"))
+    print("s08:", j.PointerGet(doc, "/svc/missing") == nil)
+
+    patched = j.MergePatch(doc, j.ParseJSONString("{\"svc\":{\"port\":9090,\"old\":null}}"))
+    print("s09:", j.PointerGet(doc, "/svc/port"), j.PointerGet(patched, "/svc/port"))
+
+    // Regex validity & ReDoS step budget
+    print("s10:", rx.IsValid("^[a-z]+$"))
+    print("s11:", rx.IsValid("([unclosed"))
+    print("s12:", rx.Find(r"\d+", "ver-011-ok"))
+    print("s13:", rx.FullMatch("^[0-9]+$", "12345"), rx.FullMatch("^[0-9]+$", "123a"))
+    redosCaught = 0
+    try {
+        rx.IsMatch("(a+)+$", "aaaaaaaaaaaaaaaaaaaaaaaa!")
+    } catch (e) {
+        redosCaught = 1
+    }
+    print("s14:", redosCaught)
+
+    // Baremetal W^X enforcement & typed regions
+    page: int = bm.pageSize()
+    print("s15:", page >= 4096)
+    wxDenied: int = bm.mmap(page, 7) // RWX (1|2|4) must fail closed
+    print("s16:", wxDenied < 0)
+    reg: int = bm.mmap(page, 3) // RW
+    bm.writeU64(reg, 0, 123456789)
+    bm.writeF64(reg, 8, 3.25)
+    print("s17:", bm.readU64(reg, 0), bm.readF64(reg, 8))
+    bm.munmap(reg)
+
+    // Baremetal W^X exec trampoline
+    eb: int = bm.mmapExec(4096)
+    bm.writeBytes(eb, 0, "\xB8\x2A\x00\x00\x00\xC3")
+    bm.protectRx(eb)
+    print("s18:", bm.callFn0(eb))
+    bm.munmapExec(eb)
+
+    // Crypto & buffer & string
+    print("s19:", len(cr.SHA256Hex("nevaarize")), cr.constantTimeEqual("abc", "abc"), cr.constantTimeEqual("abc", "abd"))
+
+    bh = buf.create(32)
+    buf.append(bh, "hello-")
+    buf.append(bh, "nva")
+    print("s20:", buf.toString(bh), st.toUpperCase("nva"))
+    buf.free(bh)
+}
+
+main()

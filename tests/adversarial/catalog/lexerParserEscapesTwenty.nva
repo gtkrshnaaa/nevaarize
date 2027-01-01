@@ -1,0 +1,35 @@
+function main(): void {
+    print("l01:", "\x41\x42\x43", len("\x41\x42\x43"))
+    print("l02:", len("\x00"), len("\x00\x01\x02"))
+    print("l03:", r"\x41\n\t", len(r"\x41\n\t"))
+    print("l04:", 'single quoted', len('single'))
+    t1 = """line1
+line2"""
+    print("l05:", len(t1) > 10, "line1" in t1, "line2" in t1)
+    t2 = '''alpha
+beta'''
+    print("l06:", len(t2) > 8, "alpha" in t2, "beta" in t2)
+    t3 = """has \"\"\" triple"""
+    print("l07:", "triple" in t3, len(t3) > 10)
+    t4 = '''has \'\'\' single'''
+    print("l08:", "single" in t4, len(t4) > 10)
+    name = "nva"
+    num = 7
+    print("l09:", f"{name}-{num}-{num * 3}")
+    print("l10:", f"sum={10 + 20} neg={-5}")
+    print("l11:", 0x0, 0x10, 0xFF, 0x100, 0x464C457F)
+    print("l12:", 0xDEADBEEF == 3735928559)
+    s = "abcdefghij"
+    print("l13:", s[0], s[9], s[-1], s[-10])
+    print("l14:", s[0:3], s[3:7], s[7:10], s[2:2])
+    print("l15:", s[0:100], s[-3:10])
+    print("l16:", "a" in s, "j" in s, "z" in s, "z" not in s)
+    print("l17:", "def" in s, "xyz" in s, "cde" not in s)
+    esc = "a\tb\nc"
+    print("l18:", len(esc), "\t" in esc, "\n" in esc)
+    // comment edge with quotes " ' """ '''
+    print("l19:", "afterComment")
+    x = 1 + 2; y = 3 + 4; print("l20:", x, y)
+}
+
+main()
