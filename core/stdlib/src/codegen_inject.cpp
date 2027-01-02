@@ -370,10 +370,23 @@ CodegenInjectResult codegenInject(const std::string& path,
                 return res;
             }
             ScanState scan;
+            bool splitSingleLine = false;
             for (size_t i = static_cast<size_t>(startLine); i < lines.size(); ++i) {
                 updateBraceDepth(lines[i], scan);
                 if (scan.opened && scan.depth == 0) {
-                    insertAt = i;
+                    if (i == static_cast<size_t>(startLine)) {
+                        size_t closePos = lines[i].rfind('}');
+                        if (closePos != std::string::npos) {
+                            std::string head = lines[i].substr(0, closePos);
+                            std::string tail = lines[i].substr(closePos);
+                            while (!head.empty() && (head.back() == ' ' || head.back() == '\t')) head.pop_back();
+                            lines[i] = head;
+                            lines.insert(lines.begin() + static_cast<ptrdiff_t>(i + 1), tail);
+                            insertAt = i + 1;
+                            splitSingleLine = true;
+                        }
+                    }
+                    if (!splitSingleLine) insertAt = i;
                     found = true;
                     break;
                 }
