@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+using nevaarize::stdlib::CodegenLifecycleResult;
 using nevaarize::stdlib::CodegenTreeResult;
 using nevaarize::stdlib::CodegenValKind;
 using nevaarize::stdlib::CodegenValue;
@@ -52,6 +53,16 @@ void cgMapSetBool(void*& map, const char* key, bool value, bool& failed) {
         return;
     }
     map = jit_map_set_typed(map, reinterpret_cast<int64_t>(k), value ? 1 : 0, 4, 2);
+}
+
+void cgMapSetInt(void*& map, const char* key, int64_t value, bool& failed) {
+    if (failed) return;
+    void* k = jit_try_alloc_string_copy(key, std::strlen(key));
+    if (!k) {
+        failed = true;
+        return;
+    }
+    map = jit_map_set_typed(map, reinterpret_cast<int64_t>(k), value, 4, 0);
 }
 
 void* cgStringVecToArray(const std::vector<std::string>& items) {
@@ -279,9 +290,46 @@ extern "C" void* jit_codegen_project(const char* preset, void* specPtr) {
     return codegenValueToJitMap(manifest);
 }
 
+void* cgLifecycleResultToMap(const CodegenLifecycleResult& res) {
+    void* map = jit_try_alloc_map(9);
+    bool failed = (map == nullptr);
+    cgMapSetBool(map, "ok", res.ok, failed);
+    cgMapSetBool(map, "dryRun", res.dryRun, failed);
+    cgMapSetInt(map, "expiresAtMs", res.expiresAtMs, failed);
+    cgMapSetInt(map, "ttlMs", res.ttlMs, failed);
+    cgMapSetPtr(map, "created", cgStringVecToArray(res.created), 5, failed);
+    cgMapSetPtr(map, "removed", cgStringVecToArray(res.removed), 5, failed);
+    cgMapSetPtr(map, "skipped", cgStringVecToArray(res.skipped), 5, failed);
+    cgMapSetPtr(map, "kept", cgStringVecToArray(res.kept), 5, failed);
+    cgMapSetStr(map, "error", res.error, failed);
+    if (failed || !map) jit_raise_runtime_error("Out of memory while allocating codegen lifecycle result");
+    return map;
+}
+
 extern "C" void* jit_codegen_tree(const char* rootDir, void* manifestPtr, void* optsPtr) {
     JITExecutionGuard guard;
     CodegenValue opts = optsPtr ? jitMapToCodegen(optsPtr, 0) : CodegenValue::makeMap({});
     return cgTreeResultToMap(nevaarize::stdlib::codegenTree(
         cgStringArg(rootDir), jitMapToCodegen(manifestPtr, 0), opts));
+}
+
+extern "C" void* jit_codegen_remove(const char* rootDir, void* targetsPtr, void* optsPtr) {
+    JITExecutionGuard guard;
+    CodegenValue opts = optsPtr ? jitMapToCodegen(optsPtr, 0) : CodegenValue::makeMap({});
+    return cgLifecycleResultToMap(nevaarize::stdlib::codegenRemove(
+        cgStringArg(rootDir), jitArrayToCodegen(targetsPtr, 0), opts));
+}
+
+extern "C" void* jit_codegen_ephemeral(const char* rootDir, void* manifestPtr, int64_t ttlMs, void* optsPtr) {
+    JITExecutionGuard guard;
+    CodegenValue opts = optsPtr ? jitMapToCodegen(optsPtr, 0) : CodegenValue::makeMap({});
+    return cgLifecycleResultToMap(nevaarize::stdlib::codegenEphemeral(
+        cgStringArg(rootDir), jitMapToCodegen(manifestPtr, 0), ttlMs, opts));
+}
+
+extern "C" void* jit_codegen_sweep(const char* rootDir, void* ledgerPtr, void* optsPtr) {
+    JITExecutionGuard guard;
+    CodegenValue opts = optsPtr ? jitMapToCodegen(optsPtr, 0) : CodegenValue::makeMap({});
+    return cgLifecycleResultToMap(nevaarize::stdlib::codegenSweep(
+        cgStringArg(rootDir), jitMapToCodegen(ledgerPtr, 0), opts));
 }

@@ -368,11 +368,37 @@ function main(): void {
     c26 = hasSub(cssOut, ":root {") && hasSub(cssOut, "--bg: #ffffff;") && hasSub(cssOut, "@layer base {") && hasSub(cssOut, "@media (max-width: 768px) {") && hasSub(cssOut, "@keyframes fadeIn {")
     assertTrue("t26CssCleanSheet", c26)
 
+    // 27. cdg.remove deletes specific files and prunes emptied parent dirs
+    rmRoot = "/tmp/nvaCodegenLifecycle"
+    cdg.tree(rmRoot, {"nested/deep/a.txt": "alpha", "keep.txt": "stay"}, {"overwrite": true})
+    rmDry = cdg.remove(rmRoot, ["nested/deep/a.txt"], {"dryRun": true})
+    rmReal = cdg.remove(rmRoot, ["nested/deep/a.txt", "missing.txt"], {"dryRun": false, "pruneEmptyDirs": true})
+    c27 = rmDry["ok"] == true && len(rmDry["removed"]) == 1 && rmReal["ok"] == true && len(rmReal["removed"]) == 1 && len(rmReal["skipped"]) == 1 && io.FileExists(rmRoot + "/nested/deep/a.txt") == 0 && io.FileExists(rmRoot + "/keep.txt") == 1
+    assertTrue("t27RemoveAndPruneEmpty", c27)
+
+    // 28. cdg.remove fail-closed rejects traversal & absolute paths
+    rmBadTrav = cdg.remove(rmRoot, ["../escape.txt"], {"dryRun": false})
+    rmBadAbs = cdg.remove(rmRoot, ["/etc/passwd"], {"dryRun": false})
+    c28 = rmBadTrav["ok"] == false && rmBadAbs["ok"] == false && hasSub(rmBadTrav["error"], "Unsafe path")
+    assertTrue("t28RemoveFailClosed", c28)
+
+    // 29. cdg.ephemeral creates, holds for ttlMs, then auto-removes only what it created
+    ephRes = cdg.ephemeral(rmRoot, {"tmp/ephemeral.nva": "print(1)\n"}, 5, {"autoWait": true, "pruneEmptyDirs": true})
+    c29 = ephRes["ok"] == true && len(ephRes["created"]) == 1 && len(ephRes["removed"]) == 1 && ephRes["ttlMs"] == 5 && io.FileExists(rmRoot + "/tmp/ephemeral.nva") == 0 && io.FileExists(rmRoot + "/keep.txt") == 1
+    assertTrue("t29EphemeralAutoCleanup", c29)
+
+    // 30. cdg.sweep removes only expired ledger entries relative to nowMs
+    cdg.tree(rmRoot, {"old.txt": "expired", "fresh.txt": "live"}, {"overwrite": true})
+    sweepRes = cdg.sweep(rmRoot, {"old.txt": 1000, "fresh.txt": 5000}, {"nowMs": 2000})
+    c30 = sweepRes["ok"] == true && len(sweepRes["removed"]) == 1 && len(sweepRes["kept"]) == 1 && io.FileExists(rmRoot + "/old.txt") == 0 && io.FileExists(rmRoot + "/fresh.txt") == 1
+    cdg.remove(rmRoot, ["fresh.txt", "keep.txt"], {"dryRun": false})
+    assertTrue("t30SweepByTimestamp", c30)
+
     print("SUMMARY:", passed, "passed,", failed, "failed")
     if (failed > 0) {
         print("CODEGEN_TEST_FAILED")
     } else {
-        print("CODEGEN_26_OF_26_OK")
+        print("CODEGEN_30_OF_30_OK")
     }
 }
 

@@ -24,6 +24,9 @@ Every emitter follows the target language's idiomatic clean-code conventions (PS
 | `css` | `css(spec)` | Emits clean CSS `:root` tokens, `@layer`, rules, `@media`, and `@keyframes` |
 | `project` | `project(preset, spec)` | Returns a manifest map of relative path to file content |
 | `tree` | `tree(rootDir, manifest, opts)` | Atomically materializes a manifest after fail-closed path validation |
+| `remove` | `remove(rootDir, targets, opts)` | Safely removes specific relative paths (and empty parent dirs) inside `rootDir` |
+| `ephemeral` | `ephemeral(rootDir, manifest, ttlMs, opts)` | Creates files atomically, holds for `ttlMs` (capped at 300000 ms), and auto-removes what it created |
+| `sweep` | `sweep(rootDir, ledger, opts)` | Removes entries from `{path: expiresAtMs}` whose timestamp is `<= nowMs` |
 
 ## Tree Writer Safety
 

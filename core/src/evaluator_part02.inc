@@ -294,6 +294,22 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
             map->entries[Value::fromString("error")] = Value::fromString(r.error);
             return Value::fromMap(std::move(map));
         }
+        auto lcToValue = [&](const nevaarize::stdlib::CodegenLifecycleResult& r) -> Value {
+            auto map = makeValueMap();
+            map->entries[Value::fromString("ok")] = Value::fromBool(r.ok);
+            map->entries[Value::fromString("dryRun")] = Value::fromBool(r.dryRun);
+            map->entries[Value::fromString("expiresAtMs")] = Value::fromInt(r.expiresAtMs);
+            map->entries[Value::fromString("ttlMs")] = Value::fromInt(r.ttlMs);
+            map->entries[Value::fromString("created")] = vecToArr(r.created);
+            map->entries[Value::fromString("removed")] = vecToArr(r.removed);
+            map->entries[Value::fromString("skipped")] = vecToArr(r.skipped);
+            map->entries[Value::fromString("kept")] = vecToArr(r.kept);
+            map->entries[Value::fromString("error")] = Value::fromString(r.error);
+            return Value::fromMap(std::move(map));
+        };
+        if (lowerMethod == "remove") return lcToValue(nevaarize::stdlib::codegenRemove(argString(0), cgArg(1), cgArg(2)));
+        if (lowerMethod == "ephemeral") return lcToValue(nevaarize::stdlib::codegenEphemeral(argString(0), cgArg(1), argInt(2), cgArg(3)));
+        if (lowerMethod == "sweep") return lcToValue(nevaarize::stdlib::codegenSweep(argString(0), cgArg(1), cgArg(2)));
         throw RuntimeError("Unknown codegen method: " + method);
     }
 

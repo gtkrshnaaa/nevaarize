@@ -560,6 +560,9 @@
                             if (lowerName == "css") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_css), 1, 4);
                             if (lowerName == "project") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_project), 2, 6);
                             if (lowerName == "tree") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_tree), 3, 6);
+                            if (lowerName == "remove") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_remove), 3, 6);
+                            if (lowerName == "ephemeral") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_ephemeral), 4, 6);
+                            if (lowerName == "sweep") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_sweep), 3, 6);
                             throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'codegen'");
                         }
 

@@ -761,9 +761,12 @@ Methods:
 - css(spec): emit clean CSS tokens, layers, rules, media queries, and keyframes
 - project(preset, spec): return manifest map (relative path -> content)
 - tree(rootDir, manifest, opts): validate paths and atomically materialize files
+- remove(rootDir, targets, opts): fail-closed removal of generated files and empty parent dirs
+- ephemeral(rootDir, manifest, ttlMs, opts): materialize files, hold for ttlMs, then auto-remove
+- sweep(rootDir, ledger, opts): remove expired entries (expiresAtMs <= nowMs) from a ledger map
 
 Registered method names (case-insensitive):
-class css fn haslanguage html ifelse languages loop match module presets project tree trycatch
+class css ephemeral fn haslanguage html ifelse languages loop match module presets project remove sweep tree trycatch
 
 Example:
   import stdlib codegen as cdg

@@ -132,6 +132,31 @@ CodegenTreeResult codegenTree(const std::string& rootDir,
                               const CodegenValue& manifest,
                               const CodegenValue& opts);
 
+struct CodegenLifecycleResult {
+    bool ok = false;
+    bool dryRun = false;
+    int64_t expiresAtMs = 0;
+    int64_t ttlMs = 0;
+    std::vector<std::string> created;
+    std::vector<std::string> removed;
+    std::vector<std::string> skipped;
+    std::vector<std::string> kept;
+    std::string error;
+};
+
+CodegenLifecycleResult codegenRemove(const std::string& rootDir,
+                                     const CodegenValue& targets,
+                                     const CodegenValue& opts);
+
+CodegenLifecycleResult codegenEphemeral(const std::string& rootDir,
+                                        const CodegenValue& manifest,
+                                        int64_t ttlMs,
+                                        const CodegenValue& opts);
+
+CodegenLifecycleResult codegenSweep(const std::string& rootDir,
+                                    const CodegenValue& ledger,
+                                    const CodegenValue& opts);
+
 } // namespace stdlib
 } // namespace nevaarize
 
