@@ -100,24 +100,70 @@ bool containsTrimmedSnippet(const std::string& content, const std::string& code)
     return false;
 }
 
-void updateBraceDepth(const std::string& line, int& depth, bool& opened) {
+struct ScanState {
+    bool inBlockComment = false;
+    bool inBacktick = false;
+    int depth = 0;
+    bool opened = false;
+};
+
+void updateBraceDepth(const std::string& line, ScanState& st) {
     bool inSingle = false;
     bool inDouble = false;
+    bool isRaw = false;
     for (size_t i = 0; i < line.size(); ++i) {
         char c = line[i];
-        if (!inSingle && !inDouble && c == '/' && i + 1 < line.size() && line[i + 1] == '/') {
-            break; // skip rest of line comment
-        }
-        if (c == '\\' && (inSingle || inDouble) && i + 1 < line.size()) {
-            ++i; // skip escaped char
+        if (st.inBlockComment) {
+            if (c == '*' && i + 1 < line.size() && line[i + 1] == '/') {
+                st.inBlockComment = false;
+                ++i;
+            }
             continue;
         }
-        if (c == '\'' && !inDouble) { inSingle = !inSingle; continue; }
-        if (c == '"' && !inSingle) { inDouble = !inDouble; continue; }
-        if (inSingle || inDouble) continue;
-        if (c == '{') { ++depth; opened = true; }
-        else if (c == '}') { --depth; }
+        if (st.inBacktick) {
+            if (c == '\\' && i + 1 < line.size()) { ++i; continue; }
+            if (c == '`') st.inBacktick = false;
+            continue;
+        }
+        if (!inSingle && !inDouble) {
+            if (c == '/' && i + 1 < line.size() && line[i + 1] == '/') break;
+            if (c == '/' && i + 1 < line.size() && line[i + 1] == '*') {
+                st.inBlockComment = true;
+                ++i;
+                continue;
+            }
+            if (c == '`') { st.inBacktick = true; continue; }
+            if (c == 'r' && i + 1 < line.size() && (line[i + 1] == '"' || line[i + 1] == '\'')) {
+                isRaw = true;
+                if (line[i + 1] == '"') inDouble = true;
+                else inSingle = true;
+                ++i;
+                continue;
+            }
+            if (c == '\'') { inSingle = true; isRaw = false; continue; }
+            if (c == '"') { inDouble = true; isRaw = false; continue; }
+            if (c == '{') { ++st.depth; st.opened = true; }
+            else if (c == '}') { --st.depth; }
+        } else {
+            if (!isRaw && c == '\\' && i + 1 < line.size()) { ++i; continue; }
+            if (inSingle && c == '\'') { inSingle = false; isRaw = false; }
+            else if (inDouble && c == '"') { inDouble = false; isRaw = false; }
+        }
     }
+}
+
+size_t leadingIndentWidth(const std::string& line) {
+    size_t w = 0;
+    for (char c : line) {
+        if (c == ' ') ++w;
+        else if (c == '\t') w += 4;
+        else break;
+    }
+    return w;
+}
+
+bool endsWithSuffix(const std::string& s, const std::string& suffix) {
+    return s.size() >= suffix.size() && s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
 }
 
 } // namespace
@@ -212,34 +258,96 @@ CodegenInjectResult codegenInject(const std::string& path,
             res.error = "inject mode 'member' requires 'target' class/struct/impl name";
             return res;
         }
-        int startLine = -1;
-        for (size_t i = 0; i < lines.size(); ++i) {
-            const std::string& ln = lines[i];
-            if ((ln.find("class " + target) != std::string::npos ||
-                 ln.find("struct " + target) != std::string::npos ||
-                 ln.find("impl " + target) != std::string::npos) &&
-                ln.find(';') == std::string::npos) {
-                startLine = static_cast<int>(i);
-                break;
+        if (endsWithSuffix(path, ".py")) {
+            int startLine = -1;
+            size_t baseIndent = 0;
+            for (size_t i = 0; i < lines.size(); ++i) {
+                std::string t = trimCopy(lines[i]);
+                if (t.rfind("class " + target + ":", 0) == 0 ||
+                    t.rfind("class " + target + "(", 0) == 0) {
+                    startLine = static_cast<int>(i);
+                    baseIndent = leadingIndentWidth(lines[i]);
+                    break;
+                }
             }
-        }
-        if (startLine < 0) {
-            res.error = "Target class/struct/impl not found: " + target;
-            return res;
-        }
-        int depth = 0;
-        bool opened = false;
-        for (size_t i = static_cast<size_t>(startLine); i < lines.size(); ++i) {
-            updateBraceDepth(lines[i], depth, opened);
-            if (opened && depth == 0) {
-                insertAt = i;
-                found = true;
-                break;
+            if (startLine < 0) {
+                res.error = "Target Python class not found: " + target;
+                return res;
             }
-        }
-        if (!found) {
-            res.error = "Closing brace not found for target: " + target;
-            return res;
+            insertAt = lines.size();
+            for (size_t i = static_cast<size_t>(startLine) + 1; i < lines.size(); ++i) {
+                std::string t = trimCopy(lines[i]);
+                if (t.empty() || t[0] == '#') continue;
+                if (leadingIndentWidth(lines[i]) <= baseIndent) {
+                    insertAt = i;
+                    break;
+                }
+            }
+            found = true;
+        } else if (endsWithSuffix(path, ".lua")) {
+            int startLine = -1;
+            for (size_t i = 0; i < lines.size(); ++i) {
+                std::string t = trimCopy(lines[i]);
+                if (t.find(target + ".__index") != std::string::npos ||
+                    t.rfind("local " + target + " = {}", 0) == 0) {
+                    startLine = static_cast<int>(i);
+                }
+            }
+            if (startLine < 0) {
+                res.error = "Target Lua table/class not found: " + target;
+                return res;
+            }
+            insertAt = static_cast<size_t>(startLine + 1);
+            found = true;
+        } else if (endsWithSuffix(path, ".sh")) {
+            int startLine = -1;
+            for (size_t i = 0; i < lines.size(); ++i) {
+                if (trimCopy(lines[i]) == "# section: " + target) {
+                    startLine = static_cast<int>(i);
+                    break;
+                }
+            }
+            if (startLine < 0) {
+                res.error = "Target Bash section not found: " + target;
+                return res;
+            }
+            insertAt = lines.size();
+            for (size_t i = static_cast<size_t>(startLine) + 1; i < lines.size(); ++i) {
+                if (trimCopy(lines[i]).rfind("# section: ", 0) == 0) {
+                    insertAt = i;
+                    break;
+                }
+            }
+            found = true;
+        } else {
+            int startLine = -1;
+            for (size_t i = 0; i < lines.size(); ++i) {
+                const std::string& ln = lines[i];
+                if ((ln.find("class " + target) != std::string::npos ||
+                     ln.find("struct " + target) != std::string::npos ||
+                     ln.find("impl " + target) != std::string::npos) &&
+                    ln.find(';') == std::string::npos) {
+                    startLine = static_cast<int>(i);
+                    break;
+                }
+            }
+            if (startLine < 0) {
+                res.error = "Target class/struct/impl not found: " + target;
+                return res;
+            }
+            ScanState scan;
+            for (size_t i = static_cast<size_t>(startLine); i < lines.size(); ++i) {
+                updateBraceDepth(lines[i], scan);
+                if (scan.opened && scan.depth == 0) {
+                    insertAt = i;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                res.error = "Closing brace not found for target: " + target;
+                return res;
+            }
         }
     } else if (mode == "afterMarker" || mode == "beforeMarker") {
         if (marker.empty()) {

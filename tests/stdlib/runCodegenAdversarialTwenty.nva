@@ -102,10 +102,14 @@ function main(): void {
     cEmpty = cdg.crud("go", "Widget", "", {})
     assertTrue("a15CrudEmptyFieldsFallback", hasSub(cEmpty["internal/model/widget.go"], "Name string"))
 
-    // 16. crud pluralization for -y and -s endings
+    // 16. crud pluralization for -y, -s (sibilants), and irregulars
     cCat = cdg.crud("laravel", "Category", "title:string", {})
     cStat = cdg.crud("laravel", "Status", "label:string", {})
-    assertTrue("a16CrudPluralization", hasSub(cCat["routes/categories.php"], "/categories") && hasSub(cStat["routes/status.php"], "/status"))
+    cPer = cdg.crud("laravel", "Person", "name:string", {})
+    cDay = cdg.crud("laravel", "Day", "label:string", {})
+    a16a = hasSub(cCat["routes/categories.php"], "/categories") && hasSub(cStat["routes/statuses.php"], "/statuses")
+    a16b = hasSub(cPer["routes/people.php"], "/people") && hasSub(cDay["routes/days.php"], "/days")
+    assertTrue("a16CrudPluralization", a16a && a16b)
 
     // 17. hasLanguage case-insensitive check across all 6 new FE dialects
     feOk = cdg.hasLanguage("BLADE") == 1 && cdg.hasLanguage("Jsx") == 1 && cdg.hasLanguage("TSX") == 1 && cdg.hasLanguage("VUE") == 1 && cdg.hasLanguage("Svelte") == 1 && cdg.hasLanguage("CSS") == 1
@@ -131,14 +135,48 @@ function main(): void {
     })
     assertTrue("a20CssEdgeFormatting", !hasSub(cssEdge, "---brand") && hasSub(cssEdge, "--brand: #000000;") && hasSub(cssEdge, "--radius: 6px;") && hasSub(cssEdge, "z-index: 10;"))
 
+    // 21. inject member skips block comments and multiline backtick literals containing '}'
+    f21 = root + "/tricky.ts"
+    cdg.tree(root, {"tricky.ts": "export class Tricky {\n  /* fake } brace\n     still comment } */\n  tpl = `hello\n  } world`;\n  rawStr = r\"x}\";\n}\n"}, {"overwrite": true})
+    r21 = cdg.inject(f21, {"mode": "member", "target": "Tricky", "code": "  added(): number { return 1; }"}, {"dryRun": false})
+    content21 = io.ReadFile(f21)
+    assertTrue("a21InjectSkipsBlockAndBacktick", r21["ok"] == true && hasSub(content21, "  added(): number { return 1; }\n}"))
+
+    // 22. inject member works on Python class without closing braces
+    f22 = root + "/model.py"
+    cdg.tree(root, {"model.py": "class User:\n    name: str\n\ndef helper():\n    return 1\n"}, {"overwrite": true})
+    r22 = cdg.inject(f22, {"mode": "member", "target": "User", "code": "    def ping(self) -> str:\n        return \"ok\""}, {"dryRun": false})
+    content22 = io.ReadFile(f22)
+    assertTrue("a22InjectPythonMember", r22["ok"] == true && hasSub(content22, "    def ping(self) -> str:") && hasSub(content22, "def helper():"))
+
+    // 23. inject member works on Lua metatable class
+    f23 = root + "/store.lua"
+    cdg.tree(root, {"store.lua": "local Store = {}\nStore.__index = Store\n"}, {"overwrite": true})
+    r23 = cdg.inject(f23, {"mode": "member", "target": "Store", "code": "function Store:ping() return 'ok' end"}, {"dryRun": false})
+    content23 = io.ReadFile(f23)
+    assertTrue("a23InjectLuaMember", r23["ok"] == true && hasSub(content23, "Store.__index = Store\nfunction Store:ping()"))
+
+    // 24. inject member works on Bash section block
+    f24 = root + "/ops.sh"
+    cdg.tree(root, {"ops.sh": "#!/usr/bin/env bash\n# section: deploy\necho start\n# section: cleanup\necho end\n"}, {"overwrite": true})
+    r24 = cdg.inject(f24, {"mode": "member", "target": "deploy", "code": "echo mid"}, {"dryRun": false})
+    content24 = io.ReadFile(f24)
+    assertTrue("a24InjectBashMember", r24["ok"] == true && hasSub(content24, "echo start\necho mid\n# section: cleanup"))
+
+    // 25. inject single-line idempotency avoids false substring match
+    f25 = root + "/sub.txt"
+    cdg.tree(root, {"sub.txt": "foobar\n"}, {"overwrite": true})
+    r25 = cdg.inject(f25, {"mode": "route", "code": "foo"}, {"dryRun": false})
+    assertTrue("a25InjectExactLineIdempotency", r25["ok"] == true && r25["changed"] == true)
+
     // Cleanup all test files
-    cdg.remove(root, ["nested.ts", "noUse.php", "dup.txt", "crlf.txt", "noidem.txt", "validSibling.txt"], {"dryRun": false, "pruneEmptyDirs": true})
+    cdg.remove(root, ["nested.ts", "noUse.php", "dup.txt", "crlf.txt", "noidem.txt", "validSibling.txt", "tricky.ts", "model.py", "store.lua", "ops.sh", "sub.txt"], {"dryRun": false, "pruneEmptyDirs": true})
 
     print("SUMMARY:", passed, "passed,", failed, "failed")
     if (failed > 0) {
         print("ADVERSARIAL_FAILED")
     } else {
-        print("ADVERSARIAL_20_OF_20_OK")
+        print("ADVERSARIAL_25_OF_25_OK")
     }
 }
 

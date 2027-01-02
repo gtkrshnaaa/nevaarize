@@ -38,3 +38,7 @@ Every emitter follows the target language's idiomatic clean-code conventions (PS
 - Supports `{"dryRun": true}` to inspect `dirs` and `created` without writing.
 - Respects `{"overwrite": false}` (default) by recording existing files in `skipped`.
 - Requires `CAP_FS_WRITE` when `dryRun` is `false`.
+
+## Architecture Boundary
+
+- `codegen` and `edit` execute in `JIT` and `--eval-oracle` modes (using C++26 `std::filesystem` and atomic POSIX I/O). Freestanding True AOT (`nevaarize build`) covers the other 21 core runtime modules.
