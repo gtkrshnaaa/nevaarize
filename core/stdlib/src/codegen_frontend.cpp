@@ -15,15 +15,10 @@ namespace stdlib {
 
 namespace {
 
-constexpr int kMaxFrontendDepth = 64;
+constexpr int kMaxFrontendDepth = kCodegenMaxDepth;
 
 std::string padSpaces(int depth, int width = 2) {
     return std::string(static_cast<size_t>(depth * width), ' ');
-}
-
-bool isVoidElement(const std::string& tag) {
-    return tag == "meta" || tag == "link" || tag == "input" ||
-           tag == "img" || tag == "br" || tag == "hr" || tag == "source";
 }
 
 void emitCssProps(const CodegenValue* props, int depth, std::string& out) {
@@ -169,7 +164,7 @@ void emitJsxNode(const CodegenValue& node, int depth, std::string& out, std::str
     }
     std::string text = node.getStr("text", "");
     const auto* children = node.getArr("children");
-    if (isVoidElement(tag) || (text.empty() && (!children || children->empty()))) {
+    if (codegenIsVoidTag(tag) || (text.empty() && (!children || children->empty()))) {
         out += " />\n";
         return;
     }
@@ -263,7 +258,7 @@ void emitBladeNode(const CodegenValue& node, int depth, std::string& out, std::s
             }
         }
     }
-    if (isVoidElement(tag)) {
+    if (codegenIsVoidTag(tag)) {
         out += ">\n";
         return;
     }
@@ -330,7 +325,7 @@ void emitMarkupNode(const std::string& dialect, const CodegenValue& node, int de
             }
         }
     }
-    if (isVoidElement(tag)) {
+    if (codegenIsVoidTag(tag)) {
         out += ">\n";
         return;
     }

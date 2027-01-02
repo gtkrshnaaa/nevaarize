@@ -184,6 +184,14 @@ function main(): void {
     r28 = cdg.module("js", 42)
     assertTrue("a28BridgeInvalidNonMapNoCrash", len(r28) == 0)
 
+    // 29. HTML5 void tags (incl. area, col, track, wbr) emit without closing tags
+    hv = cdg.html({"tag": "div", "children": [{"tag": "wbr"}, {"tag": "col"}, {"tag": "track", "attrs": {"kind": "subtitles"}}]})
+    assertTrue("a29AllVoidTags", hasSub(hv, "<wbr>\n") && hasSub(hv, "<col>\n") && hasSub(hv, "<track kind=\"subtitles\">\n") && !hasSub(hv, "</wbr>"))
+
+    // 30. inject rejects directory (non-regular file) cleanly
+    r30 = cdg.inject(root, {"mode": "route", "code": "x"}, {"dryRun": false})
+    assertTrue("a30InjectRejectsDirectory", r30["ok"] == false && hasSub(r30["error"], "regular file"))
+
     // Cleanup all test files
     cdg.remove(root, ["nested.ts", "noUse.php", "dup.txt", "crlf.txt", "noidem.txt", "validSibling.txt", "tricky.ts", "model.py", "store.lua", "ops.sh", "sub.txt", "bound.ts"], {"dryRun": false, "pruneEmptyDirs": true})
 
@@ -191,7 +199,7 @@ function main(): void {
     if (failed > 0) {
         print("ADVERSARIAL_FAILED")
     } else {
-        print("ADVERSARIAL_28_OF_28_OK")
+        print("ADVERSARIAL_30_OF_30_OK")
     }
 }
 

@@ -95,6 +95,14 @@ std::string codegenSingleNewline(std::string input) {
     return input;
 }
 
+bool codegenIsVoidTag(const std::string& tag) {
+    std::string low = toLowerAscii(tag);
+    return low == "area" || low == "base" || low == "br" || low == "col" ||
+           low == "embed" || low == "hr" || low == "img" || low == "input" ||
+           low == "link" || low == "meta" || low == "param" || low == "source" ||
+           low == "track" || low == "wbr";
+}
+
 std::string codegenPluralize(const std::string& entity) {
     std::string low = toLowerAscii(entity);
     if (low.empty()) return "items";

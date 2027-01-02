@@ -11,19 +11,38 @@
 #include "stdio_io.hpp"
 
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
 #include <vector>
+
+namespace fs = std::filesystem;
 
 namespace nevaarize {
 namespace stdlib {
 
 namespace {
 
-bool readInjectFile(const std::string& path, std::string& out, bool& isCrlf) {
+constexpr uintmax_t kMaxInjectFileBytes = 16u * 1024u * 1024u; // 16 MiB safety cap
+
+bool readInjectFile(const std::string& path, std::string& out, bool& isCrlf, std::string& err) {
+    std::error_code ec;
+    fs::path p(path);
+    if (!fs::is_regular_file(p, ec) || ec) {
+        err = "Inject target must be an existing regular file: " + path;
+        return false;
+    }
+    uintmax_t sz = fs::file_size(p, ec);
+    if (ec || sz > kMaxInjectFileBytes) {
+        err = "Inject target exceeds maximum file size (16 MiB): " + path;
+        return false;
+    }
     std::ifstream ifs(path, std::ios::binary);
-    if (!ifs.is_open()) return false;
+    if (!ifs.is_open()) {
+        err = "Failed to read file for inject: " + path;
+        return false;
+    }
     std::ostringstream ss;
     ss << ifs.rdbuf();
     std::string raw = ss.str();
@@ -176,8 +195,8 @@ CodegenInjectResult codegenInject(const std::string& path,
     CodegenInjectResult res;
     res.dryRun = opts.getBool("dryRun", false);
 
-    if (path.empty()) {
-        res.error = "path must not be empty";
+    if (path.empty() || path.find('\0') != std::string::npos) {
+        res.error = "path must not be empty or contain null bytes";
         return res;
     }
     if (spec.kind != CodegenValKind::MAP) {
@@ -203,8 +222,9 @@ CodegenInjectResult codegenInject(const std::string& path,
 
     std::string original;
     bool isCrlf = false;
-    if (!readInjectFile(path, original, isCrlf)) {
-        res.error = "Failed to read file for inject: " + path;
+    std::string readErr;
+    if (!readInjectFile(path, original, isCrlf, readErr)) {
+        res.error = readErr;
         return res;
     }
 

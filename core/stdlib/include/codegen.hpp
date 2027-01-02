@@ -102,12 +102,15 @@ struct CodegenTreeResult {
     std::string error;
 };
 
+constexpr int kCodegenMaxDepth = 64;
+
 const LanguageDialect* findCodegenDialect(const std::string& lang);
 std::string mapCodegenType(const LanguageDialect& d, const std::string& abstractType);
 std::string codegenPluralize(const std::string& entity);
 bool codegenIsValidIdent(const std::string& name);
 std::string codegenHtmlEscape(const std::string& input);
 std::string codegenSingleNewline(std::string input);
+bool codegenIsVoidTag(const std::string& tag);
 
 std::vector<std::string> codegenLanguages();
 int64_t codegenHasLanguage(const std::string& lang);

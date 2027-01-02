@@ -16,7 +16,7 @@ namespace stdlib {
 
 namespace {
 
-constexpr int kMaxEmitDepth = 64;
+constexpr int kMaxEmitDepth = kCodegenMaxDepth;
 
 std::string toSnakeCase(const std::string& input) {
     if (input.empty()) return input;
@@ -60,11 +60,6 @@ std::string ind(const LanguageDialect& d, int depth) {
     return out;
 }
 
-bool isVoidHtmlTag(const std::string& tag) {
-    return tag == "meta" || tag == "link" || tag == "input" ||
-           tag == "img" || tag == "br" || tag == "hr" || tag == "source";
-}
-
 void emitHtmlNode(const CodegenValue& node, int depth, std::string& out, std::string& err) {
     if (depth > kMaxEmitDepth) {
         err = "HTML nesting depth exceeds limit (64)";
@@ -87,7 +82,7 @@ void emitHtmlNode(const CodegenValue& node, int depth, std::string& out, std::st
             out += " " + kv.first + "=\"" + codegenHtmlEscape(kv.second.kind == CodegenValKind::STRING ? kv.second.strVal : "") + "\"";
         }
     }
-    if (isVoidHtmlTag(tag)) {
+    if (codegenIsVoidTag(tag)) {
         out += ">\n";
         return;
     }
