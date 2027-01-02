@@ -111,6 +111,7 @@ bool codegenIsValidIdent(const std::string& name);
 std::string codegenHtmlEscape(const std::string& input);
 std::string codegenSingleNewline(std::string input);
 bool codegenIsVoidTag(const std::string& tag);
+std::string codegenToSnakeCase(const std::string& input);
 
 std::vector<std::string> codegenLanguages();
 int64_t codegenHasLanguage(const std::string& lang);

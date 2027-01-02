@@ -18,30 +18,9 @@ namespace {
 
 constexpr int kMaxEmitDepth = kCodegenMaxDepth;
 
-std::string toSnakeCase(const std::string& input) {
-    if (input.empty()) return input;
-    std::string out;
-    out.reserve(input.size() + 4);
-    for (size_t i = 0; i < input.size(); ++i) {
-        unsigned char c = static_cast<unsigned char>(input[i]);
-        if (std::isupper(c)) {
-            if (i > 0 && input[i - 1] != '_' &&
-                (std::islower(static_cast<unsigned char>(input[i - 1])) ||
-                 std::isdigit(static_cast<unsigned char>(input[i - 1])) ||
-                 (i + 1 < input.size() && std::islower(static_cast<unsigned char>(input[i + 1]))))) {
-                out.push_back('_');
-            }
-            out.push_back(static_cast<char>(std::tolower(c)));
-        } else {
-            out.push_back(static_cast<char>(c));
-        }
-    }
-    return out;
-}
-
 std::string formatIdent(const LanguageDialect& d, const std::string& raw) {
     std::string id = d.id;
-    if (id == "py" || id == "rust") return toSnakeCase(raw);
+    if (id == "py" || id == "rust") return codegenToSnakeCase(raw);
     return raw;
 }
 

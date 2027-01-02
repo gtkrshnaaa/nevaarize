@@ -21,7 +21,7 @@ using nevaarize::stdlib::CodegenValue;
 
 namespace {
 
-constexpr int kMaxBridgeDepth = 64;
+constexpr int kMaxBridgeDepth = 512;
 
 std::string cgStringArg(const char* ptr) {
     const char* data = nullptr;
@@ -145,10 +145,10 @@ CodegenValue jitSlotToCodegen(int64_t raw, int64_t type, int depth) {
         return CodegenValue::makeStr(std::string(data ? data : "", len));
     }
     if (type == 5) {
-        return jitArrayToCodegen(reinterpret_cast<void*>(static_cast<intptr_t>(raw)), depth + 1);
+        return jitArrayToCodegen(reinterpret_cast<void*>(static_cast<intptr_t>(raw)), depth);
     }
     if (type == 6) {
-        return jitMapToCodegen(reinterpret_cast<void*>(static_cast<intptr_t>(raw)), depth + 1);
+        return jitMapToCodegen(reinterpret_cast<void*>(static_cast<intptr_t>(raw)), depth);
     }
     return CodegenValue::makeNil();
 }

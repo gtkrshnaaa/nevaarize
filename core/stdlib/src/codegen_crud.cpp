@@ -7,6 +7,7 @@
 
 #include "codegen.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
@@ -141,7 +142,13 @@ bool codegenCrud(const std::string& stackRaw,
     }
     std::string entLow = lowerAscii(entity);
     std::string table = codegenPluralize(entity);
-    std::string tablePascal = pascalCase(table);
+    std::string tablePascal = codegenPluralize(entity);
+    if (!entity.empty() && !tablePascal.empty()) {
+        std::string entLower = lowerAscii(entity);
+        std::string suffix = (table.size() >= entLower.size() && table.compare(0, entLower.size(), entLower) == 0)
+            ? table.substr(entLower.size()) : "";
+        tablePascal = suffix.empty() ? pascalCase(table) : (entity + suffix);
+    }
     auto fields = parseFields(fieldsSpec);
     for (const auto& f : fields) {
         if (!codegenIsValidIdent(f.name)) {
@@ -219,12 +226,21 @@ bool codegenCrud(const std::string& stackRaw,
         putF(files, "tests/" + entLow + "Crud.test.ts",
              "import { describe, expect, it } from 'vitest';\n\ndescribe('" + entity + " CRUD', () => {\n  it('exposes contract', () => {\n    expect('" + table + "').toBeTruthy();\n  });\n});\n");
     } else if (stack == "go") {
-        std::string gFields;
+        size_t maxName = 2; // "ID"
+        size_t maxType = 5; // "int64"
         for (const auto& f : fields) {
-            gFields += "\t" + pascalCase(f.name) + " " + goType(f.type) + " `json:\"" + f.name + "\"`\n";
+            maxName = std::max(maxName, f.name.size());
+            maxType = std::max(maxType, goType(f.type).size());
+        }
+        auto padCol = [](const std::string& s, size_t w) {
+            return s + std::string(w > s.size() ? (w - s.size()) : 0, ' ');
+        };
+        std::string gFields = "\t" + padCol("ID", maxName) + " " + padCol("int64", maxType) + " `json:\"id\"`\n";
+        for (const auto& f : fields) {
+            gFields += "\t" + padCol(pascalCase(f.name), maxName) + " " + padCol(goType(f.type), maxType) + " `json:\"" + f.name + "\"`\n";
         }
         putF(files, "internal/model/" + entLow + ".go",
-             "package model\n\ntype " + entity + " struct {\n\tID int64 `json:\"id\"`\n" + gFields + "}\n");
+             "package model\n\ntype " + entity + " struct {\n" + gFields + "}\n");
         putF(files, "internal/repo/" + entLow + "_repo.go",
              "package repo\n\nimport \"sync\"\n\ntype " + entity + "Repo struct {\n\tmu sync.RWMutex\n}\n\nfunc New" + entity + "Repo() *" + entity + "Repo {\n\treturn &" + entity + "Repo{}\n}\n");
         putF(files, "internal/handler/" + entLow + "_handler.go",
@@ -235,16 +251,17 @@ bool codegenCrud(const std::string& stackRaw,
         std::string rFields;
         std::string rInit;
         for (const auto& f : fields) {
-            rFields += "    pub " + f.name + ": " + rustType(f.type) + ",\n";
+            std::string sn = codegenToSnakeCase(f.name);
+            rFields += "    pub " + sn + ": " + rustType(f.type) + ",\n";
             std::string def = (f.type == "int") ? "0" : (f.type == "float" ? "0.0" : (f.type == "bool" ? "false" : "String::from(\"demo\")"));
-            rInit += "            " + f.name + ": " + def + ",\n";
+            rInit += "            " + sn + ": " + def + ",\n";
         }
         putF(files, "src/models/" + entLow + ".rs",
              "#[derive(Debug, Clone, PartialEq)]\npub struct " + entity + " {\n    pub id: i64,\n" + rFields + "}\n");
         putF(files, "src/errors.rs",
              "#[derive(Debug, Clone, PartialEq)]\npub enum AppError {\n    NotFound,\n    Validation(String),\n}\n");
         putF(files, "src/models/" + entLow + "_test.rs",
-             "#[cfg(test)]\nmod tests {\n    use super::" + entity + ";\n\n    #[test]\n    fn " + entLow + "_roundtrip_id() {\n        let item = " + entity + " {\n            id: 1,\n" + rInit + "        };\n        assert_eq!(item.id, 1);\n    }\n}\n");
+             "#[cfg(test)]\nmod tests {\n    use super::" + entity + ";\n\n    #[test]\n    fn " + codegenToSnakeCase(entity) + "_roundtrip_id() {\n        let item = " + entity + " {\n            id: 1,\n" + rInit + "        };\n        assert_eq!(item.id, 1);\n    }\n}\n");
     } else if (stack == "vue") {
         std::string iface;
         for (const auto& f : fields) iface += "  " + f.name + ": " + tsType(f.type) + ";\n";

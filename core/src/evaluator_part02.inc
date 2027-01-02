@@ -223,7 +223,7 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         using nevaarize::stdlib::CodegenValKind;
         using nevaarize::stdlib::CodegenValue;
         std::function<CodegenValue(const Value&, int)> valToCg = [&](const Value& v, int depth) -> CodegenValue {
-            if (depth > 64) return CodegenValue::makeNil();
+            if (depth > 512) return CodegenValue::makeNil();
             if (v.type == ValueType::BOOL) return CodegenValue::makeBool(v.boolVal);
             if (v.type == ValueType::INT) return CodegenValue::makeInt(v.intVal);
             if (v.type == ValueType::STRING && v.stringVal) return CodegenValue::makeStr(*v.stringVal);

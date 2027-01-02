@@ -103,6 +103,27 @@ bool codegenIsVoidTag(const std::string& tag) {
            low == "track" || low == "wbr";
 }
 
+std::string codegenToSnakeCase(const std::string& input) {
+    if (input.empty()) return input;
+    std::string out;
+    out.reserve(input.size() + 4);
+    for (size_t i = 0; i < input.size(); ++i) {
+        unsigned char c = static_cast<unsigned char>(input[i]);
+        if (std::isupper(c)) {
+            if (i > 0 && input[i - 1] != '_' &&
+                (std::islower(static_cast<unsigned char>(input[i - 1])) ||
+                 std::isdigit(static_cast<unsigned char>(input[i - 1])) ||
+                 (i + 1 < input.size() && std::islower(static_cast<unsigned char>(input[i + 1]))))) {
+                out.push_back('_');
+            }
+            out.push_back(static_cast<char>(std::tolower(c)));
+        } else {
+            out.push_back(static_cast<char>(c));
+        }
+    }
+    return out;
+}
+
 std::string codegenPluralize(const std::string& entity) {
     std::string low = toLowerAscii(entity);
     if (low.empty()) return "items";
