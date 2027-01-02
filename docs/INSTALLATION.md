@@ -78,7 +78,7 @@ curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/i
 
 # Build a pinned branch or tag from the GitHub archive
 curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh \
-  | bash -s -- --ref v0.11.1
+  | bash -s -- --ref v0.12.0
 
 # Select GCC and limit build concurrency
 curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh \
@@ -217,7 +217,7 @@ Maintainers can build a deterministic local release archive containing the stati
 ```bash
 make package
 # Or override the output directory or version
-bash scripts/package.sh --output /tmp/nevaarize-dist --version v0.11.1
+bash scripts/package.sh --output /tmp/nevaarize-dist --version v0.12.0
 ./scripts/test.sh packaging
 ```
 

@@ -12,7 +12,7 @@ Nevaarize combines concise, readable syntax (brace blocks, optional static typin
 - **Optional Systems Power**: Opt-in static typing (`int`, `float`, `string`, `bool`, structs, tuples, tagged enums, `result<T, E>`), smart hybrid pointers (`*T`, `&T`) with deterministic auto-free and static ownership checks (`mem.*`), hex literals (`0x...`), and `stdlib baremetal` W^X helpers (`mmapExec`, `protectRx`, `protectRw`, `munmapExec`, `callFn0`..`callFn4`).
 - **Built from Scratch, Zero External Dependencies**: Written purely against the C++ standard library with no LLVM and no third-party packages. Continuously targets the latest C++ standard (currently C++26) across its compiler, JIT, freestanding ELF64 AOT backend, and 23 native stdlib modules (`ai`, `baremetal`, `buffer`, `claw`, `codegen`, `crypto`, `csv`, `edit`, `harness`, `http`, `io`, `json`, `lock`, `math`, `net`, `orchestrator`, `regex`, `simd`, `string`, `system`, `task`, `time`, `websocket`).
 
-## Benchmarks (v0.11.1, Linux 6.8 x86-64, 2 vCPU)
+## Benchmarks (v0.12.0, Linux 6.8 x86-64, 2 vCPU)
 
 - **Cold startup (10-run avg)**: Nevaarize JIT `6.28 ms` | Nevaarize AOT `0.50 ms` (35.4 KB ELF64).
 - **Integer sum loop (10M)**: Nevaarize JIT `17.30 ms` | Nevaarize AOT `4.72 ms` (35.5 KB ELF64).
