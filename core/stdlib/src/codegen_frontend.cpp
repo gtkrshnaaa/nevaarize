@@ -263,14 +263,15 @@ void emitBladeNode(const CodegenValue& node, int depth, std::string& out, std::s
         return;
     }
     std::string text = node.getStr("text", "");
+    std::string safeText = (text.find("{{") != std::string::npos) ? text : codegenHtmlEscape(text);
     const auto* children = node.getArr("children");
     out += ">";
     if (!children || children->empty()) {
-        out += text + "</" + tag + ">\n";
+        out += safeText + "</" + tag + ">\n";
         return;
     }
     out += "\n";
-    if (!text.empty()) out += padSpaces(depth + 1) + text + "\n";
+    if (!text.empty()) out += padSpaces(depth + 1) + safeText + "\n";
     for (const auto& ch : *children) {
         emitBladeNode(ch, depth + 1, out, err);
         if (!err.empty()) return;
@@ -330,14 +331,15 @@ void emitMarkupNode(const std::string& dialect, const CodegenValue& node, int de
         return;
     }
     std::string text = node.getStr("text", "");
+    std::string safeText = (text.find("{{") != std::string::npos) ? text : codegenHtmlEscape(text);
     const auto* children = node.getArr("children");
     out += ">";
     if (!children || children->empty()) {
-        out += text + "</" + tag + ">\n";
+        out += safeText + "</" + tag + ">\n";
         return;
     }
     out += "\n";
-    if (!text.empty()) out += padSpaces(depth + 1) + text + "\n";
+    if (!text.empty()) out += padSpaces(depth + 1) + safeText + "\n";
     for (const auto& ch : *children) {
         emitMarkupNode(dialect, ch, depth + 1, out, err);
         if (!err.empty()) return;

@@ -342,11 +342,10 @@ CodegenInjectResult codegenInject(const std::string& path,
             }
             found = true;
         } else {
-            auto hasDeclTarget = [&](const std::string& ln, const std::string& kw) -> bool {
-                std::string prefix = kw + " " + target;
-                size_t p = ln.find(prefix);
+            auto hasWordAfter = [&](const std::string& ln, const std::string& pattern) -> bool {
+                size_t p = ln.find(pattern);
                 if (p == std::string::npos) return false;
-                size_t after = p + prefix.size();
+                size_t after = p + pattern.size();
                 if (after < ln.size()) {
                     unsigned char nc = static_cast<unsigned char>(ln[after]);
                     if (std::isalnum(nc) || nc == '_') return false;
@@ -356,7 +355,12 @@ CodegenInjectResult codegenInject(const std::string& path,
             int startLine = -1;
             for (size_t i = 0; i < lines.size(); ++i) {
                 const std::string& ln = lines[i];
-                if (hasDeclTarget(ln, "class") || hasDeclTarget(ln, "struct") || hasDeclTarget(ln, "impl")) {
+                if (hasWordAfter(ln, "class " + target) ||
+                    hasWordAfter(ln, "struct " + target) ||
+                    hasWordAfter(ln, "impl " + target) ||
+                    hasWordAfter(ln, "type " + target + " struct") ||
+                    hasWordAfter(ln, "type " + target + " interface") ||
+                    hasWordAfter(ln, "const " + target + " = struct")) {
                     startLine = static_cast<int>(i);
                     break;
                 }
