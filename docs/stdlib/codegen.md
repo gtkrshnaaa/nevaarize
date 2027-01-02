@@ -42,3 +42,4 @@ Every emitter follows the target language's idiomatic clean-code conventions (PS
 ## Architecture Boundary
 
 - `codegen` and `edit` execute in `JIT` and `--eval-oracle` modes (using C++26 `std::filesystem` and atomic POSIX I/O). Freestanding True AOT (`nevaarize build`) covers the other 21 core runtime modules.
+- Quality contract and anti-pattern reference: [codegenStandards.md](codegenStandards.md).
