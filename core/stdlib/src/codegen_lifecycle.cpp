@@ -33,6 +33,7 @@ int64_t currentEpochMs() {
 bool isSafeRelPath(const std::string& rel) {
     if (rel.empty()) return false;
     if (rel[0] == '/' || rel[0] == '\\') return false;
+    if (rel.back() == '/' || rel.back() == '\\') return false;
     if (rel.find('\0') != std::string::npos) return false;
     if (rel == "." || rel == "..") return false;
     size_t pos = 0;

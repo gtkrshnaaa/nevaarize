@@ -1,0 +1,151 @@
+import stdlib codegen as cdg
+import stdlib string as st
+import stdlib io as io
+
+passed = 0
+failed = 0
+
+function assertTrue(label: string, cond: bool): void {
+    if (cond) {
+        passed += 1
+        print("PASS:", label)
+    } else {
+        failed += 1
+        print("FAIL:", label)
+    }
+}
+
+function hasSub(text: string, needle: string): bool {
+    return st.contains(text, needle) == 1
+}
+
+function main(): void {
+    root = "/tmp/nvaCleanAudit20"
+    cdg.tree(root, {"seed.txt": "ok\n"}, {"overwrite": true})
+
+    // 1. CRUD deduplicates fields (case-insensitive) and skips explicit id
+    m1 = cdg.crud("laravel", "Item", "id:int,name:string,name:string,NAME:string", {})
+    model1 = m1["app/Models/Item.php"]
+    c01 = hasSub(model1, "protected $fillable = ['name'];") && !hasSub(model1, "'name', 'name'") && !hasSub(model1, "'id'")
+    assertTrue("c01CrudDedupsFieldsAndSkipsId", c01)
+
+    // 2. tree rejects trailing slash path
+    r2 = cdg.tree(root, {"dir/": "x"}, {"dryRun": true})
+    assertTrue("c02TreeRejectsTrailingSlash", r2["ok"] == false)
+
+    // 3. remove rejects trailing slash path
+    r3 = cdg.remove(root, ["dir/"], {"dryRun": true})
+    assertTrue("c03RemoveRejectsTrailingSlash", r3["ok"] == false)
+
+    // 4. plan rejects trailing slash path
+    r4 = cdg.plan(root, {"dir/": "x"}, {})
+    assertTrue("c04PlanRejectsTrailingSlash", r4["ok"] == false)
+
+    // 5. rollback rejects trailing slash path
+    r5 = cdg.rollback(root, ["dir/"], {})
+    assertTrue("c05RollbackRejectsTrailingSlash", r5["ok"] == false)
+
+    // 6. sweep rejects trailing slash path
+    r6 = cdg.sweep(root, {"dir/": 1}, {})
+    assertTrue("c06SweepRejectsTrailingSlash", r6["ok"] == false)
+
+    // 7. all 20 languages with empty spec {} emit no trailing double newline
+    all20Clean = true
+    for (lang in cdg.languages()) {
+        out = cdg.module(lang, {})
+        if (st.endsWith(out, "\n\n") == 1) {
+            all20Clean = false
+        }
+    }
+    assertTrue("c07All20LangsEmptySpecNoDoubleNl", all20Clean)
+
+    // 8. all 6 presets return non-empty safe relative file maps
+    allPresetsOk = true
+    for (p in cdg.presets()) {
+        pm = cdg.project(p, {"name": "demoApp", "entity": "Widget"})
+        if (len(pm) < 3) {
+            allPresetsOk = false
+        }
+        for (k in pm) {
+            if (len(pm[k]) == 0 || st.startsWith(k, "/") == 1 || hasSub(k, "..")) {
+                allPresetsOk = false
+            }
+        }
+    }
+    assertTrue("c08All6PresetsNonEmptyAndSafe", allPresetsOk)
+
+    // 9. all 6 CRUD stacks produce >= 3 non-empty files
+    stacks = ["laravel", "nextjs", "go", "rust", "vue", "svelte"]
+    allCrudOk = true
+    for (s in stacks) {
+        cm = cdg.crud(s, "Widget", "title:string,count:int", {})
+        if (len(cm) < 3) {
+            allCrudOk = false
+        }
+    }
+    assertTrue("c09All6CrudStacksProduceFiles", allCrudOk)
+
+    // 10. Go CRUD handler is exported and checks write error
+    gm = cdg.crud("go", "Widget", "title:string", {})
+    gh = gm["internal/handler/widget_handler.go"]
+    assertTrue("c10CrudGoHandlerExportedAndChecked", hasSub(gh, "func ListWidgets(") && hasSub(gh, "if _, err := w.Write"))
+
+    // 11. Rust CRUD test asserts real struct field, never assert!(true)
+    rm = cdg.crud("rust", "Widget", "title:string", {})
+    rt = rm["src/models/widget_test.rs"]
+    assertTrue("c11CrudRustNoTautology", hasSub(rt, "assert_eq!(item.id, 1);") && !hasSub(rt, "assert!(true)"))
+
+    // 12. Laravel CRUD respects custom timestamp option
+    lm = cdg.crud("laravel", "Widget", "title:string", {"timestamp": "2027_06_01_083000"})
+    assertTrue("c12CrudCustomMigrationTimestamp", hasSub(lm["database/migrations/2027_06_01_083000_create_widgets_table.php"], "Schema::create"))
+
+    // 13. inject into 0-byte empty file writes cleanly
+    fEmpty = root + "/empty.txt"
+    io.WriteFileAtomic(fEmpty, "")
+    ie = cdg.inject(fEmpty, {"mode": "route", "code": "added"}, {"dryRun": false})
+    assertTrue("c13InjectEmptyFileRoute", ie["ok"] == true && io.ReadFile(fEmpty) == "added\n")
+
+    // 14. inject into single-line file without trailing newline preserves both lines
+    fNoNl = root + "/nonl.txt"
+    io.WriteFileAtomic(fNoNl, "first")
+    in1 = cdg.inject(fNoNl, {"mode": "route", "code": "second"}, {"dryRun": false})
+    assertTrue("c14InjectSingleLineNoNl", in1["ok"] == true && io.ReadFile(fNoNl) == "first\nsecond\n")
+
+    // 15. inject member works on tab-indented Python class
+    fTabPy = root + "/tab.py"
+    io.WriteFileAtomic(fTabPy, "class TabCls:\n\tx: int\n\ndef after():\n\tpass\n")
+    itp = cdg.inject(fTabPy, {"mode": "member", "target": "TabCls", "code": "\tdef ok(self):\n\t\treturn 1"}, {"dryRun": false})
+    assertTrue("c15InjectTabIndentedPython", itp["ok"] == true && hasSub(io.ReadFile(fTabPy), "\tdef ok(self):"))
+
+    // 16. ephemeral with negative ttlMs clamps to 0 and cleans up immediately
+    rNeg = cdg.ephemeral(root, {"neg.txt": "temp"}, -50, {"autoWait": true})
+    assertTrue("c16EphemeralNegativeTtlClamped", rNeg["ok"] == true && rNeg["ttlMs"] == 0 && io.FileExists(root + "/neg.txt") == 0)
+
+    // 17. tree with empty manifest is safe noop
+    rEm = cdg.tree(root, {}, {"dryRun": false})
+    assertTrue("c17TreeEmptyManifestNoop", rEm["ok"] == true && len(rEm["created"]) == 0)
+
+    // 18. remove with empty array is safe noop
+    rEr = cdg.remove(root, [], {"dryRun": false})
+    assertTrue("c18RemoveEmptyArrayNoop", rEr["ok"] == true && len(rEr["removed"]) == 0)
+
+    // 19. sweep with empty ledger is safe noop
+    rEs = cdg.sweep(root, {}, {})
+    assertTrue("c19SweepEmptyLedgerNoop", rEs["ok"] == true && len(rEs["removed"]) == 0)
+
+    // 20. plan with empty manifest is safe noop
+    rEp = cdg.plan(root, {}, {})
+    assertTrue("c20PlanEmptyManifestNoop", rEp["ok"] == true && len(rEp["creates"]) == 0 && len(rEp["updates"]) == 0)
+
+    // Cleanup temp artifacts
+    cdg.remove(root, ["seed.txt", "empty.txt", "nonl.txt", "tab.py"], {"dryRun": false, "pruneEmptyDirs": true})
+
+    print("SUMMARY:", passed, "passed,", failed, "failed")
+    if (failed > 0) {
+        print("CLEAN_AUDIT_FAILED")
+    } else {
+        print("CLEAN_AUDIT_20_OF_20_OK")
+    }
+}
+
+main()

@@ -59,16 +59,24 @@ std::string trimStr(const std::string& s) {
 
 std::vector<CrudField> parseFields(const std::string& spec) {
     std::vector<CrudField> out;
+    auto alreadySeen = [&](const std::string& name) -> bool {
+        std::string low = lowerAscii(name);
+        if (low == "id") return true; // all CRUD stacks declare id automatically
+        for (const auto& f : out) {
+            if (lowerAscii(f.name) == low) return true;
+        }
+        return false;
+    };
     size_t pos = 0;
     while (pos < spec.size()) {
         size_t comma = spec.find(',', pos);
         std::string part = trimStr((comma == std::string::npos) ? spec.substr(pos) : spec.substr(pos, comma - pos));
         if (!part.empty()) {
             size_t colon = part.find(':');
-            if (colon != std::string::npos) {
-                out.push_back({trimStr(part.substr(0, colon)), lowerAscii(trimStr(part.substr(colon + 1)))});
-            } else {
-                out.push_back({part, "string"});
+            std::string fname = (colon != std::string::npos) ? trimStr(part.substr(0, colon)) : part;
+            std::string ftype = (colon != std::string::npos) ? lowerAscii(trimStr(part.substr(colon + 1))) : "string";
+            if (!fname.empty() && !alreadySeen(fname)) {
+                out.push_back({fname, ftype});
             }
         }
         if (comma == std::string::npos) break;
