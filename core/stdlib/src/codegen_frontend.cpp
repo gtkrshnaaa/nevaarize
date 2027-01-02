@@ -263,7 +263,7 @@ void emitBladeNode(const CodegenValue& node, int depth, std::string& out, std::s
         return;
     }
     std::string text = node.getStr("text", "");
-    std::string safeText = (text.find("{{") != std::string::npos) ? text : codegenHtmlEscape(text);
+    std::string safeText = (text.find("{{") != std::string::npos && text.find("}}") != std::string::npos) ? text : codegenHtmlEscape(text);
     const auto* children = node.getArr("children");
     out += ">";
     if (!children || children->empty()) {
@@ -331,7 +331,10 @@ void emitMarkupNode(const std::string& dialect, const CodegenValue& node, int de
         return;
     }
     std::string text = node.getStr("text", "");
-    std::string safeText = (text.find("{{") != std::string::npos) ? text : codegenHtmlEscape(text);
+    bool isInterp = (dialect == "svelte")
+        ? (text.find('{') != std::string::npos && text.find('}') != std::string::npos)
+        : (text.find("{{") != std::string::npos && text.find("}}") != std::string::npos);
+    std::string safeText = isInterp ? text : codegenHtmlEscape(text);
     const auto* children = node.getArr("children");
     out += ">";
     if (!children || children->empty()) {
