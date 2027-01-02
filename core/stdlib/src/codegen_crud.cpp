@@ -8,6 +8,9 @@
 #include "codegen.hpp"
 
 #include <cctype>
+#include <chrono>
+#include <cstdio>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -34,32 +37,16 @@ std::string pascalCase(const std::string& in) {
     return out;
 }
 
-bool isVowelChar(char c) {
-    return c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u';
-}
-
-std::string pluralize(const std::string& entity) {
-    std::string low = lowerAscii(entity);
-    if (low.empty()) return "items";
-    if (low == "person") return "people";
-    if (low == "child") return "children";
-    if (low == "man") return "men";
-    if (low == "woman") return "women";
-    if (low == "mouse") return "mice";
-    if (low == "goose") return "geese";
-    if (low == "tooth") return "teeth";
-    if (low == "foot") return "feet";
-    if (low == "datum") return "data";
-    if (low == "index") return "indices";
-    if (low.size() >= 2 && low.back() == 'y' && !isVowelChar(low[low.size() - 2])) {
-        return low.substr(0, low.size() - 1) + "ies";
-    }
-    if (low.back() == 's' || low.back() == 'x' || low.back() == 'z' ||
-        (low.size() >= 2 && (low.substr(low.size() - 2) == "ch" || low.substr(low.size() - 2) == "sh"))) {
-        if (low.size() >= 2 && low.substr(low.size() - 2) == "es") return low;
-        return low + "es";
-    }
-    return low + "s";
+std::string utcMigrationTimestamp() {
+    auto now = std::chrono::system_clock::now();
+    std::time_t tt = std::chrono::system_clock::to_time_t(now);
+    std::tm utc{};
+    gmtime_r(&tt, &utc);
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%04d_%02d_%02d_%02d%02d%02d",
+                  utc.tm_year + 1900, utc.tm_mon + 1, utc.tm_mday,
+                  utc.tm_hour, utc.tm_min, utc.tm_sec);
+    return std::string(buf);
 }
 
 std::string trimStr(const std::string& s) {
@@ -134,15 +121,27 @@ std::string rustType(const std::string& t) {
 bool codegenCrud(const std::string& stackRaw,
                  const std::string& entityRaw,
                  const std::string& fieldsSpec,
-                 const CodegenValue& /*opts*/,
+                 const CodegenValue& opts,
                  CodegenValue& outManifest,
                  std::string& error) {
     error.clear();
     std::string stack = lowerAscii(stackRaw);
     std::string entity = pascalCase(entityRaw);
+    if (!codegenIsValidIdent(entity)) {
+        error = "Invalid entity identifier: " + entityRaw;
+        return false;
+    }
     std::string entLow = lowerAscii(entity);
-    std::string table = pluralize(entity);
+    std::string table = codegenPluralize(entity);
+    std::string tablePascal = pascalCase(table);
     auto fields = parseFields(fieldsSpec);
+    for (const auto& f : fields) {
+        if (!codegenIsValidIdent(f.name)) {
+            error = "Invalid field identifier: " + f.name;
+            return false;
+        }
+    }
+    std::string migTs = opts.getStr("timestamp", utcMigrationTimestamp());
     std::map<std::string, CodegenValue> files;
 
     if (stack == "laravel") {
@@ -169,7 +168,7 @@ bool codegenCrud(const std::string& stackRaw,
         }
         putF(files, "app/Models/" + entity + ".php",
              "<?php\n\ndeclare(strict_types=1);\n\nnamespace App\\Models;\n\nuse Illuminate\\Database\\Eloquent\\Model;\n\nclass " + entity + " extends Model\n{\n    protected $fillable = [" + fillable + "];\n\n    protected function casts(): array\n    {\n        return [\n" + casts + "        ];\n    }\n}\n");
-        putF(files, "database/migrations/2027_01_01_000000_create_" + table + "_table.php",
+        putF(files, "database/migrations/" + migTs + "_create_" + table + "_table.php",
              "<?php\n\ndeclare(strict_types=1);\n\nuse Illuminate\\Database\\Migrations\\Migration;\nuse Illuminate\\Database\\Schema\\Blueprint;\nuse Illuminate\\Support\\Facades\\Schema;\n\nreturn new class extends Migration\n{\n    public function up(): void\n    {\n        Schema::create('" + table + "', function (Blueprint $table): void {\n            $table->id();\n" + migCols + "            $table->timestamps();\n        });\n    }\n\n    public function down(): void\n    {\n        Schema::dropIfExists('" + table + "');\n    }\n};\n");
         putF(files, "app/Http/Requests/Store" + entity + "Request.php",
              "<?php\n\ndeclare(strict_types=1);\n\nnamespace App\\Http\\Requests;\n\nuse Illuminate\\Foundation\\Http\\FormRequest;\n\nclass Store" + entity + "Request extends FormRequest\n{\n    public function authorize(): bool\n    {\n        return true;\n    }\n\n    public function rules(): array\n    {\n        return [\n" + rules + "        ];\n    }\n}\n");
@@ -217,20 +216,23 @@ bool codegenCrud(const std::string& stackRaw,
         putF(files, "internal/repo/" + entLow + "_repo.go",
              "package repo\n\nimport \"sync\"\n\ntype " + entity + "Repo struct {\n\tmu sync.RWMutex\n}\n\nfunc New" + entity + "Repo() *" + entity + "Repo {\n\treturn &" + entity + "Repo{}\n}\n");
         putF(files, "internal/handler/" + entLow + "_handler.go",
-             "package handler\n\nimport (\n\t\"net/http\"\n)\n\nfunc List" + table + "(w http.ResponseWriter, r *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_, _ = w.Write([]byte(\"[]\"))\n}\n");
+             "package handler\n\nimport (\n\t\"log\"\n\t\"net/http\"\n)\n\nfunc List" + tablePascal + "(w http.ResponseWriter, r *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\tif _, err := w.Write([]byte(\"[]\")); err != nil {\n\t\tlog.Printf(\"write response failed: %v\", err)\n\t}\n}\n");
         putF(files, "internal/handler/" + entLow + "_handler_test.go",
-             "package handler\n\nimport (\n\t\"net/http\"\n\t\"net/http/httptest\"\n\t\"testing\"\n)\n\nfunc TestList" + table + "(t *testing.T) {\n\treq := httptest.NewRequest(http.MethodGet, \"/" + table + "\", nil)\n\trec := httptest.NewRecorder()\n\tList" + table + "(rec, req)\n\tif rec.Code != http.StatusOK {\n\t\tt.Fatalf(\"expected 200, got %d\", rec.Code)\n\t}\n}\n");
+             "package handler\n\nimport (\n\t\"net/http\"\n\t\"net/http/httptest\"\n\t\"testing\"\n)\n\nfunc TestList" + tablePascal + "(t *testing.T) {\n\treq := httptest.NewRequest(http.MethodGet, \"/" + table + "\", nil)\n\trec := httptest.NewRecorder()\n\tList" + tablePascal + "(rec, req)\n\tif rec.Code != http.StatusOK {\n\t\tt.Fatalf(\"expected 200, got %d\", rec.Code)\n\t}\n}\n");
     } else if (stack == "rust") {
         std::string rFields;
+        std::string rInit;
         for (const auto& f : fields) {
             rFields += "    pub " + f.name + ": " + rustType(f.type) + ",\n";
+            std::string def = (f.type == "int") ? "0" : (f.type == "float" ? "0.0" : (f.type == "bool" ? "false" : "String::from(\"demo\")"));
+            rInit += "            " + f.name + ": " + def + ",\n";
         }
         putF(files, "src/models/" + entLow + ".rs",
              "#[derive(Debug, Clone, PartialEq)]\npub struct " + entity + " {\n    pub id: i64,\n" + rFields + "}\n");
         putF(files, "src/errors.rs",
              "#[derive(Debug, Clone, PartialEq)]\npub enum AppError {\n    NotFound,\n    Validation(String),\n}\n");
         putF(files, "src/models/" + entLow + "_test.rs",
-             "#[cfg(test)]\nmod tests {\n    #[test]\n    fn " + entLow + "_module_loads() {\n        assert!(true);\n    }\n}\n");
+             "#[cfg(test)]\nmod tests {\n    use super::" + entity + ";\n\n    #[test]\n    fn " + entLow + "_roundtrip_id() {\n        let item = " + entity + " {\n            id: 1,\n" + rInit + "        };\n        assert_eq!(item.id, 1);\n    }\n}\n");
     } else if (stack == "vue") {
         std::string iface;
         for (const auto& f : fields) iface += "  " + f.name + ": " + tsType(f.type) + ";\n";

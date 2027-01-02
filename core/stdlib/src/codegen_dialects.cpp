@@ -64,6 +64,44 @@ std::vector<std::string> codegenLanguages() {
     return out;
 }
 
+bool codegenIsValidIdent(const std::string& name) {
+    if (name.empty()) return false;
+    unsigned char first = static_cast<unsigned char>(name[0]);
+    if (!std::isalpha(first) && first != '_') return false;
+    for (size_t i = 1; i < name.size(); ++i) {
+        unsigned char c = static_cast<unsigned char>(name[i]);
+        if (!std::isalnum(c) && c != '_') return false;
+    }
+    return true;
+}
+
+std::string codegenPluralize(const std::string& entity) {
+    std::string low = toLowerAscii(entity);
+    if (low.empty()) return "items";
+    if (low == "person") return "people";
+    if (low == "child") return "children";
+    if (low == "man") return "men";
+    if (low == "woman") return "women";
+    if (low == "mouse") return "mice";
+    if (low == "goose") return "geese";
+    if (low == "tooth") return "teeth";
+    if (low == "foot") return "feet";
+    if (low == "datum") return "data";
+    if (low == "index") return "indices";
+    auto isVowel = [](char c) {
+        return c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u';
+    };
+    if (low.size() >= 2 && low.back() == 'y' && !isVowel(low[low.size() - 2])) {
+        return low.substr(0, low.size() - 1) + "ies";
+    }
+    if (low.back() == 's' || low.back() == 'x' || low.back() == 'z' ||
+        (low.size() >= 2 && (low.substr(low.size() - 2) == "ch" || low.substr(low.size() - 2) == "sh"))) {
+        if (low.size() >= 2 && low.substr(low.size() - 2) == "es") return low;
+        return low + "es";
+    }
+    return low + "s";
+}
+
 int64_t codegenHasLanguage(const std::string& lang) {
     return findCodegenDialect(lang) != nullptr ? 1 : 0;
 }

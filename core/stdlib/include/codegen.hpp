@@ -104,6 +104,8 @@ struct CodegenTreeResult {
 
 const LanguageDialect* findCodegenDialect(const std::string& lang);
 std::string mapCodegenType(const LanguageDialect& d, const std::string& abstractType);
+std::string codegenPluralize(const std::string& entity);
+bool codegenIsValidIdent(const std::string& name);
 
 std::vector<std::string> codegenLanguages();
 int64_t codegenHasLanguage(const std::string& lang);

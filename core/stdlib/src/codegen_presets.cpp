@@ -27,29 +27,6 @@ std::string toLowerAscii(const std::string& in) {
     return out;
 }
 
-bool isVowelChar(char c) {
-    return c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u';
-}
-
-std::string pluralSlug(const std::string& entity) {
-    std::string low = toLowerAscii(entity);
-    if (low.empty()) return "items";
-    if (low == "person") return "people";
-    if (low == "child") return "children";
-    if (low == "man") return "men";
-    if (low == "woman") return "women";
-    if (low == "index") return "indices";
-    if (low.size() >= 2 && low.back() == 'y' && !isVowelChar(low[low.size() - 2])) {
-        return low.substr(0, low.size() - 1) + "ies";
-    }
-    if (low.back() == 's' || low.back() == 'x' || low.back() == 'z' ||
-        (low.size() >= 2 && (low.substr(low.size() - 2) == "ch" || low.substr(low.size() - 2) == "sh"))) {
-        if (low.size() >= 2 && low.substr(low.size() - 2) == "es") return low;
-        return low + "es";
-    }
-    return low + "s";
-}
-
 void putFile(std::map<std::string, CodegenValue>& m, const std::string& path, const std::string& content) {
     m[path] = CodegenValue::makeStr(content);
 }
@@ -67,9 +44,13 @@ bool codegenProject(const std::string& preset,
     error.clear();
     std::string app = spec.getStr("name", "app");
     std::string entity = spec.getStr("entity", "Item");
+    if (!codegenIsValidIdent(entity)) {
+        error = "Invalid entity identifier: " + entity;
+        return false;
+    }
     std::map<std::string, CodegenValue> files;
 
-    std::string slug = pluralSlug(entity);
+    std::string slug = codegenPluralize(entity);
     std::string entityLower = toLowerAscii(entity);
     if (preset == "laravel-mvp") {
         putFile(files, "app/Models/" + entity + ".php",
