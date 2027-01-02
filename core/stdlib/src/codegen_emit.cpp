@@ -690,7 +690,7 @@ void emitFnImpl(const LanguageDialect& d, const CodegenValue& spec, int depth, s
         return;
     }
     if (id == "c" || id == "cpp") {
-        std::string r = ret.empty() ? "void" : ret;
+        std::string r = (name == "main") ? "int" : (ret.empty() ? "void" : ret);
         out += pad + r + " " + name + "(" + params + ") {\n";
         emitBody(d, body, depth + 1, out, err);
         out += pad + "}\n";
