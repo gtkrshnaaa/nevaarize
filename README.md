@@ -66,7 +66,7 @@ nevaarize docs troubleshooting
 
 # Read a standard library module reference
 nevaarize docs module orchestrator
-nevaarize docs module async
+nevaarize docs module task
 nevaarize docs module http
 
 # Search the embedded manual
@@ -252,29 +252,32 @@ All modules are native C++26 implementations with no external packages. Each mod
 | Module | Import | Highlights |
 |:---|:---|:---|
 | `ai` | `import stdlib ai as nn` | Tensor creation/math, layers, losses, optimizers, training, model save/load, sampling |
-| `async` | `import stdlib async as a` | Task status, `isTask`, awaiting, explicit `free` for fire-and-forget tasks |
 | `baremetal` | `import stdlib baremetal as bm` | Linux x86-64 virtual memory, typed raw regions, CPU affinity, kernel events, and zero-copy I/O |
 | `buffer` | `import stdlib buffer as b` | Mutable byte buffers, capacity reservation, UTF-8 appends, explicit release |
 | `claw` | `import stdlib claw as cw` | HTML parsing, CSS-style selection, CSV/JSON extraction |
+| `codegen` | `import stdlib codegen as cdg` | Polyglot codegen, 6 MVP presets, 6 CRUD stacks, atomic tree writer, safe `inject`, `plan`, `rollback`, `remove`, `ephemeral`, `sweep` (20 languages, 21 methods) |
 | `crypto` | `import stdlib crypto as cr` | Secure random bytes, SHA-256, HMAC-SHA-256, PBKDF2, hex/base64, constant-time equality |
 | `csv` | `import stdlib csv as cv` | RFC 4180 parsing and serialization with quoted multiline fields |
+| `edit` | `import stdlib edit as ed` | Atomic surgical source file editing (18 methods), line ranges, preview, unified diffs, and directory `fsync` |
 | `harness` | `import stdlib harness as h` | Headless JSON line transport, capabilities, logs, metrics, sessions, worker isolation |
 | `http` | `import stdlib http as hm` | Bounded HTTP/1.1 server, routes, lifecycle, stats, keep-alive client with strict framing, JSON helpers |
 | `io` | `import stdlib io as io` | Console output, input, binary-safe file read/write/append/existence |
 | `json` | `import stdlib json as js` | Strict RFC 8259 parsing, deterministic stringify, validation, token/stream scanning, RFC 6901 `PointerGet`, RFC 7396 `MergePatch` |
+| `lock` | `import stdlib lock as lk` | Mutexes, read-write locks, wait groups, semaphores, channels, cancellation tokens, 64-bit atomics |
 | `math` | `import stdlib math as mt` | Elementary, trigonometric, rounding, PRNG, and constants (`PI`, `E`) |
 | `net` | `import stdlib net as nt` | TCP, UDP, Unix domain sockets, bounded timeouts, dependency-free resolver |
 | `orchestrator` | `import stdlib orchestrator as orch` | Supervised process jobs, process-group signals, bounded stdout/stderr streaming, timeouts, cancel tokens, health maps |
 | `regex` | `import stdlib regex as rx` | Bounded byte-oriented matching, full match, find, and replace all with step budgets |
 | `simd` | `import stdlib simd as sm` | CPU feature detection and SIMD-backed vector math helpers |
 | `string` | `import stdlib string as st` | Transform/search/slice, UTF-8 code points, validation, zero-copy views |
-| `sync` | `import stdlib sync as sn` | Mutexes, semaphores, channels, cancellation tokens, 64-bit atomics |
 | `system` | `import stdlib system as sy` | File handles, filesystem operations, env, argv, `runProcess`, signals, explicit exit |
+| `task` | `import stdlib task as tk` | Task status, `isTask`, awaiting, explicit `free` for fire-and-forget tasks |
 | `time` | `import stdlib time as tm` | Monotonic clocks, epoch timestamps, date-time fields, sleep, `strftime` formatting |
+| `websocket` | `import stdlib websocket as ws` | Native RFC 6455 WebSocket client and server |
 
 Global built-ins: `print`, `write`, `len`, `type`, `int`, `float`, `str`, and `Range`.
 
-Production backend primitives include `sync.rwlock*` and `sync.waitGroup*` coordination, RFC 8439 `crypto.ChaCha20Poly1305Encrypt`/`Decrypt` authenticated encryption, SHA-512/HMAC-SHA-512/PBKDF2-SHA-512/HKDF-SHA-256/base64url interoperability helpers, strict RFC 3339 UTC `time.parseIso8601`/`formatIso8601`, and durable `io.WriteFileAtomic` (temp file, `fsync`, atomic rename, parent directory `fsync`).
+Production backend primitives include `lock.rwlock*` and `lock.waitGroup*` coordination, RFC 8439 `crypto.ChaCha20Poly1305Encrypt`/`Decrypt` authenticated encryption, SHA-512/HMAC-SHA-512/PBKDF2-SHA-512/HKDF-SHA-256/base64url interoperability helpers, strict RFC 3339 UTC `time.parseIso8601`/`formatIso8601`, and durable `io.WriteFileAtomic` (temp file, `fsync`, atomic rename, parent directory `fsync`).
 
 ### Capabilities and Resource Policy
 
