@@ -7,6 +7,8 @@
 
 #include "codegen.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <sstream>
 
 namespace nevaarize {
@@ -15,6 +17,48 @@ namespace stdlib {
 namespace {
 
 constexpr int kMaxEmitDepth = 64;
+
+std::string ensureSingleTrailingNewline(std::string s) {
+    while (!s.empty() && s.back() == '\n') s.pop_back();
+    if (!s.empty()) s.push_back('\n');
+    return s;
+}
+
+std::string toSnakeCase(const std::string& input) {
+    if (input.empty()) return input;
+    std::string out;
+    out.reserve(input.size() + 4);
+    for (size_t i = 0; i < input.size(); ++i) {
+        unsigned char c = static_cast<unsigned char>(input[i]);
+        if (std::isupper(c)) {
+            if (i > 0 && input[i - 1] != '_' &&
+                (std::islower(static_cast<unsigned char>(input[i - 1])) ||
+                 std::isdigit(static_cast<unsigned char>(input[i - 1])) ||
+                 (i + 1 < input.size() && std::islower(static_cast<unsigned char>(input[i + 1]))))) {
+                out.push_back('_');
+            }
+            out.push_back(static_cast<char>(std::tolower(c)));
+        } else {
+            out.push_back(static_cast<char>(c));
+        }
+    }
+    return out;
+}
+
+std::string formatIdent(const LanguageDialect& d, const std::string& raw) {
+    std::string id = d.id;
+    if (id == "py" || id == "rust") return toSnakeCase(raw);
+    return raw;
+}
+
+std::string goReceiverName(const std::string& typeName) {
+    for (char c : typeName) {
+        if (std::isalpha(static_cast<unsigned char>(c))) {
+            return std::string(1, static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+        }
+    }
+    return "s";
+}
 
 std::string ind(const LanguageDialect& d, int depth) {
     std::string out;
@@ -84,14 +128,21 @@ void emitHtmlNode(const CodegenValue& node, int depth, std::string& out, std::st
     out += pad + "</" + tag + ">\n";
 }
 
-std::string formatParams(const LanguageDialect& d, const std::vector<CodegenValue>* params) {
-    if (!params || params->empty()) return "";
+std::string formatParams(const LanguageDialect& d, const std::vector<CodegenValue>* params,
+                         const std::string& leadingSelf = "") {
     std::string id = d.id;
     std::string out;
+    if (!leadingSelf.empty()) out += leadingSelf;
+    if (!params || params->empty()) return out;
     for (size_t i = 0; i < params->size(); ++i) {
-        if (i > 0) out += ", ";
         const auto& p = (*params)[i];
-        std::string name = p.getStr("name", "arg" + std::to_string(i));
+        std::string rawName = p.getStr("name", "arg" + std::to_string(i));
+        if (i == 0 && !leadingSelf.empty() &&
+            (rawName == "self" || rawName == "cls" || rawName == "&self" || rawName == "&mut self")) {
+            out.clear();
+        }
+        if (!out.empty()) out += ", ";
+        std::string name = formatIdent(d, rawName);
         std::string rawType = p.getStr("type", "");
         std::string ty = mapCodegenType(d, rawType);
         if (id == "js" || id == "bash" || id == "lua") {
@@ -101,8 +152,12 @@ std::string formatParams(const LanguageDialect& d, const std::vector<CodegenValu
             out += ty.empty() ? pname : (ty + " " + pname);
         } else if (id == "go") {
             out += ty.empty() ? name : (name + " " + ty);
-        } else if (id == "c" || id == "cpp" || id == "java") {
-            std::string fty = ty.empty() ? (id == "java" ? "Object" : "auto") : ty;
+        } else if (id == "cpp") {
+            std::string fty = ty.empty() ? "auto" : ty;
+            if (fty == "std::string") fty = "const std::string&";
+            out += fty + " " + name;
+        } else if (id == "c" || id == "java") {
+            std::string fty = ty.empty() ? (id == "java" ? "Object" : "int") : ty;
             out += fty + " " + name;
         } else {
             // ts, py, rust, zig, nva
@@ -489,18 +544,22 @@ void emitStmt(const LanguageDialect& d, const CodegenValue& st, int depth, std::
         return;
     }
     if (kind == "let") {
-        std::string name = st.getStr("name", "x");
+        std::string name = formatIdent(d, st.getStr("name", "x"));
         std::string val = st.getStr("value", "0");
         std::string ty = mapCodegenType(d, st.getStr("type", ""));
-        if (id == "js") out += pad + "let " + name + " = " + val + ";\n";
-        else if (id == "ts") out += pad + "let " + name + (ty.empty() ? "" : ": " + ty) + " = " + val + ";\n";
-        else if (id == "php") out += pad + "$" + name + " = " + val + ";\n";
-        else if (id == "py") out += pad + name + (ty.empty() ? "" : ": " + ty) + " = " + val + "\n";
+        bool isMut = st.getBool("mut", false);
+        if (id == "js") out += pad + (isMut ? "let " : "const ") + name + " = " + val + ";\n";
+        else if (id == "ts") out += pad + (isMut ? "let " : "const ") + name + (ty.empty() ? "" : ": " + ty) + " = " + val + ";\n";
+        else if (id == "php") {
+            std::string pname = (!name.empty() && name[0] == '$') ? name : ("$" + name);
+            out += pad + pname + " = " + val + ";\n";
+        } else if (id == "py") out += pad + name + (ty.empty() ? "" : ": " + ty) + " = " + val + "\n";
         else if (id == "go") out += pad + name + " := " + val + "\n";
-        else if (id == "rust") out += pad + "let mut " + name + (ty.empty() ? "" : ": " + ty) + " = " + val + ";\n";
-        else if (id == "zig") out += pad + "var " + name + (ty.empty() ? "" : ": " + ty) + " = " + val + ";\n";
+        else if (id == "rust") out += pad + (isMut ? "let mut " : "let ") + name + (ty.empty() ? "" : ": " + ty) + " = " + val + ";\n";
+        else if (id == "zig") out += pad + (isMut ? "var " : "const ") + name + (ty.empty() ? "" : ": " + ty) + " = " + val + ";\n";
         else if (id == "c" || id == "cpp" || id == "java") {
-            std::string fty = ty.empty() ? (id == "java" ? "var" : "auto") : ty;
+            std::string fty = ty.empty() ? (id == "java" ? "var" : (id == "cpp" ? "const auto" : "int")) : ty;
+            if (id == "cpp" && !isMut && fty.rfind("const ", 0) != 0) fty = "const " + fty;
             out += pad + fty + " " + name + " = " + val + ";\n";
         } else if (id == "bash") out += pad + name + "=" + val + "\n";
         else if (id == "lua") out += pad + "local " + name + " = " + val + "\n";
@@ -514,11 +573,19 @@ void emitStmt(const LanguageDialect& d, const CodegenValue& st, int depth, std::
     err = "Unknown codegen statement kind: " + kind;
 }
 
-void emitFnImpl(const LanguageDialect& d, const CodegenValue& spec, int depth, std::string& out, std::string& err, bool isMethod) {
+void emitFnImpl(const LanguageDialect& d, const CodegenValue& spec, int depth, std::string& out, std::string& err,
+                bool isMethod, const std::string& ownerType = "") {
     std::string id = d.id;
     std::string pad = ind(d, depth);
-    std::string name = spec.getStr("name", "run");
-    std::string params = formatParams(d, spec.getArr("params"));
+    std::string name = formatIdent(d, spec.getStr("name", "run"));
+    bool isStatic = spec.getBool("static", false);
+    bool mutSelf = spec.getBool("mutSelf", false);
+    std::string leadingSelf;
+    if (isMethod && !isStatic) {
+        if (id == "py") leadingSelf = "self";
+        else if (id == "rust") leadingSelf = mutSelf ? "&mut self" : "&self";
+    }
+    std::string params = formatParams(d, spec.getArr("params"), leadingSelf);
     std::string ret = mapCodegenType(d, spec.getStr("ret", ""));
     bool isAsync = spec.getBool("async", false);
     bool isExport = spec.getBool("export", false);
@@ -528,11 +595,12 @@ void emitFnImpl(const LanguageDialect& d, const CodegenValue& spec, int depth, s
     if (id == "js" || id == "ts") {
         std::string exp = (!isMethod && isExport) ? "export " : "";
         std::string asy = isAsync ? "async " : "";
+        std::string stKw = (isMethod && isStatic) ? "static " : "";
         std::string retAnn = (id == "ts" && !ret.empty()) ? (": " + ret) : "";
         if (isArrow) {
             out += pad + exp + "const " + name + " = " + asy + "(" + params + ")" + retAnn + " => {\n";
         } else if (isMethod) {
-            out += pad + asy + name + "(" + params + ")" + retAnn + " {\n";
+            out += pad + stKw + asy + name + "(" + params + ")" + retAnn + " {\n";
         } else {
             out += pad + exp + asy + "function " + name + "(" + params + ")" + retAnn + " {\n";
         }
@@ -541,7 +609,7 @@ void emitFnImpl(const LanguageDialect& d, const CodegenValue& spec, int depth, s
         return;
     }
     if (id == "php") {
-        std::string vis = isMethod ? (spec.getStr("visibility", "public") + " ") : "";
+        std::string vis = isMethod ? (spec.getStr("visibility", "public") + (isStatic ? " static " : " ")) : "";
         std::string retAnn = ret.empty() ? "" : (": " + ret);
         std::string openBrace = (isMethod || depth == 0) ? ("\n" + pad + "{\n") : " {\n";
         out += pad + vis + "function " + name + "(" + params + ")" + retAnn + openBrace;
@@ -550,6 +618,7 @@ void emitFnImpl(const LanguageDialect& d, const CodegenValue& spec, int depth, s
         return;
     }
     if (id == "py") {
+        if (isMethod && isStatic) out += pad + "@staticmethod\n";
         std::string asy = isAsync ? "async " : "";
         std::string retAnn = ret.empty() ? "" : (" -> " + ret);
         out += pad + asy + "def " + name + "(" + params + ")" + retAnn + ":\n";
@@ -558,7 +627,12 @@ void emitFnImpl(const LanguageDialect& d, const CodegenValue& spec, int depth, s
     }
     if (id == "go") {
         std::string retAnn = ret.empty() ? "" : (" " + ret);
-        out += pad + "func " + name + "(" + params + ")" + retAnn + " {\n";
+        std::string recv;
+        if (isMethod && !isStatic && !ownerType.empty()) {
+            std::string rn = goReceiverName(ownerType);
+            recv = "(" + rn + " *" + ownerType + ") ";
+        }
+        out += pad + "func " + recv + name + "(" + params + ")" + retAnn + " {\n";
         emitBody(d, body, depth + 1, out, err);
         out += pad + "}\n";
         return;
@@ -629,14 +703,14 @@ void emitClassImpl(const LanguageDialect& d, const CodegenValue& spec, int depth
         if (fields && !fields->empty()) {
             for (const auto& f : *fields) {
                 std::string ft = mapCodegenType(d, f.getStr("type", "any"));
-                out += pad + d.indent + f.getStr("name", "field") + ": " + ft + "\n";
+                out += pad + d.indent + formatIdent(d, f.getStr("name", "field")) + ": " + ft + "\n";
             }
-            out += "\n";
+            if (methods && !methods->empty()) out += "\n";
         }
         if (methods && !methods->empty()) {
             for (size_t i = 0; i < methods->size(); ++i) {
                 if (i > 0) out += "\n";
-                emitFnImpl(d, (*methods)[i], depth + 1, out, err, true);
+                emitFnImpl(d, (*methods)[i], depth + 1, out, err, true, name);
                 if (!err.empty()) return;
             }
         } else if (!fields || fields->empty()) {
@@ -647,15 +721,21 @@ void emitClassImpl(const LanguageDialect& d, const CodegenValue& spec, int depth
     if (id == "go") {
         out += pad + "type " + name + " struct {\n";
         if (fields) {
+            size_t maxLen = 0;
             for (const auto& f : *fields) {
-                out += pad + d.indent + f.getStr("name", "Field") + " " + mapCodegenType(d, f.getStr("type", "any")) + "\n";
+                maxLen = std::max(maxLen, f.getStr("name", "Field").size());
+            }
+            for (const auto& f : *fields) {
+                std::string fn = f.getStr("name", "Field");
+                std::string align(maxLen > fn.size() ? (maxLen - fn.size()) : 0, ' ');
+                out += pad + d.indent + fn + align + " " + mapCodegenType(d, f.getStr("type", "any")) + "\n";
             }
         }
         out += pad + "}\n";
         if (methods) {
             for (const auto& m : *methods) {
                 out += "\n";
-                emitFnImpl(d, m, depth, out, err, false);
+                emitFnImpl(d, m, depth, out, err, true, name);
                 if (!err.empty()) return;
             }
         }
@@ -665,14 +745,15 @@ void emitClassImpl(const LanguageDialect& d, const CodegenValue& spec, int depth
         out += pad + (isExport ? "pub " : "") + "struct " + name + " {\n";
         if (fields) {
             for (const auto& f : *fields) {
-                out += pad + d.indent + "pub " + f.getStr("name", "field") + ": " + mapCodegenType(d, f.getStr("type", "int")) + ",\n";
+                out += pad + d.indent + "pub " + formatIdent(d, f.getStr("name", "field")) + ": " + mapCodegenType(d, f.getStr("type", "int")) + ",\n";
             }
         }
         out += pad + "}\n";
         if (methods && !methods->empty()) {
             out += "\n" + pad + "impl " + name + " {\n";
-            for (const auto& m : *methods) {
-                emitFnImpl(d, m, depth + 1, out, err, true);
+            for (size_t i = 0; i < methods->size(); ++i) {
+                if (i > 0) out += "\n";
+                emitFnImpl(d, (*methods)[i], depth + 1, out, err, true, name);
                 if (!err.empty()) return;
             }
             out += pad + "}\n";
@@ -758,7 +839,7 @@ void emitClassImpl(const LanguageDialect& d, const CodegenValue& spec, int depth
         for (const auto& f : *fields) {
             std::string fn = f.getStr("name", "field");
             std::string ft = mapCodegenType(d, f.getStr("type", "any"));
-            if (id == "php") out += pad + d.indent + "public " + ft + " $" + fn + ";\n";
+            if (id == "php") out += pad + d.indent + "public " + (ft.empty() ? "" : (ft + " ")) + "$" + fn + ";\n";
             else if (id == "ts") out += pad + d.indent + fn + ": " + ft + ";\n";
             else if (id == "js") out += pad + d.indent + fn + ";\n";
             else if (id == "cpp") out += pad + d.indent + ft + " " + fn + ";\n";
@@ -869,26 +950,57 @@ std::string codegenModule(const std::string& lang, const CodegenValue& spec, std
         }
         if (!imps->empty()) out += "\n";
     }
+    std::string bodyOut;
     std::string topSep = (id == "py") ? "\n\n" : "\n";
     if (const auto* classes = spec.getArr("classes")) {
         for (const auto& c : *classes) {
-            emitClassImpl(*d, c, 0, out, error);
+            emitClassImpl(*d, c, 0, bodyOut, error);
             if (!error.empty()) return "";
-            out += topSep;
+            bodyOut += topSep;
         }
     }
     if (const auto* fns = spec.getArr("functions")) {
         for (const auto& f : *fns) {
-            emitFnImpl(*d, f, 0, out, error, false);
+            emitFnImpl(*d, f, 0, bodyOut, error, false);
             if (!error.empty()) return "";
-            out += topSep;
+            bodyOut += topSep;
         }
     }
     if (const auto* body = spec.getArr("body")) {
-        emitBody(*d, body, 0, out, error);
+        emitBody(*d, body, 0, bodyOut, error);
         if (!error.empty()) return "";
     }
-    return out;
+
+    // Auto-inject minimal standard headers for C and C++26 when referenced
+    if (id == "cpp" || id == "c") {
+        std::vector<std::string> autoIncs;
+        auto addInc = [&](const char* inc) {
+            if (out.find(inc) == std::string::npos) autoIncs.emplace_back(inc);
+        };
+        if (bodyOut.find("int64_t") != std::string::npos) {
+            addInc(id == "cpp" ? "#include <cstdint>" : "#include <stdint.h>");
+        }
+        if (bodyOut.find("size_t") != std::string::npos) {
+            addInc(id == "cpp" ? "#include <cstddef>" : "#include <stddef.h>");
+        }
+        if (id == "cpp" && bodyOut.find("std::string") != std::string::npos) {
+            addInc("#include <string>");
+        }
+        if (id == "cpp" && bodyOut.find("std::exception") != std::string::npos) {
+            addInc("#include <exception>");
+        }
+        if (id == "cpp" && bodyOut.find("std::vector") != std::string::npos) {
+            addInc("#include <vector>");
+        }
+        if (!autoIncs.empty()) {
+            std::sort(autoIncs.begin(), autoIncs.end());
+            for (const auto& inc : autoIncs) out += inc + "\n";
+            out += "\n";
+        }
+    }
+
+    out += bodyOut;
+    return ensureSingleTrailingNewline(out);
 }
 
 } // namespace stdlib

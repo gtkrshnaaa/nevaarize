@@ -86,9 +86,13 @@ function main(): void {
     c06 = hasSub(phpMod, "declare(strict_types=1);") && hasSub(phpMod, "class UserService\n{") && hasSub(phpMod, "public function greet(string $target): string\n    {") && hasSub(phpMod, "public string $name;")
     assertTrue("t06PhpPsr12", c06)
 
-    // 7. Python PEP 8: 2 blank lines, type hints, pass on empty body, match/case
+    // 7. Python PEP 8: 2 blank lines, type hints, self on methods, snake_case, pass on empty body, match/case
     pyMod = cdg.module("py", {
-        "classes": [{"name": "Empty", "fields": [], "methods": []}],
+        "classes": [{
+            "name": "UserProfile",
+            "fields": [{"name": "userName", "type": "string"}],
+            "methods": [{"name": "getName", "ret": "string", "body": [{"kind": "return", "value": "self.user_name"}]}]
+        }],
         "functions": [{
             "name": "route",
             "params": [{"name": "cmd", "type": "string"}],
@@ -101,40 +105,47 @@ function main(): void {
             }]
         }]
     })
-    c07 = hasSub(pyMod, "class Empty:\n    pass\n\n\ndef route(cmd: str) -> int:") && hasSub(pyMod, "match cmd:")
+    c07 = hasSub(pyMod, "user_name: str") && hasSub(pyMod, "def get_name(self) -> str:") && hasSub(pyMod, "\n\n\ndef route(cmd: str) -> int:") && hasSub(pyMod, "match cmd:")
     assertTrue("t07PyPep8", c07)
 
-    // 8. Go gofmt: package, tabs, no parens on if, no break in switch
+    // 8. Go gofmt: package, tabs, aligned struct fields, method receiver, no parens on if
     goMod = cdg.module("go", {
         "package": "worker",
-        "functions": [{
-            "name": "Check",
-            "params": [{"name": "n", "type": "int"}],
-            "ret": "bool",
-            "body": [{
-                "kind": "if",
-                "cond": "n > 0",
-                "then": [{"kind": "return", "value": "true"}],
-                "else": [{"kind": "return", "value": "false"}]
+        "classes": [{
+            "name": "Job",
+            "fields": [{"name": "id", "type": "int"}, {"name": "title", "type": "string"}],
+            "methods": [{
+                "name": "Check",
+                "params": [{"name": "n", "type": "int"}],
+                "ret": "bool",
+                "body": [{
+                    "kind": "if",
+                    "cond": "n > 0",
+                    "then": [{"kind": "return", "value": "true"}],
+                    "else": [{"kind": "return", "value": "false"}]
+                }]
             }]
         }]
     })
-    c08 = hasSub(goMod, "package worker") && hasSub(goMod, "if n > 0 {") && hasSub(goMod, "\t\treturn true")
+    c08 = hasSub(goMod, "package worker") && hasSub(goMod, "id    int") && hasSub(goMod, "func (j *Job) Check(n int) bool {") && hasSub(goMod, "if n > 0 {") && hasSub(goMod, "\t\treturn true")
     assertTrue("t08GoGofmt", c08)
 
-    // 9. Rust rustfmt: pub struct + impl + typed return
+    // 9. Rust rustfmt: pub struct + snake_case + impl + &self + immutable let
     rsCls = cdg.class("rust", {
         "name": "Task",
         "export": true,
-        "fields": [{"name": "id", "type": "int"}, {"name": "title", "type": "string"}],
+        "fields": [{"name": "id", "type": "int"}, {"name": "taskTitle", "type": "string"}],
         "methods": [{
             "name": "isReady",
             "export": true,
             "ret": "bool",
-            "body": [{"kind": "return", "value": "true"}]
+            "body": [
+                {"kind": "let", "name": "okFlag", "type": "bool", "value": "true"},
+                {"kind": "return", "value": "ok_flag"}
+            ]
         }]
     })
-    c09 = hasSub(rsCls, "pub struct Task {") && hasSub(rsCls, "pub id: i64,") && hasSub(rsCls, "pub title: String,") && hasSub(rsCls, "impl Task {") && hasSub(rsCls, "pub fn isReady() -> bool {")
+    c09 = hasSub(rsCls, "pub struct Task {") && hasSub(rsCls, "pub task_title: String,") && hasSub(rsCls, "impl Task {") && hasSub(rsCls, "pub fn is_ready(&self) -> bool {") && hasSub(rsCls, "let ok_flag: bool = true;")
     assertTrue("t09RustIdiomatic", c09)
 
     // 10. C clean code: typedef struct, int64_t, const char*
@@ -145,13 +156,25 @@ function main(): void {
     c10 = hasSub(cCls, "typedef struct {") && hasSub(cCls, "int64_t id;") && hasSub(cCls, "const char* label;") && hasSub(cCls, "} Record;")
     assertTrue("t10CTypedefStruct", c10)
 
-    // 11. C++26 clean code: class, const auto&, std::exception
+    // 11. C++26 clean code: auto includes, const std::string&, const auto&, std::exception
+    cppMod = cdg.module("cpp", {
+        "classes": [{
+            "name": "Greeter",
+            "fields": [{"name": "id", "type": "int"}],
+            "methods": [{
+                "name": "say",
+                "params": [{"name": "name", "type": "string"}],
+                "ret": "string",
+                "body": [{"kind": "return", "value": "name"}]
+            }]
+        }]
+    })
     cppTry = cdg.tryCatch("cpp", {
         "catchVar": "ex",
         "body": [{"kind": "loop", "mode": "foreach", "item": "x", "iter": "items", "body": [{"kind": "raw", "code": "process(x);"}]}],
         "catch": [{"kind": "raw", "code": "return 1;"}]
     })
-    c11 = hasSub(cppTry, "for (const auto& x : items) {") && hasSub(cppTry, "catch (const std::exception& ex) {")
+    c11 = hasSub(cppMod, "#include <cstdint>") && hasSub(cppMod, "#include <string>") && hasSub(cppMod, "const std::string& name") && hasSub(cppTry, "for (const auto& x : items) {") && hasSub(cppTry, "catch (const std::exception& ex) {")
     assertTrue("t11CppCleanTryLoop", c11)
 
     // 12. Zig clean code: pub const struct, []const u8, |item| loop
@@ -244,9 +267,9 @@ function main(): void {
     rustM = cdg.project("rust-cli", {"name": "tool"})
     cppM = cdg.project("cpp-app", {"name": "engine"})
     nvaM = cdg.project("nva-cli", {"name": "cli"})
-    c18a = hasSub(laravelM["routes/api.php"], "declare(strict_types=1);") && hasSub(nextM["src/app/layout.tsx"], "export default function RootLayout")
-    c18b = hasSub(goM["cmd/server/main.go"], "log.Fatal(") && hasSub(rustM["src/lib.rs"], "pub fn greeting()")
-    c18c = hasSub(cppM["Makefile"], "-std=c++26") && hasSub(nvaM["main.nva"], "function main(): void")
+    c18a = hasSub(laravelM["routes/api.php"], "Route::get('/products'") && hasSub(nextM["tsconfig.json"], "\"strict\": true") && hasSub(nextM["src/app/layout.tsx"], "ReactElement")
+    c18b = hasSub(goM["internal/model/task.go"], "type Task struct") && hasSub(goM["cmd/server/main.go"], "log.Fatal(") && hasSub(rustM["src/lib.rs"], "#[cfg(test)]")
+    c18c = hasSub(cppM["include/app.hpp"], "constexpr std::string_view") && hasSub(nvaM["main.nva"], "function main(): void")
     assertTrue("t18AllSixPresets", c18a && c18b && c18c)
 
     // 19. cdg.tree dryRun, real write, overwrite:false skip

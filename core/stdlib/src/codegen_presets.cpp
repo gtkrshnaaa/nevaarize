@@ -9,6 +9,7 @@
 #include "stdio_io.hpp"
 #include "harness.hpp"
 
+#include <cctype>
 #include <filesystem>
 
 namespace fs = std::filesystem;
@@ -17,6 +18,22 @@ namespace nevaarize {
 namespace stdlib {
 
 namespace {
+
+std::string toLowerAscii(const std::string& in) {
+    std::string out = in;
+    for (char& c : out) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return out;
+}
+
+std::string pluralSlug(const std::string& entity) {
+    std::string low = toLowerAscii(entity);
+    if (low.empty()) return "items";
+    if (low.back() == 's') return low;
+    if (low.back() == 'y' && low.size() > 1) return low.substr(0, low.size() - 1) + "ies";
+    return low + "s";
+}
 
 bool isSafeRelativePath(const std::string& rel) {
     if (rel.empty()) return false;
@@ -52,6 +69,8 @@ bool codegenProject(const std::string& preset,
     std::string entity = spec.getStr("entity", "Item");
     std::map<std::string, CodegenValue> files;
 
+    std::string slug = pluralSlug(entity);
+    std::string entityLower = toLowerAscii(entity);
     if (preset == "laravel-mvp") {
         putFile(files, "app/Models/" + entity + ".php",
                 "<?php\n\ndeclare(strict_types=1);\n\nnamespace App\\Models;\n\nuse Illuminate\\Database\\Eloquent\\Model;\n\nclass " + entity + " extends Model\n{\n    protected $fillable = ['name'];\n}\n");
@@ -60,34 +79,36 @@ bool codegenProject(const std::string& preset,
         putFile(files, "app/Services/" + entity + "Service.php",
                 "<?php\n\ndeclare(strict_types=1);\n\nnamespace App\\Services;\n\nclass " + entity + "Service\n{\n    public function health(): string\n    {\n        return 'ok';\n    }\n}\n");
         putFile(files, "routes/api.php",
-                "<?php\n\ndeclare(strict_types=1);\n\nuse App\\Http\\Controllers\\" + entity + "Controller;\nuse Illuminate\\Support\\Facades\\Route;\n\nRoute::get('/health', fn () => response()->json(['status' => 'ok']));\nRoute::get('/items', [" + entity + "Controller::class, 'index']);\n");
+                "<?php\n\ndeclare(strict_types=1);\n\nuse App\\Http\\Controllers\\" + entity + "Controller;\nuse Illuminate\\Support\\Facades\\Route;\n\nRoute::get('/health', fn () => response()->json(['status' => 'ok']));\nRoute::get('/" + slug + "', [" + entity + "Controller::class, 'index']);\n");
     } else if (preset == "nextjs-mvp") {
         putFile(files, "package.json",
                 "{\n  \"name\": \"" + app + "\",\n  \"private\": true,\n  \"scripts\": {\n    \"dev\": \"next dev\",\n    \"build\": \"next build\"\n  }\n}\n");
+        putFile(files, "tsconfig.json",
+                "{\n  \"compilerOptions\": {\n    \"strict\": true,\n    \"noEmit\": true,\n    \"jsx\": \"preserve\",\n    \"moduleResolution\": \"bundler\"\n  },\n  \"include\": [\"src/**/*.ts\", \"src/**/*.tsx\"]\n}\n");
         putFile(files, "src/app/layout.tsx",
-                "import type { ReactNode } from 'react';\n\nexport default function RootLayout({ children }: { children: ReactNode }) {\n  return (\n    <html lang=\"en\">\n      <body>{children}</body>\n    </html>\n  );\n}\n");
+                "import type { ReactElement, ReactNode } from 'react';\n\nexport default function RootLayout({ children }: { children: ReactNode }): ReactElement {\n  return (\n    <html lang=\"en\">\n      <body>{children}</body>\n    </html>\n  );\n}\n");
         putFile(files, "src/app/page.tsx",
-                "export default function HomePage() {\n  return (\n    <main>\n      <h1>" + app + "</h1>\n    </main>\n  );\n}\n");
+                "import type { ReactElement } from 'react';\n\nexport default function HomePage(): ReactElement {\n  return (\n    <main>\n      <h1>" + app + "</h1>\n    </main>\n  );\n}\n");
         putFile(files, "src/app/api/health/route.ts",
-                "export async function GET() {\n  return Response.json({ status: 'ok', app: '" + app + "' });\n}\n");
+                "export async function GET(): Promise<Response> {\n  return Response.json({ status: 'ok', app: '" + app + "' });\n}\n");
     } else if (preset == "go-api") {
         putFile(files, "go.mod", "module " + app + "\n\ngo 1.23\n");
         putFile(files, "cmd/server/main.go",
                 "package main\n\nimport (\n\t\"fmt\"\n\t\"log\"\n\t\"net/http\"\n)\n\nfunc main() {\n\thttp.HandleFunc(\"/health\", func(w http.ResponseWriter, r *http.Request) {\n\t\tfmt.Fprintln(w, \"ok\")\n\t})\n\tlog.Fatal(http.ListenAndServe(\":8080\", nil))\n}\n");
-        putFile(files, "internal/model/item.go",
+        putFile(files, "internal/model/" + entityLower + ".go",
                 "package model\n\ntype " + entity + " struct {\n\tID   int64  `json:\"id\"`\n\tName string `json:\"name\"`\n}\n");
     } else if (preset == "rust-cli") {
         putFile(files, "Cargo.toml",
                 "[package]\nname = \"" + app + "\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
         putFile(files, "src/lib.rs",
-                "pub fn greeting() -> &'static str {\n    \"ok\"\n}\n");
+                "/// Returns a health status string.\npub fn greeting() -> &'static str {\n    \"ok\"\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    #[test]\n    fn greeting_is_ok() {\n        assert_eq!(greeting(), \"ok\");\n    }\n}\n");
         putFile(files, "src/main.rs",
                 "fn main() {\n    println!(\"{}\", " + app + "::greeting());\n}\n");
     } else if (preset == "cpp-app") {
         putFile(files, "Makefile",
                 "CXX ?= clang++\nCXXFLAGS := -std=c++26 -Wall -Wextra -Wpedantic -O2\n\napp: src/main.cpp\n\t$(CXX) $(CXXFLAGS) -Iinclude src/main.cpp -o app\n");
         putFile(files, "include/app.hpp",
-                "#pragma once\n\ninline const char* appName() { return \"" + app + "\"; }\n");
+                "#pragma once\n\n#include <string_view>\n\nconstexpr std::string_view appName() noexcept {\n    return \"" + app + "\";\n}\n");
         putFile(files, "src/main.cpp",
                 "#include <iostream>\n#include \"app.hpp\"\n\nint main() {\n    std::cout << appName() << '\\n';\n    return 0;\n}\n");
     } else if (preset == "nva-cli") {
