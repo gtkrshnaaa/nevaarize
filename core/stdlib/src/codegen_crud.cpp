@@ -164,18 +164,22 @@ bool codegenCrud(const std::string& stackRaw,
             const auto& f = fields[i];
             if (i > 0) fillable += ", ";
             fillable += "'" + f.name + "'";
-            if (f.type == "bool") casts += "        '" + f.name + "' => 'boolean',\n";
-            else if (f.type == "int") casts += "        '" + f.name + "' => 'integer',\n";
+            if (f.type == "bool") casts += "            '" + f.name + "' => 'boolean',\n";
+            else if (f.type == "int") casts += "            '" + f.name + "' => 'integer',\n";
+            else if (f.type == "float") casts += "            '" + f.name + "' => 'float',\n";
             migCols += "            " + phpMigCol(f) + "\n";
             rules += "            " + phpRule(f) + "\n";
             bladeTh += "      <th>" + pascalCase(f.name) + "</th>\n";
             bladeTd += "      <td>{{ $" + entLow + "->" + f.name + " }}</td>\n";
             std::string itype = (f.type == "int" || f.type == "float") ? "number" : (f.type == "bool" ? "checkbox" : "text");
+            std::string stepAttr = (f.type == "float") ? " step=\"any\"" : "";
             bladeInputs += "    <label for=\"" + f.name + "\">" + pascalCase(f.name) + "</label>\n"
-                           "    <input id=\"" + f.name + "\" name=\"" + f.name + "\" type=\"" + itype + "\">\n";
+                           "    <input id=\"" + f.name + "\" name=\"" + f.name + "\" type=\"" + itype + "\"" + stepAttr + ">\n";
         }
+        std::string castsMethod = casts.empty() ? "" :
+            ("\n    protected function casts(): array\n    {\n        return [\n" + casts + "        ];\n    }\n");
         putF(files, "app/Models/" + entity + ".php",
-             "<?php\n\ndeclare(strict_types=1);\n\nnamespace App\\Models;\n\nuse Illuminate\\Database\\Eloquent\\Model;\n\nclass " + entity + " extends Model\n{\n    protected $fillable = [" + fillable + "];\n\n    protected function casts(): array\n    {\n        return [\n" + casts + "        ];\n    }\n}\n");
+             "<?php\n\ndeclare(strict_types=1);\n\nnamespace App\\Models;\n\nuse Illuminate\\Database\\Eloquent\\Model;\n\nclass " + entity + " extends Model\n{\n    protected $fillable = [" + fillable + "];\n" + castsMethod + "}\n");
         putF(files, "database/migrations/" + migTs + "_create_" + table + "_table.php",
              "<?php\n\ndeclare(strict_types=1);\n\nuse Illuminate\\Database\\Migrations\\Migration;\nuse Illuminate\\Database\\Schema\\Blueprint;\nuse Illuminate\\Support\\Facades\\Schema;\n\nreturn new class extends Migration\n{\n    public function up(): void\n    {\n        Schema::create('" + table + "', function (Blueprint $table): void {\n            $table->id();\n" + migCols + "            $table->timestamps();\n        });\n    }\n\n    public function down(): void\n    {\n        Schema::dropIfExists('" + table + "');\n    }\n};\n");
         putF(files, "app/Http/Requests/Store" + entity + "Request.php",
