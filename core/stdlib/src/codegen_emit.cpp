@@ -422,18 +422,24 @@ void emitMatchNode(const LanguageDialect& d, const CodegenValue& spec, int depth
         return;
     }
     // js, ts, php, go, c, cpp, java
+    auto endsWithReturn = [](const std::vector<CodegenValue>* b) -> bool {
+        if (!b || b->empty()) return false;
+        const auto& last = b->back();
+        return last.kind == CodegenValKind::MAP && last.getStr("kind", "") == "return";
+    };
     out += pad + "switch (" + expr + ") {\n";
     if (cases) {
         for (const auto& c : *cases) {
+            const auto* cb = c.getArr("body");
             out += pad + d.indent + "case " + c.getStr("when", "0") + ":\n";
-            emitBody(d, c.getArr("body"), depth + 2, out, err);
-            if (id != "go") out += pad + d.indent + d.indent + "break;\n";
+            emitBody(d, cb, depth + 2, out, err);
+            if (id != "go" && !endsWithReturn(cb)) out += pad + d.indent + d.indent + "break;\n";
         }
     }
     if (defBody && !defBody->empty()) {
         out += pad + d.indent + "default:\n";
         emitBody(d, defBody, depth + 2, out, err);
-        if (id != "go") out += pad + d.indent + d.indent + "break;\n";
+        if (id != "go" && !endsWithReturn(defBody)) out += pad + d.indent + d.indent + "break;\n";
     }
     out += pad + "}\n";
 }

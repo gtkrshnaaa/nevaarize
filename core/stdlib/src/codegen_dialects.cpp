@@ -164,7 +164,7 @@ std::string mapCodegenType(const LanguageDialect& d, const std::string& abstract
         if (id == "rust") return "i64";
         if (id == "c" || id == "cpp") return "int64_t";
         if (id == "zig") return "i64";
-        if (id == "java") return "long";
+        if (id == "java") return "int";
         return "int";
     }
     if (low == "float") {
