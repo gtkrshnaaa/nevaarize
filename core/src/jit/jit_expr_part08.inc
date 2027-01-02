@@ -563,6 +563,10 @@
                             if (lowerName == "remove") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_remove), 3, 6);
                             if (lowerName == "ephemeral") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_ephemeral), 4, 6);
                             if (lowerName == "sweep") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_sweep), 3, 6);
+                            if (lowerName == "plan") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_plan), 3, 6);
+                            if (lowerName == "rollback") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_rollback), 3, 6);
+                            if (lowerName == "inject") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_inject), 3, 6);
+                            if (lowerName == "crud") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_crud), 4, 6);
                             throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'codegen'");
                         }
 

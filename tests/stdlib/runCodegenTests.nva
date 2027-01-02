@@ -394,11 +394,137 @@ function main(): void {
     cdg.remove(rmRoot, ["fresh.txt", "keep.txt"], {"dryRun": false})
     assertTrue("t30SweepByTimestamp", c30)
 
+    // 31. cdg.plan classifies creates, unchanged, skips, updates with unified diff
+    plRoot = "/tmp/nvaCodegenPlan"
+    cdg.tree(plRoot, {"same.txt": "ok\n", "edit.txt": "old\n"}, {"overwrite": true})
+    pl1 = cdg.plan(plRoot, {"new.txt": "hi\n", "same.txt": "ok\n", "edit.txt": "new\n"}, {"overwrite": false})
+    pl2 = cdg.plan(plRoot, {"edit.txt": "new\n"}, {"overwrite": true})
+    c31 = pl1["ok"] == true && len(pl1["creates"]) == 1 && len(pl1["unchanged"]) == 1 && len(pl1["skips"]) == 1 && pl2["ok"] == true && len(pl2["updates"]) == 1 && hasSub(pl2["diffs"]["edit.txt"], "-old") && hasSub(pl2["diffs"]["edit.txt"], "+new")
+    assertTrue("t31PlanDiffClassification", c31)
+
+    // 32. cdg.rollback keeps modified files unless force: true
+    cdg.tree(plRoot, {"rb1.txt": "orig\n", "rb2.txt": "orig\n"}, {"overwrite": true})
+    io.WriteFileAtomic(plRoot + "/rb2.txt", "modified\n")
+    rbSafe = cdg.rollback(plRoot, {"rb1.txt": "orig\n", "rb2.txt": "orig\n"}, {"force": false})
+    rbForce = cdg.rollback(plRoot, {"rb2.txt": "orig\n"}, {"force": true})
+    c32 = rbSafe["ok"] == true && len(rbSafe["removed"]) == 1 && len(rbSafe["kept"]) == 1 && rbForce["ok"] == true && io.FileExists(plRoot + "/rb2.txt") == 0
+    assertTrue("t32RollbackContentGuard", c32)
+
+    // 33. cdg.inject mode 'import' deduplicates idempotently
+    injFile = plRoot + "/inj.php"
+    io.WriteFileAtomic(injFile, "<?php\n\ndeclare(strict_types=1);\n\nuse App\\Models\\User;\n\nclass Demo {}\n")
+    in1 = cdg.inject(injFile, {"mode": "import", "code": "use App\\Models\\Order;"}, {"dryRun": false})
+    in2 = cdg.inject(injFile, {"mode": "import", "code": "use App\\Models\\Order;"}, {"dryRun": false})
+    c33 = in1["ok"] == true && in1["changed"] == true && hasSub(in1["diff"], "+use App\\Models\\Order;") && in2["ok"] == true && in2["changed"] == false
+    assertTrue("t33InjectImportIdempotent", c33)
+
+    // 34. cdg.inject mode 'member' injects inside class before closing brace
+    injCls = plRoot + "/Svc.ts"
+    io.WriteFileAtomic(injCls, "export class Svc {\n  id: number;\n}\n")
+    inM = cdg.inject(injCls, {"mode": "member", "target": "Svc", "code": "  ping(): string { return 'ok'; }"}, {"dryRun": false})
+    c34 = inM["ok"] == true && inM["changed"] == true && hasSub(inM["diff"], "+  ping(): string")
+    assertTrue("t34InjectMemberClass", c34)
+
+    // 35. cdg.inject mode 'afterMarker' and dryRun safety
+    injMk = plRoot + "/routes.php"
+    io.WriteFileAtomic(injMk, "<?php\n// ROUTES\nRoute::get('/a', fn () => 'a');\n")
+    inMkDry = cdg.inject(injMk, {"mode": "afterMarker", "marker": "// ROUTES", "code": "Route::get('/b', fn () => 'b');"}, {"dryRun": true})
+    c35 = inMkDry["ok"] == true && inMkDry["changed"] == true && inMkDry["dryRun"] == true && hasSub(inMkDry["diff"], "+Route::get('/b'")
+    assertTrue("t35InjectAfterMarkerDry", c35)
+
+    // 36. cdg.inject mode 'route' appends route idempotently
+    inRt = cdg.inject(injMk, {"mode": "route", "code": "Route::get('/c', fn () => 'c');"}, {"dryRun": false})
+    inRtDup = cdg.inject(injMk, {"mode": "route", "code": "Route::get('/c', fn () => 'c');"}, {"dryRun": false})
+    c36 = inRt["ok"] == true && inRt["changed"] == true && inRtDup["ok"] == true && inRtDup["changed"] == false
+    assertTrue("t36InjectRouteIdempotent", c36)
+
+    // Cleanup plan/inject temp files
+    cdg.remove(plRoot, ["same.txt", "edit.txt", "inj.php", "Svc.ts", "routes.php"], {"dryRun": false})
+
+    // 37. cdg.crud laravel full-stack slice + <= 5% compression ratio
+    crudCall = "cdg.crud(\"laravel\", \"Product\", \"name:string,price:int,active:bool\")"
+    lCrud = cdg.crud("laravel", "Product", "name:string,price:int,active:bool", {})
+    lBytes = 0
+    lFiles = 0
+    for (k in lCrud) { lBytes += len(lCrud[k]); lFiles += 1 }
+    c37 = lFiles == 10 && (len(crudCall) * 100) / lBytes <= 5 && hasSub(lCrud["app/Http/Controllers/ProductController.php"], "StoreProductRequest") && hasSub(lCrud["resources/views/products/index.blade.php"], "@foreach")
+    assertTrue("t37CrudLaravelFullSlice", c37)
+
+    // 38. cdg.crud nextjs full-stack slice
+    nCrud = cdg.crud("nextjs", "Order", "title:string,total:int", {})
+    c38 = len(nCrud["src/types/order.ts"]) > 0 && hasSub(nCrud["src/app/api/orders/route.ts"], "export async function POST") && hasSub(nCrud["src/app/orders/page.tsx"], "OrderForm")
+    assertTrue("t38CrudNextjsSlice", c38)
+
+    // 39. cdg.crud go, rust, vue, svelte slices
+    gCrud = cdg.crud("go", "Task", "title:string,done:bool", {})
+    rCrud = cdg.crud("rust", "Item", "name:string,qty:int", {})
+    vCrud = cdg.crud("vue", "Note", "body:string", {})
+    sCrud = cdg.crud("svelte", "Tag", "label:string", {})
+    c39 = hasSub(gCrud["internal/handler/task_handler_test.go"], "httptest") && hasSub(rCrud["src/models/item.rs"], "#[derive(Debug") && hasSub(vCrud["src/components/NoteCrud.vue"], "<script setup lang=\"ts\">") && hasSub(sCrud["src/lib/components/TagCrud.svelte"], "$props()")
+    assertTrue("t39CrudGoRustVueSvelte", c39)
+
+    // 40. Idiomatic Go tryCatch lowers to if err != nil + defer
+    goTry = cdg.tryCatch("go", {
+        "catchVar": "err",
+        "body": [{"kind": "raw", "code": "err := work()"}],
+        "catch": [{"kind": "raw", "code": "return err"}],
+        "finally": [{"kind": "raw", "code": "cleanup()"}]
+    })
+    assertTrue("t40GoIdiomaticTry", hasSub(goTry, "if err != nil {") && hasSub(goTry, "defer func() {"))
+
+    // 41. Idiomatic Rust tryCatch lowers to Result closure + if let Err
+    rsTry = cdg.tryCatch("rust", {
+        "catchVar": "e",
+        "body": [{"kind": "raw", "code": "step()?;"}],
+        "catch": [{"kind": "raw", "code": "eprintln!(\"{}\", e);"}]
+    })
+    assertTrue("t41RustIdiomaticTry", hasSub(rsTry, "Result<(), String>") && hasSub(rsTry, "if let Err(e) = _res {"))
+
+    // 42. Idiomatic Zig tryCatch lowers to catch |err|
+    zigTry = cdg.tryCatch("zig", {
+        "catchVar": "err",
+        "body": [{"kind": "raw", "code": "try step();"}],
+        "catch": [{"kind": "raw", "code": "return err;"}]
+    })
+    assertTrue("t42ZigIdiomaticTry", hasSub(zigTry, "} catch |err| {"))
+
+    // 43. C-style for loop ('cfor') across C++ and Go
+    cppCfor = cdg.loop("cpp", {"mode": "cfor", "init": "int i = 0", "cond": "i < 10", "step": "++i", "body": [{"kind": "raw", "code": "sum += i;"}]})
+    goCfor = cdg.loop("go", {"mode": "cfor", "init": "i := 0", "cond": "i < 10", "step": "i++", "body": [{"kind": "raw", "code": "sum += i"}]})
+    assertTrue("t43CforLoop", hasSub(cppCfor, "for (int i = 0; i < 10; ++i) {") && hasSub(goCfor, "for i := 0; i < 10; i++ {"))
+
+    // 44. Generics, extends, implements, annotations, field visibility
+    tsGen = cdg.class("ts", {
+        "name": "Repo",
+        "generics": "T",
+        "extends": "BaseRepo",
+        "implements": "Readable",
+        "fields": [{"name": "items", "type": "any", "visibility": "private", "readonly": true}]
+    })
+    cppGen = cdg.class("cpp", {
+        "name": "Box",
+        "generics": "typename T",
+        "fields": [{"name": "value", "type": "T"}]
+    })
+    rsAnn = cdg.class("rust", {
+        "name": "Point",
+        "annotations": ["#[derive(Debug, Clone)]"],
+        "fields": [{"name": "x", "type": "int"}]
+    })
+    c44 = hasSub(tsGen, "export class Repo<T> extends BaseRepo implements Readable {") && hasSub(tsGen, "private readonly items: any;") && hasSub(cppGen, "template <typename T>") && hasSub(rsAnn, "#[derive(Debug, Clone)]")
+    assertTrue("t44GenericsAnnotationsVis", c44)
+
+    // 45. Symlink/path validation rejects escape attempts cleanly
+    badPlan = cdg.plan("/tmp", {"../escape.txt": "bad"}, {})
+    badRb = cdg.rollback("/tmp", ["../escape.txt"], {})
+    c45 = badPlan["ok"] == false && badRb["ok"] == false && hasSub(badPlan["error"], "Unsafe path")
+    assertTrue("t45PlanRollbackFailClosed", c45)
+
     print("SUMMARY:", passed, "passed,", failed, "failed")
     if (failed > 0) {
         print("CODEGEN_TEST_FAILED")
     } else {
-        print("CODEGEN_30_OF_30_OK")
+        print("CODEGEN_45_OF_45_OK")
     }
 }
 

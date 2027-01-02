@@ -1236,6 +1236,10 @@ extern "C" void* jit_codegen_tree(const char* rootDir, void* manifestPtr, void* 
 extern "C" void* jit_codegen_remove(const char* rootDir, void* targetsPtr, void* optsPtr);
 extern "C" void* jit_codegen_ephemeral(const char* rootDir, void* manifestPtr, int64_t ttlMs, void* optsPtr);
 extern "C" void* jit_codegen_sweep(const char* rootDir, void* ledgerPtr, void* optsPtr);
+extern "C" void* jit_codegen_plan(const char* rootDir, void* manifestPtr, void* optsPtr);
+extern "C" void* jit_codegen_rollback(const char* rootDir, void* ledgerPtr, void* optsPtr);
+extern "C" void* jit_codegen_inject(const char* path, void* specPtr, void* optsPtr);
+extern "C" void* jit_codegen_crud(const char* stack, const char* entity, const char* fields, void* optsPtr);
 
 extern "C" [[noreturn]] void jit_throw_arithmetic_error(int64_t isOverflow);
 

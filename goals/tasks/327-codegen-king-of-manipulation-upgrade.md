@@ -1,7 +1,7 @@
 # Task 327 - Upgrade `stdlib codegen` to Full Structural Manipulation Suite
 
 - **ID**: `327`
-- **Status**: `in_progress`
+- **Status**: `done`
 - **Goal**: `G019` (no new goal created; continuing directly under G019)
 - **Branch**: `devv`
 
@@ -21,19 +21,19 @@ Address every weakness surfaced in the self-audit of `stdlib codegen` and elevat
 ## Execution Phases
 
 ### Phase 1 - Safety, Diff Preview & Undo Ledger
-- [ ] Add canonical path/symlink boundary check helper shared across `codegen_presets.cpp` and `codegen_lifecycle.cpp`.
-- [ ] Implement `cdg.plan(rootDir, manifest [, opts])` returning `{ok, creates, updates, skips, unchanged, diffs, error}` using existing diff logic.
-- [ ] Implement `cdg.rollback(rootDir, ledger [, opts])` to safely undo files created by a batch (with `dryRun` and `force` flags).
-- [ ] Wire into JIT, `--eval-oracle`, `grammar_registry.cpp`, and `docs/stdlib/codegen.md`.
+- [x] Add canonical path/symlink boundary check helper shared across `codegen_presets.cpp` and `codegen_lifecycle.cpp`.
+- [x] Implement `cdg.plan(rootDir, manifest [, opts])` returning `{ok, creates, updates, skips, unchanged, diffs, error}` using existing diff logic.
+- [x] Implement `cdg.rollback(rootDir, ledger [, opts])` to safely undo files created by a batch (with `dryRun` and `force` flags).
+- [x] Wire into JIT, `--eval-oracle`, `grammar_registry.cpp`, and `docs/stdlib/codegen.md`.
 
 ### Phase 2 - Sub-File Structural Mutation (`cdg.inject`)
-- [ ] Add `core/stdlib/src/codegen_inject.cpp` reusing `edit` atomic write + CRLF/LF + unified diff helpers.
-- [ ] Support idempotent modes: `import`, `route`, `member` (insert inside class/struct/impl before closing brace), `afterMarker`, `beforeMarker`.
-- [ ] Require `CAP_FS_WRITE` unless `dryRun: true`; never duplicate existing lines/imports/routes.
+- [x] Add `core/stdlib/src/codegen_inject.cpp` reusing `edit` atomic write + CRLF/LF + unified diff helpers.
+- [x] Support idempotent modes: `import`, `route`, `member` (insert inside class/struct/impl before closing brace), `afterMarker`, `beforeMarker`.
+- [x] Require `CAP_FS_WRITE` unless `dryRun: true`; never duplicate existing lines/imports/routes.
 
 ### Phase 3 - High-Leverage Domain Builder (`cdg.crud`) & Compact Shorthand
-- [ ] Add `core/stdlib/src/codegen_crud.cpp` with compact field parser (`"name:string,price:int,active:bool"` -> typed IR).
-- [ ] Implement `cdg.crud(stack, entity, fields [, opts])` for:
+- [x] Add `core/stdlib/src/codegen_crud.cpp` with compact field parser (`"name:string,price:int,active:bool"` -> typed IR).
+- [x] Implement `cdg.crud(stack, entity, fields [, opts])` for:
   - `laravel`: Model, Migration, FormRequest, Service, Controller, API Route, Blade index/form views, CSS tokens, Feature Test.
   - `nextjs`: Types, API route (`GET`/`POST`), List page TSX, Form component TSX, CSS sheet, smoke test.
   - `go`: Model, Repository, HTTP Handler, unit test.
@@ -42,16 +42,16 @@ Address every weakness surfaced in the self-audit of `stdlib codegen` and elevat
   - `svelte`: Svelte 5 runes CRUD view + CSS + types.
 
 ### Phase 4 - Idiomatic IR Closure
-- [ ] Lower `tryCatch` idiomatically for Go (`if err != nil`), Rust (`match`/`?`), and Zig (`catch |err|`).
-- [ ] Add `generics`, `extends`, `implements`, `annotations` (`#[derive(...)]`, `@dataclass`, `#[Route]`), and field visibility (`private`, `protected`, `readonly`).
-- [ ] Add `mode: "cfor"` (`init`, `cond`, `step`) to `loop`.
+- [x] Lower `tryCatch` idiomatically for Go (`if err != nil`), Rust (`match`/`?`), and Zig (`catch |err|`).
+- [x] Add `generics`, `extends`, `implements`, `annotations` (`#[derive(...)]`, `@dataclass`, `#[Route]`), and field visibility (`private`, `protected`, `readonly`).
+- [x] Add `mode: "cfor"` (`init`, `cond`, `step`) to `loop`.
 
 ### Phase 5 - Verification Matrix & Publication
-- [ ] Expand `tests/stdlib/runCodegenTests.nva` to `45+` distinct, non-redundant tests covering Phases 1-4 (incl. symlink escape rejection, idempotent double-inject, `plan` diff accuracy, `rollback` restore, `crud` compression ratio measurement, and idiomatic IR).
-- [ ] Pass `make CXX=clang++-19 -j$(nproc) release` with `ZERO_WARNINGS` and dependency allowlist PASS.
-- [ ] Pass `-grammar`, `JIT`, and `--eval-oracle` exact parity.
-- [ ] Pass real compiler/checker validation on host (`clang++-19 -std=c++26 -Werror`, `gcc -std=c11 -Werror`, `python3 -m py_compile`, `bash -n`, `nevaarize -grammar`).
-- [ ] Update `docs/stdlib/codegen.md` and `nevaarize docs module codegen --json`, mark task `327` `done`, and push to `origin/devv` and `origin/main`.
+- [x] Expand `tests/stdlib/runCodegenTests.nva` to `45+` distinct, non-redundant tests covering Phases 1-4 (incl. symlink escape rejection, idempotent double-inject, `plan` diff accuracy, `rollback` restore, `crud` compression ratio measurement, and idiomatic IR).
+- [x] Pass `make CXX=clang++-19 -j$(nproc) release` with `ZERO_WARNINGS` and dependency allowlist PASS.
+- [x] Pass `-grammar`, `JIT`, and `--eval-oracle` exact parity.
+- [x] Pass real compiler/checker validation on host (`clang++-19 -std=c++26 -Werror`, `gcc -std=c11 -Werror`, `python3 -m py_compile`, `bash -n`, `nevaarize -grammar`).
+- [x] Update `docs/stdlib/codegen.md` and `nevaarize docs module codegen --json`, mark task `327` `done`, and push to `origin/devv` and `origin/main`.
 
 ## Acceptance Criteria
 

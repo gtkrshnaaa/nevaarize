@@ -35,21 +35,6 @@ std::string pluralSlug(const std::string& entity) {
     return low + "s";
 }
 
-bool isSafeRelativePath(const std::string& rel) {
-    if (rel.empty()) return false;
-    if (rel[0] == '/' || rel[0] == '\\') return false;
-    if (rel.find('\0') != std::string::npos) return false;
-    size_t pos = 0;
-    while (pos <= rel.size()) {
-        size_t next = rel.find('/', pos);
-        std::string seg = (next == std::string::npos) ? rel.substr(pos) : rel.substr(pos, next - pos);
-        if (seg == "..") return false;
-        if (next == std::string::npos) break;
-        pos = next + 1;
-    }
-    return true;
-}
-
 void putFile(std::map<std::string, CodegenValue>& m, const std::string& path, const std::string& content) {
     m[path] = CodegenValue::makeStr(content);
 }
@@ -147,10 +132,11 @@ CodegenTreeResult codegenTree(const std::string& rootDir,
         return res;
     }
 
-    // Validate all paths before touching disk (atomic fail-closed validation)
+    // Validate all paths before touching disk (atomic fail-closed validation incl. symlink escape guard)
     for (const auto& kv : manifest.mapVal) {
-        if (!isSafeRelativePath(kv.first)) {
-            res.error = "Unsafe path rejected in manifest: " + kv.first;
+        std::string pathErr;
+        if (!codegenIsPathSafe(rootDir, kv.first, pathErr)) {
+            res.error = pathErr;
             return res;
         }
         if (kv.second.kind != CodegenValKind::STRING) {

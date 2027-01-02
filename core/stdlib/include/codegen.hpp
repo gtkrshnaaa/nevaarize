@@ -144,6 +144,47 @@ struct CodegenLifecycleResult {
     std::string error;
 };
 
+struct CodegenPlanResult {
+    bool ok = false;
+    std::vector<std::string> creates;
+    std::vector<std::string> updates;
+    std::vector<std::string> skips;
+    std::vector<std::string> unchanged;
+    std::map<std::string, std::string> diffs;
+    std::string error;
+};
+
+struct CodegenInjectResult {
+    bool ok = false;
+    bool changed = false;
+    bool dryRun = false;
+    std::string diff;
+    std::string error;
+};
+
+bool codegenIsPathSafe(const std::string& rootDir,
+                       const std::string& relPath,
+                       std::string& error);
+
+CodegenPlanResult codegenPlan(const std::string& rootDir,
+                              const CodegenValue& manifest,
+                              const CodegenValue& opts);
+
+CodegenLifecycleResult codegenRollback(const std::string& rootDir,
+                                       const CodegenValue& ledger,
+                                       const CodegenValue& opts);
+
+CodegenInjectResult codegenInject(const std::string& path,
+                                  const CodegenValue& spec,
+                                  const CodegenValue& opts);
+
+bool codegenCrud(const std::string& stack,
+                 const std::string& entity,
+                 const std::string& fieldsSpec,
+                 const CodegenValue& opts,
+                 CodegenValue& outManifest,
+                 std::string& error);
+
 CodegenLifecycleResult codegenRemove(const std::string& rootDir,
                                      const CodegenValue& targets,
                                      const CodegenValue& opts);

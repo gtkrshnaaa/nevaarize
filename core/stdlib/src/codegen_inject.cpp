@@ -1,0 +1,270 @@
+/**
+ * Copyright (c) 2026 Gilang Teja Krishna
+ * github.com/gtkrshnaaa
+ *
+ * codegen_inject.cpp - Idempotent sub-file structural mutation (bridge between codegen and edit).
+ */
+
+#include "codegen.hpp"
+#include "edit.hpp"
+#include "harness.hpp"
+#include "stdio_io.hpp"
+
+#include <algorithm>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace nevaarize {
+namespace stdlib {
+
+namespace {
+
+bool readInjectFile(const std::string& path, std::string& out, bool& isCrlf) {
+    std::ifstream ifs(path, std::ios::binary);
+    if (!ifs.is_open()) return false;
+    std::ostringstream ss;
+    ss << ifs.rdbuf();
+    std::string raw = ss.str();
+    isCrlf = raw.find("\r\n") != std::string::npos;
+    out.clear();
+    out.reserve(raw.size());
+    for (size_t i = 0; i < raw.size(); ++i) {
+        if (raw[i] == '\r' && i + 1 < raw.size() && raw[i + 1] == '\n') continue;
+        out.push_back(raw[i]);
+    }
+    return true;
+}
+
+std::string restoreEol(const std::string& text, bool isCrlf) {
+    if (!isCrlf) return text;
+    std::string out;
+    out.reserve(text.size() + 16);
+    for (char c : text) {
+        if (c == '\n') out += "\r\n";
+        else out.push_back(c);
+    }
+    return out;
+}
+
+std::string trimCopy(const std::string& s) {
+    size_t start = 0;
+    while (start < s.size() && (s[start] == ' ' || s[start] == '\t' || s[start] == '\r')) ++start;
+    size_t end = s.size();
+    while (end > start && (s[end - 1] == ' ' || s[end - 1] == '\t' || s[end - 1] == '\r')) --end;
+    return s.substr(start, end - start);
+}
+
+std::vector<std::string> splitLines(const std::string& text) {
+    std::vector<std::string> lines;
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t nl = text.find('\n', pos);
+        if (nl == std::string::npos) {
+            lines.push_back(text.substr(pos));
+            break;
+        }
+        lines.push_back(text.substr(pos, nl - pos));
+        pos = nl + 1;
+    }
+    return lines;
+}
+
+std::string joinLines(const std::vector<std::string>& lines, bool trailingNewline) {
+    std::string out;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        out += lines[i];
+        if (i + 1 < lines.size() || trailingNewline) out.push_back('\n');
+    }
+    return out;
+}
+
+bool isImportLine(const std::string& trimmed) {
+    return trimmed.rfind("import ", 0) == 0 ||
+           trimmed.rfind("use ", 0) == 0 ||
+           trimmed.rfind("#include ", 0) == 0 ||
+           trimmed.rfind("from ", 0) == 0 ||
+           trimmed.rfind("require(", 0) == 0;
+}
+
+bool containsTrimmedSnippet(const std::string& content, const std::string& code) {
+    std::string needle = trimCopy(code);
+    if (needle.empty()) return true;
+    return content.find(needle) != std::string::npos;
+}
+
+} // namespace
+
+CodegenInjectResult codegenInject(const std::string& path,
+                                  const CodegenValue& spec,
+                                  const CodegenValue& opts) {
+    CodegenInjectResult res;
+    res.dryRun = opts.getBool("dryRun", false);
+
+    if (path.empty()) {
+        res.error = "path must not be empty";
+        return res;
+    }
+    if (spec.kind != CodegenValKind::MAP) {
+        res.error = "inject spec must be a map";
+        return res;
+    }
+    if (!res.dryRun && !HarnessRuntime::instance().hasCapability(CAP_FS_WRITE)) {
+        res.error = "CAP_FS_WRITE capability required for codegen.inject";
+        return res;
+    }
+
+    std::string mode = spec.getStr("mode", "afterMarker");
+    std::string code = spec.getStr("code", "");
+    std::string marker = spec.getStr("marker", "");
+    std::string target = spec.getStr("target", "");
+    bool idempotent = opts.getBool("idempotent", true);
+
+    while (!code.empty() && code.back() == '\n') code.pop_back();
+    if (code.empty()) {
+        res.error = "inject code must not be empty";
+        return res;
+    }
+
+    std::string original;
+    bool isCrlf = false;
+    if (!readInjectFile(path, original, isCrlf)) {
+        res.error = "Failed to read file for inject: " + path;
+        return res;
+    }
+
+    if (idempotent && containsTrimmedSnippet(original, code)) {
+        res.ok = true;
+        res.changed = false;
+        return res;
+    }
+
+    bool trailingNl = !original.empty() && original.back() == '\n';
+    auto lines = splitLines(original);
+    std::vector<std::string> codeLines = splitLines(code);
+    size_t insertAt = lines.size();
+    bool found = false;
+
+    if (mode == "import") {
+        int lastImport = -1;
+        for (size_t i = 0; i < lines.size(); ++i) {
+            if (isImportLine(trimCopy(lines[i]))) lastImport = static_cast<int>(i);
+        }
+        if (lastImport >= 0) {
+            insertAt = static_cast<size_t>(lastImport + 1);
+            found = true;
+        } else {
+            insertAt = 0;
+            for (size_t i = 0; i < lines.size(); ++i) {
+                std::string t = trimCopy(lines[i]);
+                if (t == "<?php" || t.rfind("declare(", 0) == 0 || t.rfind("namespace ", 0) == 0 ||
+                    t.rfind("package ", 0) == 0 || t.rfind("#!/", 0) == 0 || t.empty()) {
+                    insertAt = i + 1;
+                } else {
+                    break;
+                }
+            }
+            found = true;
+        }
+    } else if (mode == "route") {
+        if (!marker.empty()) {
+            for (size_t i = 0; i < lines.size(); ++i) {
+                if (lines[i].find(marker) != std::string::npos) {
+                    insertAt = i + 1;
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if (!found) {
+            insertAt = lines.size();
+            found = true;
+        }
+    } else if (mode == "member") {
+        if (target.empty()) {
+            res.error = "inject mode 'member' requires 'target' class/struct/impl name";
+            return res;
+        }
+        int startLine = -1;
+        for (size_t i = 0; i < lines.size(); ++i) {
+            const std::string& ln = lines[i];
+            if ((ln.find("class " + target) != std::string::npos ||
+                 ln.find("struct " + target) != std::string::npos ||
+                 ln.find("impl " + target) != std::string::npos) &&
+                ln.find(';') == std::string::npos) {
+                startLine = static_cast<int>(i);
+                break;
+            }
+        }
+        if (startLine < 0) {
+            res.error = "Target class/struct/impl not found: " + target;
+            return res;
+        }
+        int depth = 0;
+        bool opened = false;
+        for (size_t i = static_cast<size_t>(startLine); i < lines.size(); ++i) {
+            for (char c : lines[i]) {
+                if (c == '{') { ++depth; opened = true; }
+                else if (c == '}') {
+                    --depth;
+                    if (opened && depth == 0) {
+                        insertAt = i;
+                        found = true;
+                        break;
+                    }
+                }
+            }
+            if (found) break;
+        }
+        if (!found) {
+            res.error = "Closing brace not found for target: " + target;
+            return res;
+        }
+    } else if (mode == "afterMarker" || mode == "beforeMarker") {
+        if (marker.empty()) {
+            res.error = "inject mode '" + mode + "' requires 'marker'";
+            return res;
+        }
+        int matches = 0;
+        for (size_t i = 0; i < lines.size(); ++i) {
+            if (lines[i].find(marker) != std::string::npos) {
+                insertAt = (mode == "afterMarker") ? (i + 1) : i;
+                ++matches;
+            }
+        }
+        if (matches == 0) {
+            res.error = "Inject marker not found: " + marker;
+            return res;
+        }
+        if (matches > 1) {
+            res.error = "Inject marker is ambiguous (" + std::to_string(matches) + " matches): " + marker;
+            return res;
+        }
+        found = true;
+    } else {
+        res.error = "Unknown inject mode: " + mode;
+        return res;
+    }
+
+    lines.insert(lines.begin() + static_cast<ptrdiff_t>(insertAt), codeLines.begin(), codeLines.end());
+    std::string updated = joinLines(lines, trailingNl || true);
+    res.diff = editDiffText(original, updated, path);
+    res.changed = (updated != original);
+
+    if (res.dryRun || !res.changed) {
+        res.ok = true;
+        return res;
+    }
+
+    std::string toWrite = restoreEol(updated, isCrlf);
+    if (!nevaarize::stdio_io::writeFileAtomic(path, toWrite, 0644)) {
+        res.error = "Failed to write injected file atomically: " + path;
+        return res;
+    }
+    res.ok = true;
+    return res;
+}
+
+} // namespace stdlib
+} // namespace nevaarize

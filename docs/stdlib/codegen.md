@@ -27,6 +27,10 @@ Every emitter follows the target language's idiomatic clean-code conventions (PS
 | `remove` | `remove(rootDir, targets, opts)` | Safely removes specific relative paths (and empty parent dirs) inside `rootDir` |
 | `ephemeral` | `ephemeral(rootDir, manifest, ttlMs, opts)` | Creates files atomically, holds for `ttlMs` (capped at 300000 ms), and auto-removes what it created |
 | `sweep` | `sweep(rootDir, ledger, opts)` | Removes entries from `{path: expiresAtMs}` whose timestamp is `<= nowMs` |
+| `plan` | `plan(rootDir, manifest, opts)` | Dry-run diff preview (`creates`, `updates`, `skips`, `unchanged`, unified `diffs`) |
+| `rollback` | `rollback(rootDir, ledger, opts)` | Undoes files from a batch ledger (array, `tree()` result, or `{path: content}` map) |
+| `inject` | `inject(path, spec, opts)` | Idempotent sub-file patch (`import`, `route`, `member`, `beforeMarker`, `afterMarker`) |
+| `crud` | `crud(stack, entity, fields, opts)` | Compact full-stack CRUD builder (`laravel`, `nextjs`, `go`, `rust`, `vue`, `svelte`) |
 
 ## Tree Writer Safety
 

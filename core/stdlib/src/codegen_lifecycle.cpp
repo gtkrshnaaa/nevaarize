@@ -2,15 +2,18 @@
  * Copyright (c) 2026 Gilang Teja Krishna
  * github.com/gtkrshnaaa
  *
- * codegen_lifecycle.cpp - Fail-closed removal and time-aware ephemeral codegen lifecycle.
+ * codegen_lifecycle.cpp - Fail-closed path/symlink guard, plan, rollback, removal, ephemeral TTL, and sweep.
  */
 
 #include "codegen.hpp"
+#include "edit.hpp"
 #include "harness.hpp"
 #include "stdio_io.hpp"
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <thread>
 
 namespace fs = std::filesystem;
@@ -43,6 +46,31 @@ bool isSafeRelPath(const std::string& rel) {
     return true;
 }
 
+bool readFileText(const fs::path& p, std::string& out) {
+    std::ifstream ifs(p, std::ios::binary);
+    if (!ifs.is_open()) return false;
+    std::ostringstream ss;
+    ss << ifs.rdbuf();
+    out = ss.str();
+    return true;
+}
+
+bool isCanonicalChild(const fs::path& rootPath, const fs::path& candidate) {
+    std::error_code ec;
+    fs::path canonRoot = fs::weakly_canonical(rootPath, ec);
+    if (ec) return false;
+    fs::path canonCand = fs::weakly_canonical(candidate, ec);
+    if (ec) return false;
+    auto rIt = canonRoot.begin();
+    auto rEnd = canonRoot.end();
+    auto cIt = canonCand.begin();
+    auto cEnd = canonCand.end();
+    for (; rIt != rEnd; ++rIt, ++cIt) {
+        if (cIt == cEnd || *rIt != *cIt) return false;
+    }
+    return cIt != cEnd;
+}
+
 void pruneEmptyParents(const fs::path& startParent, const fs::path& rootPath) {
     std::error_code ec;
     fs::path cur = startParent;
@@ -58,6 +86,159 @@ void pruneEmptyParents(const fs::path& startParent, const fs::path& rootPath) {
 }
 
 } // namespace
+
+bool codegenIsPathSafe(const std::string& rootDir,
+                       const std::string& relPath,
+                       std::string& error) {
+    error.clear();
+    if (!isSafeRelPath(relPath)) {
+        error = "Unsafe path rejected: " + relPath;
+        return false;
+    }
+    fs::path rootPath(rootDir);
+    fs::path full = rootPath / fs::path(relPath);
+    if (!isCanonicalChild(rootPath, full)) {
+        error = "Symlink escape or out-of-root path rejected: " + relPath;
+        return false;
+    }
+    return true;
+}
+
+CodegenPlanResult codegenPlan(const std::string& rootDir,
+                              const CodegenValue& manifest,
+                              const CodegenValue& opts) {
+    CodegenPlanResult res;
+    bool overwrite = opts.getBool("overwrite", false);
+    if (rootDir.empty()) {
+        res.error = "rootDir must not be empty";
+        return res;
+    }
+    if (manifest.kind != CodegenValKind::MAP) {
+        res.error = "manifest must be a map of relative path -> content";
+        return res;
+    }
+    for (const auto& kv : manifest.mapVal) {
+        std::string pathErr;
+        if (!codegenIsPathSafe(rootDir, kv.first, pathErr)) {
+            res.error = pathErr;
+            return res;
+        }
+        if (kv.second.kind != CodegenValKind::STRING) {
+            res.error = "Manifest content must be a string for path: " + kv.first;
+            return res;
+        }
+        fs::path full = fs::path(rootDir) / fs::path(kv.first);
+        std::error_code ec;
+        bool exists = fs::exists(full, ec) && !ec;
+        if (!exists) {
+            res.creates.push_back(kv.first);
+            res.diffs[kv.first] = editDiffText("", kv.second.strVal, kv.first);
+            continue;
+        }
+        std::string existing;
+        if (!readFileText(full, existing)) {
+            res.skips.push_back(kv.first);
+            continue;
+        }
+        if (existing == kv.second.strVal) {
+            res.unchanged.push_back(kv.first);
+            continue;
+        }
+        if (!overwrite) {
+            res.skips.push_back(kv.first);
+            continue;
+        }
+        res.updates.push_back(kv.first);
+        res.diffs[kv.first] = editDiffText(existing, kv.second.strVal, kv.first);
+    }
+    res.ok = true;
+    return res;
+}
+
+CodegenLifecycleResult codegenRollback(const std::string& rootDir,
+                                       const CodegenValue& ledger,
+                                       const CodegenValue& opts) {
+    CodegenLifecycleResult res;
+    res.dryRun = opts.getBool("dryRun", false);
+    bool force = opts.getBool("force", false);
+    bool pruneEmpty = opts.getBool("pruneEmptyDirs", true);
+
+    if (rootDir.empty()) {
+        res.error = "rootDir must not be empty";
+        return res;
+    }
+    if (!res.dryRun && !HarnessRuntime::instance().hasCapability(CAP_FS_WRITE)) {
+        res.error = "CAP_FS_WRITE capability required for codegen.rollback";
+        return res;
+    }
+
+    std::vector<std::pair<std::string, std::pair<bool, std::string>>> entries;
+    if (ledger.kind == CodegenValKind::ARRAY) {
+        for (const auto& item : ledger.arrVal) {
+            if (item.kind == CodegenValKind::STRING) {
+                entries.push_back({item.strVal, {false, ""}});
+            }
+        }
+    } else if (ledger.kind == CodegenValKind::MAP) {
+        if (const auto* createdArr = ledger.getArr("created")) {
+            for (const auto& item : *createdArr) {
+                if (item.kind == CodegenValKind::STRING) {
+                    entries.push_back({item.strVal, {false, ""}});
+                }
+            }
+        } else {
+            for (const auto& kv : ledger.mapVal) {
+                if (kv.second.kind == CodegenValKind::STRING) {
+                    entries.push_back({kv.first, {true, kv.second.strVal}});
+                } else {
+                    entries.push_back({kv.first, {false, ""}});
+                }
+            }
+        }
+    } else {
+        res.error = "ledger must be an array of paths or a map of path -> content";
+        return res;
+    }
+
+    for (const auto& e : entries) {
+        std::string pathErr;
+        if (!codegenIsPathSafe(rootDir, e.first, pathErr)) {
+            res.error = pathErr;
+            return res;
+        }
+    }
+
+    fs::path rootPath(rootDir);
+    std::error_code ec;
+    for (const auto& e : entries) {
+        fs::path full = rootPath / fs::path(e.first);
+        if (!fs::exists(full, ec) || ec) {
+            ec.clear();
+            res.skipped.push_back(e.first);
+            continue;
+        }
+        if (e.second.first && !force) {
+            std::string existing;
+            if (!readFileText(full, existing) || existing != e.second.second) {
+                res.kept.push_back(e.first);
+                continue;
+            }
+        }
+        if (res.dryRun) {
+            res.removed.push_back(e.first);
+            continue;
+        }
+        fs::remove(full, ec);
+        if (ec) {
+            res.error = "Failed to rollback file: " + full.string() + " (" + ec.message() + ")";
+            return res;
+        }
+        res.removed.push_back(e.first);
+        if (pruneEmpty) pruneEmptyParents(full.parent_path(), rootPath);
+    }
+    res.ok = true;
+    return res;
+}
 
 CodegenLifecycleResult codegenRemove(const std::string& rootDir,
                                      const CodegenValue& targets,
@@ -79,10 +260,10 @@ CodegenLifecycleResult codegenRemove(const std::string& rootDir,
         return res;
     }
 
-    // Fail-closed validate all paths before deleting anything
     for (const auto& t : targets.arrVal) {
-        if (t.kind != CodegenValKind::STRING || !isSafeRelPath(t.strVal)) {
-            res.error = "Unsafe path rejected in remove: " + (t.kind == CodegenValKind::STRING ? t.strVal : "<non-string>");
+        std::string pathErr;
+        if (t.kind != CodegenValKind::STRING || !codegenIsPathSafe(rootDir, t.strVal, pathErr)) {
+            res.error = (t.kind == CodegenValKind::STRING) ? pathErr : "Unsafe path rejected in remove: <non-string>";
             return res;
         }
     }
@@ -155,7 +336,6 @@ CodegenLifecycleResult codegenEphemeral(const std::string& rootDir,
         std::this_thread::sleep_for(std::chrono::milliseconds(ttlMs));
     }
 
-    // Tear down only files created by this ephemeral call
     std::vector<CodegenValue> toRemove;
     toRemove.reserve(res.created.size());
     for (const auto& rel : res.created) {
@@ -193,8 +373,9 @@ CodegenLifecycleResult codegenSweep(const std::string& rootDir,
 
     std::vector<CodegenValue> expired;
     for (const auto& kv : ledger.mapVal) {
-        if (!isSafeRelPath(kv.first)) {
-            res.error = "Unsafe path rejected in sweep: " + kv.first;
+        std::string pathErr;
+        if (!codegenIsPathSafe(rootDir, kv.first, pathErr)) {
+            res.error = pathErr;
             return res;
         }
         int64_t exp = 0;

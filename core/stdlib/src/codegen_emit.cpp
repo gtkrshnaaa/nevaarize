@@ -266,6 +266,24 @@ void emitLoopNode(const LanguageDialect& d, const CodegenValue& spec, int depth,
     std::string cond = spec.getStr("cond", "true");
     const auto* body = spec.getArr("body");
 
+    if (mode == "cfor") {
+        std::string init = spec.getStr("init", "i = 0");
+        std::string step = spec.getStr("step", "i++");
+        if (id == "go") {
+            out += pad + "for " + init + "; " + cond + "; " + step + " {\n";
+        } else if (id == "py") {
+            out += pad + init + "\n" + pad + "while " + cond + ":\n";
+            emitBody(d, body, depth + 1, out, err);
+            out += pad + d.indent + step + "\n";
+            return;
+        } else {
+            out += pad + "for (" + init + "; " + cond + "; " + step + ") {\n";
+        }
+        emitBody(d, body, depth + 1, out, err);
+        out += pad + "}\n";
+        return;
+    }
+
     if (mode == "while") {
         if (id == "py") {
             out += pad + "while " + cond + ":\n";
@@ -478,7 +496,43 @@ void emitTryNode(const LanguageDialect& d, const CodegenValue& spec, int depth, 
         }
         return;
     }
-    if (id == "go" || id == "rust" || id == "c" || id == "zig" || id == "bash" || id == "lua") {
+    if (id == "go") {
+        emitBody(d, tryBody, depth, out, err);
+        if (catchBody && !catchBody->empty()) {
+            out += pad + "if " + cv + " != nil {\n";
+            emitBody(d, catchBody, depth + 1, out, err);
+            out += pad + "}\n";
+        }
+        if (finBody && !finBody->empty()) {
+            out += pad + "defer func() {\n";
+            emitBody(d, finBody, depth + 1, out, err);
+            out += pad + "}()\n";
+        }
+        return;
+    }
+    if (id == "rust") {
+        out += pad + "let _res: Result<(), String> = (|| {\n";
+        emitBody(d, tryBody, depth + 1, out, err);
+        out += pad + d.indent + "Ok(())\n";
+        out += pad + "})();\n";
+        if (catchBody && !catchBody->empty()) {
+            out += pad + "if let Err(" + cv + ") = _res {\n";
+            emitBody(d, catchBody, depth + 1, out, err);
+            out += pad + "}\n";
+        }
+        return;
+    }
+    if (id == "zig") {
+        out += pad + "const _res = blk: {\n";
+        emitBody(d, tryBody, depth + 1, out, err);
+        out += pad + d.indent + "break :blk {};\n";
+        out += pad + "} catch |" + cv + "| {\n";
+        emitBody(d, catchBody, depth + 1, out, err);
+        out += pad + "};\n";
+        out += pad + "_ = _res;\n";
+        return;
+    }
+    if (id == "c" || id == "bash" || id == "lua") {
         out += pad + d.lineComment + " try\n";
         emitBody(d, tryBody, depth, out, err);
         if (catchBody && !catchBody->empty()) {
@@ -592,17 +646,31 @@ void emitFnImpl(const LanguageDialect& d, const CodegenValue& spec, int depth, s
     bool isArrow = spec.getBool("arrow", false);
     const auto* body = spec.getArr("body");
 
+    if (const auto* anns = spec.getArr("annotations")) {
+        for (const auto& a : *anns) {
+            if (a.kind == CodegenValKind::STRING && !a.strVal.empty()) {
+                out += pad + a.strVal + "\n";
+            }
+        }
+    }
+    std::string generics = spec.getStr("generics", "");
+    if (!generics.empty() && id == "cpp") {
+        out += pad + "template <" + generics + ">\n";
+    }
+    std::string fnGen = (!generics.empty() && (id == "ts" || id == "rust" || id == "java")) ? ("<" + generics + ">") :
+                        (!generics.empty() && id == "go") ? ("[" + generics + "]") : "";
+
     if (id == "js" || id == "ts") {
         std::string exp = (!isMethod && isExport) ? "export " : "";
         std::string asy = isAsync ? "async " : "";
         std::string stKw = (isMethod && isStatic) ? "static " : "";
         std::string retAnn = (id == "ts" && !ret.empty()) ? (": " + ret) : "";
         if (isArrow) {
-            out += pad + exp + "const " + name + " = " + asy + "(" + params + ")" + retAnn + " => {\n";
+            out += pad + exp + "const " + name + " = " + asy + fnGen + "(" + params + ")" + retAnn + " => {\n";
         } else if (isMethod) {
-            out += pad + stKw + asy + name + "(" + params + ")" + retAnn + " {\n";
+            out += pad + stKw + asy + name + fnGen + "(" + params + ")" + retAnn + " {\n";
         } else {
-            out += pad + exp + asy + "function " + name + "(" + params + ")" + retAnn + " {\n";
+            out += pad + exp + asy + "function " + name + fnGen + "(" + params + ")" + retAnn + " {\n";
         }
         emitBody(d, body, depth + 1, out, err);
         out += pad + (isArrow ? "};\n" : "}\n");
@@ -698,8 +766,25 @@ void emitClassImpl(const LanguageDialect& d, const CodegenValue& spec, int depth
     const auto* fields = spec.getArr("fields");
     const auto* methods = spec.getArr("methods");
 
+    if (const auto* anns = spec.getArr("annotations")) {
+        for (const auto& a : *anns) {
+            if (a.kind == CodegenValKind::STRING && !a.strVal.empty()) {
+                out += pad + a.strVal + "\n";
+            }
+        }
+    }
+    std::string generics = spec.getStr("generics", "");
+    std::string ext = spec.getStr("extends", "");
+    std::string impls = spec.getStr("implements", "");
+    if (!generics.empty() && id == "cpp") {
+        out += pad + "template <" + generics + ">\n";
+    }
+    std::string clsGen = (!generics.empty() && (id == "ts" || id == "rust" || id == "java")) ? ("<" + generics + ">") :
+                         (!generics.empty() && id == "go") ? ("[" + generics + "]") : "";
+
     if (id == "py") {
-        out += pad + "class " + name + ":\n";
+        std::string pyBase = ext.empty() ? "" : ("(" + ext + ")");
+        out += pad + "class " + name + pyBase + ":\n";
         if (fields && !fields->empty()) {
             for (const auto& f : *fields) {
                 std::string ft = mapCodegenType(d, f.getStr("type", "any"));
@@ -832,18 +917,28 @@ void emitClassImpl(const LanguageDialect& d, const CodegenValue& spec, int depth
     std::string prefix;
     if ((id == "js" || id == "ts") && isExport) prefix = "export ";
     else if (id == "java") prefix = "public ";
+    std::string inherit;
+    if (id == "cpp") {
+        if (!ext.empty()) inherit = " : public " + ext;
+    } else {
+        if (!ext.empty()) inherit += " extends " + ext;
+        if (!impls.empty()) inherit += " implements " + impls;
+    }
     std::string classOpen = (id == "php") ? ("\n" + pad + "{\n") : " {\n";
-    out += pad + prefix + "class " + name + classOpen;
+    out += pad + prefix + "class " + name + clsGen + inherit + classOpen;
     if (id == "cpp") out += pad + "public:\n";
     if (fields) {
         for (const auto& f : *fields) {
             std::string fn = f.getStr("name", "field");
             std::string ft = mapCodegenType(d, f.getStr("type", "any"));
-            if (id == "php") out += pad + d.indent + "public " + (ft.empty() ? "" : (ft + " ")) + "$" + fn + ";\n";
-            else if (id == "ts") out += pad + d.indent + fn + ": " + ft + ";\n";
-            else if (id == "js") out += pad + d.indent + fn + ";\n";
-            else if (id == "cpp") out += pad + d.indent + ft + " " + fn + ";\n";
-            else if (id == "java") out += pad + d.indent + "public " + ft + " " + fn + ";\n";
+            std::string vis = f.getStr("visibility", "public");
+            bool isReadonly = f.getBool("readonly", false);
+            std::string ro = isReadonly ? "readonly " : "";
+            if (id == "php") out += pad + d.indent + vis + " " + ro + (ft.empty() ? "" : (ft + " ")) + "$" + fn + ";\n";
+            else if (id == "ts") out += pad + d.indent + (vis != "public" ? (vis + " ") : "") + ro + fn + ": " + ft + ";\n";
+            else if (id == "js") out += pad + d.indent + (vis == "private" ? "#" : "") + fn + ";\n";
+            else if (id == "cpp") out += pad + d.indent + (isReadonly ? "const " : "") + ft + " " + fn + ";\n";
+            else if (id == "java") out += pad + d.indent + vis + (isReadonly ? " final " : " ") + ft + " " + fn + ";\n";
         }
     }
     if (methods && !methods->empty()) {

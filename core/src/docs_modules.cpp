@@ -764,9 +764,13 @@ Methods:
 - remove(rootDir, targets, opts): fail-closed removal of generated files and empty parent dirs
 - ephemeral(rootDir, manifest, ttlMs, opts): materialize files, hold for ttlMs, then auto-remove
 - sweep(rootDir, ledger, opts): remove expired entries (expiresAtMs <= nowMs) from a ledger map
+- plan(rootDir, manifest, opts): dry-run diff preview (creates, updates, skips, unchanged, diffs)
+- rollback(rootDir, ledger, opts): safely undo files created by a batch (respects content check unless force: true)
+- inject(path, spec, opts): idempotent sub-file structural injection (import, route, member, beforeMarker, afterMarker)
+- crud(stack, entity, fields, opts): full-stack CRUD manifest generator (laravel, nextjs, go, rust, vue, svelte)
 
 Registered method names (case-insensitive):
-class css ephemeral fn haslanguage html ifelse languages loop match module presets project remove sweep tree trycatch
+class crud css ephemeral fn haslanguage html ifelse inject languages loop match module plan presets project remove rollback sweep tree trycatch
 
 Example:
   import stdlib codegen as cdg

@@ -310,6 +310,45 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         if (lowerMethod == "remove") return lcToValue(nevaarize::stdlib::codegenRemove(argString(0), cgArg(1), cgArg(2)));
         if (lowerMethod == "ephemeral") return lcToValue(nevaarize::stdlib::codegenEphemeral(argString(0), cgArg(1), argInt(2), cgArg(3)));
         if (lowerMethod == "sweep") return lcToValue(nevaarize::stdlib::codegenSweep(argString(0), cgArg(1), cgArg(2)));
+        if (lowerMethod == "plan") {
+            nevaarize::stdlib::CodegenPlanResult r = nevaarize::stdlib::codegenPlan(argString(0), cgArg(1), cgArg(2));
+            auto map = makeValueMap();
+            map->entries[Value::fromString("ok")] = Value::fromBool(r.ok);
+            map->entries[Value::fromString("creates")] = vecToArr(r.creates);
+            map->entries[Value::fromString("updates")] = vecToArr(r.updates);
+            map->entries[Value::fromString("skips")] = vecToArr(r.skips);
+            map->entries[Value::fromString("unchanged")] = vecToArr(r.unchanged);
+            auto dmap = makeValueMap();
+            for (const auto& kv : r.diffs) dmap->entries[Value::fromString(kv.first)] = Value::fromString(kv.second);
+            map->entries[Value::fromString("diffs")] = Value::fromMap(std::move(dmap));
+            map->entries[Value::fromString("error")] = Value::fromString(r.error);
+            return Value::fromMap(std::move(map));
+        }
+        if (lowerMethod == "rollback") return lcToValue(nevaarize::stdlib::codegenRollback(argString(0), cgArg(1), cgArg(2)));
+        if (lowerMethod == "inject") {
+            nevaarize::stdlib::CodegenInjectResult r = nevaarize::stdlib::codegenInject(argString(0), cgArg(1), cgArg(2));
+            auto map = makeValueMap();
+            map->entries[Value::fromString("ok")] = Value::fromBool(r.ok);
+            map->entries[Value::fromString("changed")] = Value::fromBool(r.changed);
+            map->entries[Value::fromString("dryRun")] = Value::fromBool(r.dryRun);
+            map->entries[Value::fromString("diff")] = Value::fromString(r.diff);
+            map->entries[Value::fromString("error")] = Value::fromString(r.error);
+            return Value::fromMap(std::move(map));
+        }
+        if (lowerMethod == "crud") {
+            std::string e;
+            CodegenValue manifest;
+            if (!nevaarize::stdlib::codegenCrud(argString(0), argString(1), argString(2), cgArg(3), manifest, e)) {
+                throw RuntimeError(e);
+            }
+            auto map = makeValueMap();
+            for (const auto& kv : manifest.mapVal) {
+                if (kv.second.kind == CodegenValKind::STRING) {
+                    map->entries[Value::fromString(kv.first)] = Value::fromString(kv.second.strVal);
+                }
+            }
+            return Value::fromMap(std::move(map));
+        }
         throw RuntimeError("Unknown codegen method: " + method);
     }
 
