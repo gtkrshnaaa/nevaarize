@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 326-g016-observability-aot-diagnostics.md
-- ID: 326
-- Status: done
-- Goal: G016
+- Task: 327-codegen-king-of-manipulation-upgrade.md
+- ID: 327
+- Status: in_progress
+- Goal: G019
