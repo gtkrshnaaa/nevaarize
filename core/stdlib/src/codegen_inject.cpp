@@ -91,7 +91,33 @@ bool isImportLine(const std::string& trimmed) {
 bool containsTrimmedSnippet(const std::string& content, const std::string& code) {
     std::string needle = trimCopy(code);
     if (needle.empty()) return true;
-    return content.find(needle) != std::string::npos;
+    if (needle.find('\n') != std::string::npos) {
+        return content.find(needle) != std::string::npos;
+    }
+    for (const auto& ln : splitLines(content)) {
+        if (trimCopy(ln) == needle) return true;
+    }
+    return false;
+}
+
+void updateBraceDepth(const std::string& line, int& depth, bool& opened) {
+    bool inSingle = false;
+    bool inDouble = false;
+    for (size_t i = 0; i < line.size(); ++i) {
+        char c = line[i];
+        if (!inSingle && !inDouble && c == '/' && i + 1 < line.size() && line[i + 1] == '/') {
+            break; // skip rest of line comment
+        }
+        if (c == '\\' && (inSingle || inDouble) && i + 1 < line.size()) {
+            ++i; // skip escaped char
+            continue;
+        }
+        if (c == '\'' && !inDouble) { inSingle = !inSingle; continue; }
+        if (c == '"' && !inSingle) { inDouble = !inDouble; continue; }
+        if (inSingle || inDouble) continue;
+        if (c == '{') { ++depth; opened = true; }
+        else if (c == '}') { --depth; }
+    }
 }
 
 } // namespace
@@ -122,7 +148,7 @@ CodegenInjectResult codegenInject(const std::string& path,
     bool idempotent = opts.getBool("idempotent", true);
 
     while (!code.empty() && code.back() == '\n') code.pop_back();
-    if (code.empty()) {
+    if (trimCopy(code).empty()) {
         res.error = "inject code must not be empty";
         return res;
     }
@@ -204,18 +230,12 @@ CodegenInjectResult codegenInject(const std::string& path,
         int depth = 0;
         bool opened = false;
         for (size_t i = static_cast<size_t>(startLine); i < lines.size(); ++i) {
-            for (char c : lines[i]) {
-                if (c == '{') { ++depth; opened = true; }
-                else if (c == '}') {
-                    --depth;
-                    if (opened && depth == 0) {
-                        insertAt = i;
-                        found = true;
-                        break;
-                    }
-                }
+            updateBraceDepth(lines[i], depth, opened);
+            if (opened && depth == 0) {
+                insertAt = i;
+                found = true;
+                break;
             }
-            if (found) break;
         }
         if (!found) {
             res.error = "Closing brace not found for target: " + target;

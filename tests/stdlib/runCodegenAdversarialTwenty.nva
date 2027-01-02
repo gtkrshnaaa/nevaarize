@@ -1,0 +1,145 @@
+import stdlib codegen as cdg
+import stdlib string as st
+import stdlib io as io
+
+passed = 0
+failed = 0
+
+function assertTrue(label: string, cond: bool): void {
+    if (cond) {
+        passed += 1
+        print("PASS:", label)
+    } else {
+        failed += 1
+        print("FAIL:", label)
+    }
+}
+
+function hasSub(text: string, needle: string): bool {
+    return st.contains(text, needle) == 1
+}
+
+function main(): void {
+    root = "/tmp/nvaCodegenAdv"
+    cdg.remove(root, ["."], {"dryRun": false})
+
+    // 1. inject member on class with nested method braces
+    f1 = root + "/nested.ts"
+    cdg.tree(root, {"nested.ts": "export class Box {\n  run(): void {\n    if (true) {\n      console.log(1);\n    }\n  }\n}\n"}, {"overwrite": true})
+    r1 = cdg.inject(f1, {"mode": "member", "target": "Box", "code": "  stop(): void {}"}, {"dryRun": false})
+    content1 = io.ReadFile(f1)
+    assertTrue("a01InjectNestedBraces", r1["ok"] == true && r1["changed"] == true && hasSub(content1, "  }\n  stop(): void {}\n}"))
+
+    // 2. inject import into PHP file with NO existing use/import lines
+    f2 = root + "/noUse.php"
+    cdg.tree(root, {"noUse.php": "<?php\n\ndeclare(strict_types=1);\n\nnamespace App;\n\nclass Plain {}\n"}, {"overwrite": true})
+    r2 = cdg.inject(f2, {"mode": "import", "code": "use App\\Support\\Helper;"}, {"dryRun": false})
+    content2 = io.ReadFile(f2)
+    assertTrue("a02InjectImportNoExisting", r2["ok"] == true && hasSub(content2, "namespace App;\n\nuse App\\Support\\Helper;\nclass Plain"))
+
+    // 3. inject afterMarker rejects ambiguous duplicate markers
+    f3 = root + "/dup.txt"
+    cdg.tree(root, {"dup.txt": "// ANCHOR\nline1\n// ANCHOR\n"}, {"overwrite": true})
+    r3 = cdg.inject(f3, {"mode": "afterMarker", "marker": "// ANCHOR", "code": "inserted"}, {"dryRun": false})
+    assertTrue("a03InjectAmbiguousMarker", r3["ok"] == false && hasSub(r3["error"], "ambiguous"))
+
+    // 4. inject beforeMarker rejects missing marker
+    r4 = cdg.inject(f3, {"mode": "beforeMarker", "marker": "// MISSING", "code": "inserted"}, {"dryRun": false})
+    assertTrue("a04InjectMissingMarker", r4["ok"] == false && hasSub(r4["error"], "not found"))
+
+    // 5. inject preserves CRLF line endings
+    f5 = root + "/crlf.txt"
+    io.WriteFileAtomic(f5, "lineA\r\n// MARK\r\nlineB\r\n")
+    r5 = cdg.inject(f5, {"mode": "afterMarker", "marker": "// MARK", "code": "inserted"}, {"dryRun": false})
+    content5 = io.ReadFile(f5)
+    assertTrue("a05InjectPreservesCrlf", r5["ok"] == true && hasSub(content5, "\r\ninserted\r\n"))
+
+    // 6. inject idempotent: false allows duplicate insertion
+    f6 = root + "/noidem.txt"
+    io.WriteFileAtomic(f6, "alpha\nbeta\n")
+    r6a = cdg.inject(f6, {"mode": "route", "code": "gamma"}, {"idempotent": false})
+    r6b = cdg.inject(f6, {"mode": "route", "code": "gamma"}, {"idempotent": false})
+    assertTrue("a06InjectNonIdempotent", r6a["changed"] == true && r6b["changed"] == true)
+
+    // 7. inject rejects empty code and unknown mode
+    r7a = cdg.inject(f6, {"mode": "route", "code": "   \n"}, {})
+    r7b = cdg.inject(f6, {"mode": "teleport", "code": "x"}, {})
+    assertTrue("a07InjectBadSpec", r7a["ok"] == false && r7b["ok"] == false)
+
+    // 8. plan never touches disk even with updates and creates
+    pl = cdg.plan(root, {"neverCreated.txt": "x\n", "noidem.txt": "different\n"}, {"overwrite": true})
+    assertTrue("a08PlanNoDiskWrite", pl["ok"] == true && len(pl["creates"]) == 1 && len(pl["updates"]) == 1 && io.FileExists(root + "/neverCreated.txt") == 0)
+
+    // 9. rollback accepts tree() result map directly and prunes empty parents
+    tr = cdg.tree(root, {"rbDir/sub/temp.txt": "bye\n"}, {"overwrite": true})
+    rb = cdg.rollback(root, tr, {"dryRun": false, "pruneEmptyDirs": true})
+    assertTrue("a09RollbackFromTreeResult", rb["ok"] == true && len(rb["removed"]) == 1 && io.FileExists(root + "/rbDir/sub/temp.txt") == 0)
+
+    // 10. rollback is atomic fail-closed: invalid entry prevents deleting valid sibling
+    cdg.tree(root, {"validSibling.txt": "stay\n"}, {"overwrite": true})
+    rbFail = cdg.rollback(root, ["validSibling.txt", "../escape.txt"], {"dryRun": false})
+    assertTrue("a10RollbackAtomicReject", rbFail["ok"] == false && io.FileExists(root + "/validSibling.txt") == 1)
+
+    // 11. tree is atomic fail-closed: 1 unsafe path stops valid sibling from being created
+    trFail = cdg.tree(root, {"shouldNotExist.txt": "no", "../escape.txt": "bad"}, {"dryRun": false})
+    assertTrue("a11TreeAtomicReject", trFail["ok"] == false && io.FileExists(root + "/shouldNotExist.txt") == 0)
+
+    // 12. ephemeral autoWait: false leaves file until sweep expires it
+    eph = cdg.ephemeral(root, {"later.txt": "temp"}, 10000, {"autoWait": false})
+    existsNow = io.FileExists(root + "/later.txt") == 1
+    sw = cdg.sweep(root, {"later.txt": eph["expiresAtMs"]}, {"nowMs": eph["expiresAtMs"] + 1})
+    assertTrue("a12EphemeralDeferredSweep", eph["ok"] == true && existsNow && eph["expiresAtMs"] > 0 && sw["ok"] == true && io.FileExists(root + "/later.txt") == 0)
+
+    // 13. ephemeral rejects excessive TTL (> 300000 ms)
+    ephBig = cdg.ephemeral(root, {"big.txt": "x"}, 999999, {"autoWait": false})
+    assertTrue("a13EphemeralTtlCap", ephBig["ok"] == false && hasSub(ephBig["error"], "300000"))
+
+    // 14. sweep rejects non-int expiry timestamp cleanly
+    swBad = cdg.sweep(root, {"validSibling.txt": "tomorrow"}, {})
+    assertTrue("a14SweepBadExpiryType", swBad["ok"] == false && hasSub(swBad["error"], "int timestamp"))
+
+    // 15. crud empty fields string falls back cleanly to default name:string
+    cEmpty = cdg.crud("go", "Widget", "", {})
+    assertTrue("a15CrudEmptyFieldsFallback", hasSub(cEmpty["internal/model/widget.go"], "Name string"))
+
+    // 16. crud pluralization for -y and -s endings
+    cCat = cdg.crud("laravel", "Category", "title:string", {})
+    cStat = cdg.crud("laravel", "Status", "label:string", {})
+    assertTrue("a16CrudPluralization", hasSub(cCat["routes/categories.php"], "/categories") && hasSub(cStat["routes/status.php"], "/status"))
+
+    // 17. hasLanguage case-insensitive check across all 6 new FE dialects
+    feOk = cdg.hasLanguage("BLADE") == 1 && cdg.hasLanguage("Jsx") == 1 && cdg.hasLanguage("TSX") == 1 && cdg.hasLanguage("VUE") == 1 && cdg.hasLanguage("Svelte") == 1 && cdg.hasLanguage("CSS") == 1
+    assertTrue("a17FeDialectsCaseInsensitive", feOk)
+
+    // 18. cpp module does not duplicate user-provided #include <string>
+    cppDedup = cdg.module("cpp", {
+        "imports": ["#include <string>"],
+        "functions": [{"name": "hi", "params": [{"name": "s", "type": "string"}], "ret": "string", "body": [{"kind": "return", "value": "s"}]}]
+    })
+    firstInc = st.indexOf(cppDedup, "#include <string>")
+    rest = st.substring(cppDedup, firstInc + 10, len(cppDedup))
+    assertTrue("a18CppNoDuplicateInclude", firstInc >= 0 && !hasSub(rest, "#include <string>"))
+
+    // 19. html escapes XSS in both attributes and text nodes
+    hOut = cdg.html({"tag": "a", "attrs": {"href": "x\"onclick=\"alert(1)"}, "text": "<img src=x onerror=y>&"})
+    assertTrue("a19HtmlXssEscape", hasSub(hOut, "href=\"x&quot;onclick=&quot;alert(1)\"") && hasSub(hOut, "&lt;img src=x onerror=y&gt;&amp;"))
+
+    // 20. css omits empty :root, avoids triple-dash prefix, formats int values
+    cssEdge = cdg.css({
+        "tokens": {"--brand": "#000000", "radius": "6px"},
+        "rules": [{"selector": ".box", "props": {"z-index": 10}}]
+    })
+    assertTrue("a20CssEdgeFormatting", !hasSub(cssEdge, "---brand") && hasSub(cssEdge, "--brand: #000000;") && hasSub(cssEdge, "--radius: 6px;") && hasSub(cssEdge, "z-index: 10;"))
+
+    // Cleanup all test files
+    cdg.remove(root, ["nested.ts", "noUse.php", "dup.txt", "crlf.txt", "noidem.txt", "validSibling.txt"], {"dryRun": false, "pruneEmptyDirs": true})
+
+    print("SUMMARY:", passed, "passed,", failed, "failed")
+    if (failed > 0) {
+        print("ADVERSARIAL_FAILED")
+    } else {
+        print("ADVERSARIAL_20_OF_20_OK")
+    }
+}
+
+main()
