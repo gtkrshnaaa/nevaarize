@@ -27,12 +27,13 @@ GLOBAL BUILT-INS
   Range(start, end)  integer array covering [start, end)
   simd               implicit namespace alias available without import
 
-MODULE DIRECTORY (22 MODULES)
+MODULE DIRECTORY (23 MODULES)
 -----------------------------
   ai              Deep learning models, tensors, layers, losses, optimizers
   baremetal       Linux x86-64 virtual memory, typed raw regions, kernel events, W^X exec helpers
   buffer          Mutable byte buffers with explicit handles and release
   claw            HTML parsing, CSS selection, CSV/JSON extraction
+  codegen         Universal polyglot code generation and atomic project scaffolding
   crypto          Secure random, SHA-256/512, HMAC, PBKDF2, HKDF, ChaCha20-Poly1305 AEAD, hex/base64
   csv             RFC 4180 CSV parsing and serialization
   edit            Atomic surgical source file editing, line slices, and unified diffs
@@ -53,7 +54,7 @@ MODULE DIRECTORY (22 MODULES)
   websocket       Native RFC 6455 WebSocket client and server
 
 Use 'nevaarize docs module <name>' or 'nevaarize docs <name>' for a reference.
-Canonical Markdown references for all 22 modules live in docs/stdlib/.
+Canonical Markdown references for all 23 modules live in docs/stdlib/.
 
 CAPABILITIES
 ------------
@@ -935,7 +936,7 @@ VERIFIED COVERAGE
 -----------------
 - examples/ corpus: 1,748 / 1,748 compile (FAIL_CLOSED=0, ICE=0), incl. 120/120 examples/pointers/.
 - tests/aot/runAotTests.nva: 64 / 64 AOT-vs-JIT runtime parity checks PASS.
-- Core stdlib coverage: 21 / 22 modules have core lowering in True AOT (edit is JIT/evaluator).
+- Core stdlib coverage: 21 / 23 modules have core lowering in True AOT (edit and codegen are JIT/evaluator).
 - Core language: int (decimal and 0x... hex literals), SSE2 float, bool, void, nil,
   string ("...", '...', """...""", '''...''', r"...", r'...', r"""...""", r'''...''',
   and f-strings f"..."/f'...' /f"""..."""/f'''...'''), array (incl. 2D element kinds,

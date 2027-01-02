@@ -1219,6 +1219,20 @@ extern "C" int64_t jit_edit_count_lines(const char* path);
 extern "C" void* jit_edit_find_lines(const char* path, const char* needle);
 extern "C" void* jit_edit_find_regex_lines(const char* path, const char* pattern);
 
+extern "C" void* jit_codegen_languages();
+extern "C" int64_t jit_codegen_has_language(const char* lang);
+extern "C" void* jit_codegen_presets();
+extern "C" void* jit_codegen_module(const char* lang, void* specPtr);
+extern "C" void* jit_codegen_class(const char* lang, void* specPtr);
+extern "C" void* jit_codegen_fn(const char* lang, void* specPtr);
+extern "C" void* jit_codegen_if_else(const char* lang, void* specPtr);
+extern "C" void* jit_codegen_match(const char* lang, void* specPtr);
+extern "C" void* jit_codegen_loop(const char* lang, void* specPtr);
+extern "C" void* jit_codegen_try_catch(const char* lang, void* specPtr);
+extern "C" void* jit_codegen_html(void* nodePtr);
+extern "C" void* jit_codegen_project(const char* preset, void* specPtr);
+extern "C" void* jit_codegen_tree(const char* rootDir, void* manifestPtr, void* optsPtr);
+
 extern "C" [[noreturn]] void jit_throw_arithmetic_error(int64_t isOverflow);
 
 namespace nevaarize {

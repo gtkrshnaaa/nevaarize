@@ -1,0 +1,32 @@
+# Standard Library: `codegen`
+
+Import: `import stdlib codegen as cdg`
+
+Universal polyglot code generation and atomic MVP project scaffolding across 14 target languages: `js`, `ts`, `php`, `html`, `py`, `go`, `rust`, `c`, `cpp`, `zig`, `bash`, `java`, `lua`, `nva`.
+
+Every emitter follows the target language's idiomatic clean-code conventions (PSR-12 and `declare(strict_types=1);` for PHP, PEP 8 spacing and type hints for Python, `gofmt` tabs for Go, `rustfmt` conventions for Rust, C++26 headers and `const auto&` loops for C++, ESM exports for JS/TS, `set -euo pipefail` for Bash, `local` scoping for Lua, typed `camelCase` with `main(): void` for Nevaarize).
+
+## Methods
+
+| Method | Signature | Description |
+| --- | --- | --- |
+| `languages` | `languages()` | Returns the 14 supported language IDs |
+| `hasLanguage` | `hasLanguage(lang)` | Returns `1` if `lang` is supported, `0` otherwise |
+| `presets` | `presets()` | Returns the 6 MVP preset IDs (`laravel-mvp`, `nextjs-mvp`, `go-api`, `rust-cli`, `cpp-app`, `nva-cli`) |
+| `module` | `module(lang, spec)` | Emits a complete clean-code module |
+| `class` | `class(lang, spec)` | Emits a class, struct, or section |
+| `fn` | `fn(lang, spec)` | Emits a function, method, or arrow function |
+| `ifElse` | `ifElse(lang, spec)` | Emits conditional control flow |
+| `match` | `match(lang, spec)` | Emits match / switch / case dispatch |
+| `loop` | `loop(lang, spec)` | Emits `foreach` or `while` loops |
+| `tryCatch` | `tryCatch(lang, spec)` | Emits try / catch / finally blocks |
+| `html` | `html(node)` | Emits escaped HTML5 DOM trees (void tags supported) |
+| `project` | `project(preset, spec)` | Returns a manifest map of relative path to file content |
+| `tree` | `tree(rootDir, manifest, opts)` | Atomically materializes a manifest after fail-closed path validation |
+
+## Tree Writer Safety
+
+- Rejects empty paths, absolute paths (`/`, `\`), null bytes, and `..` traversal before touching disk.
+- Supports `{"dryRun": true}` to inspect `dirs` and `created` without writing.
+- Respects `{"overwrite": false}` (default) by recording existing files in `skipped`.
+- Requires `CAP_FS_WRITE` when `dryRun` is `false`.

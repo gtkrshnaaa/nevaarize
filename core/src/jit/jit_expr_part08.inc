@@ -534,6 +534,34 @@
                             throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'edit'");
                         }
 
+                        if (moduleName == "codegen") {
+                            std::string lowerName = memberName;
+                            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
+                                           [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
+                            auto dispatch = [&](uint64_t fnPtr, int requiredArgs, int64_t retType) -> JITValue {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < static_cast<size_t>(requiredArgs)) padSlotZero(slots);
+                                if (slots.size() > static_cast<size_t>(requiredArgs)) {
+                                    slots.resize(static_cast<size_t>(requiredArgs));
+                                }
+                                return emitNativeCall(fnPtr, slots, retType);
+                            };
+                            if (lowerName == "languages") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_languages), 0, 5);
+                            if (lowerName == "haslanguage") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_has_language), 1, 0);
+                            if (lowerName == "presets") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_presets), 0, 5);
+                            if (lowerName == "module") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_module), 2, 4);
+                            if (lowerName == "class") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_class), 2, 4);
+                            if (lowerName == "fn") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_fn), 2, 4);
+                            if (lowerName == "ifelse") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_if_else), 2, 4);
+                            if (lowerName == "match") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_match), 2, 4);
+                            if (lowerName == "loop") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_loop), 2, 4);
+                            if (lowerName == "trycatch") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_try_catch), 2, 4);
+                            if (lowerName == "html") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_html), 1, 4);
+                            if (lowerName == "project") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_project), 2, 6);
+                            if (lowerName == "tree") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_tree), 3, 6);
+                            throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'codegen'");
+                        }
+
                         if (moduleName == "regex") {
                             std::string lowerName = memberName;
                             std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),

@@ -1,10 +1,10 @@
 # G019 - Universal Polyglot Codegen & Project Scaffolding (`stdlib codegen`)
 
 - **ID**: `G019`
-- **Status**: `in_progress`
+- **Status**: `achieved`
 - **Created**: `2027-01-02T00:15:14+00:00`
-- **Achieved**: `null`
-- **Last verified**: `null`
+- **Achieved**: `2027-01-02T00:22:00+00:00`
+- **Last verified**: `2027-01-02T00:22:00+00:00`
 
 ## Goal
 
@@ -19,7 +19,7 @@ Build a pure C++26, zero-external-dependency standard library module **`import s
    - `cdg.presets()` -> `array<string>` (6 MVP presets)
 3. **Layer 1 - Universal Structured Emitters** (`core/stdlib/src/codegen_emit.cpp`):
    - `cdg.module(lang, spec)`
-   - `cdg.cls(lang, spec)`
+   - `cdg.class(lang, spec)`
    - `cdg.fn(lang, spec)`
    - `cdg.ifElse(lang, spec)`
    - `cdg.match(lang, spec)`
@@ -39,8 +39,8 @@ Build a pure C++26, zero-external-dependency standard library module **`import s
 
 ## Definition of Done
 
-- [ ] `stdlib codegen` implemented in `core/stdlib/` and bridged in JIT and `--eval-oracle`.
-- [ ] Registered in `core/src/grammar_registry.cpp` and documented in `docs/stdlib/codegen.md` + `nevaarize docs module codegen --json` (`23` modules).
-- [ ] Plain `make CXX=clang++-19 -j$(nproc) release` builds cleanly with zero warnings and passes dependency policy linkage audit.
-- [ ] `20/20` distinct, non-redundant `.nva` tests (`camelCase`, no underscores, no leading digits) pass across `-grammar`, `--eval-oracle`, and `JIT` covering all 14 languages, nested control flow, HTML escaping, raw escape hatch, `dryRun`, path-traversal rejection, anti-overwrite, atomic tree creation, all 6 MVP presets, and invalid input handling.
-- [ ] All changes committed and pushed cleanly to `origin/devv` and `origin/main`.
+- [x] `stdlib codegen` implemented in `core/stdlib/` and bridged in JIT and `--eval-oracle`.
+- [x] Registered in `core/src/grammar_registry.cpp` and documented in `docs/stdlib/codegen.md` + `nevaarize docs module codegen --json` (`23` modules).
+- [x] Plain `make CXX=clang++-19 -j$(nproc) release` builds cleanly with zero warnings and passes dependency policy linkage audit.
+- [x] `20/20` distinct, non-redundant `.nva` tests (`camelCase`, no underscores, no leading digits) pass across `-grammar`, `--eval-oracle`, and `JIT` covering all 14 languages, nested control flow, HTML escaping, raw escape hatch, `dryRun`, path-traversal rejection, anti-overwrite, atomic tree creation, all 6 MVP presets, and invalid input handling.
+- [x] All changes committed and pushed cleanly to `origin/devv` and `origin/main`.

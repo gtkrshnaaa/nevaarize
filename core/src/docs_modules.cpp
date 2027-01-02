@@ -731,6 +731,47 @@ Example:
 )NVA_DOC"
     },
     {
+        "codegen",
+        "Universal polyglot code generation and atomic MVP scaffolding",
+        R"NVA_DOC(MODULE: codegen
+===============
+Import: import stdlib codegen as cdg
+
+Data-driven code generation for 14 target languages (js, ts, php, html, py,
+go, rust, c, cpp, zig, bash, java, lua, nva) plus 6 clean-code MVP presets and
+a safe fail-closed atomic directory tree writer.
+
+Generated code conforms to each target language's idiomatic clean-code rules
+(PSR-12 for PHP, PEP 8 for Python, gofmt tabs for Go, rustfmt style for Rust,
+C++26 core conventions, ESM for JS/TS, ShellCheck-clean Bash, typed camelCase
+for Nevaarize).
+
+Methods:
+- languages(): array of 14 supported language IDs
+- hasLanguage(lang): return 1 if supported, else 0
+- presets(): array of 6 MVP preset IDs
+- module(lang, spec): emit a complete clean-code module/file
+- class(lang, spec): emit class/struct/section declaration
+- fn(lang, spec): emit function/method/arrow function
+- ifElse(lang, spec): emit if / elif / else control flow
+- match(lang, spec): emit match / switch / case dispatch
+- loop(lang, spec): emit foreach or while loop
+- tryCatch(lang, spec): emit try / catch / finally block
+- html(node): emit escaped HTML5 DOM tree
+- project(preset, spec): return manifest map (relative path -> content)
+- tree(rootDir, manifest, opts): validate paths and atomically materialize files
+
+Registered method names (case-insensitive):
+class fn haslanguage html ifelse languages loop match module presets project tree trycatch
+
+Example:
+  import stdlib codegen as cdg
+  manifest = cdg.project("go-api", {"name": "demoApi", "entity": "Task"})
+  res = cdg.tree("/tmp/demoApi", manifest, {"dryRun": true})
+  print(res["ok"], res["created"])
+)NVA_DOC"
+    },
+    {
         "regex",
         "Bounded byte-oriented regular expressions with explicit step budgets",
         R"NVA_DOC(MODULE: regex

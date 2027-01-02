@@ -1,0 +1,277 @@
+import stdlib codegen as cdg
+import stdlib string as st
+import stdlib io as io
+
+passed = 0
+failed = 0
+
+function assertTrue(label: string, cond: bool): void {
+    if (cond) {
+        passed += 1
+        print("PASS:", label)
+    } else {
+        failed += 1
+        print("FAIL:", label)
+    }
+}
+
+function hasSub(text: string, needle: string): bool {
+    return st.contains(text, needle) == 1
+}
+
+function main(): void {
+    // 1. languages() count and completeness
+    langs = cdg.languages()
+    assertTrue("t01LanguagesCount", len(langs) == 14)
+
+    // 2. hasLanguage() valid, case-insensitive, invalid
+    c02 = cdg.hasLanguage("js") == 1 && cdg.hasLanguage("RUST") == 1 && cdg.hasLanguage("nva") == 1 && cdg.hasLanguage("cobol") == 0
+    assertTrue("t02HasLanguage", c02)
+
+    // 3. presets() returns 6 MVP presets
+    presets = cdg.presets()
+    c03 = len(presets) == 6 && presets[0] == "laravel-mvp" && presets[5] == "nva-cli"
+    assertTrue("t03PresetsCount", c03)
+
+    // 4. JS clean code: ESM export async arrow + for..of
+    jsOut = cdg.fn("js", {
+        "name": "loadItems",
+        "async": true,
+        "export": true,
+        "arrow": true,
+        "params": [{"name": "items", "type": "any"}],
+        "body": [
+            {"kind": "loop", "mode": "foreach", "item": "item", "iter": "items", "body": [
+                {"kind": "call", "expr": "console.log(item)"}
+            ]}
+        ]
+    })
+    c04 = hasSub(jsOut, "export const loadItems = async (items) => {") && hasSub(jsOut, "for (const item of items) {") && hasSub(jsOut, "};")
+    assertTrue("t04JsAsyncArrow", c04)
+
+    // 5. TS clean code: typed class + switch
+    tsCls = cdg.class("ts", {
+        "name": "OrderService",
+        "export": true,
+        "fields": [{"name": "id", "type": "int"}],
+        "methods": [{
+            "name": "statusLabel",
+            "params": [{"name": "code", "type": "int"}],
+            "ret": "string",
+            "body": [{
+                "kind": "match",
+                "expr": "code",
+                "cases": [{"when": "1", "body": [{"kind": "return", "value": "'open'"}]}],
+                "default": [{"kind": "return", "value": "'closed'"}]
+            }]
+        }]
+    })
+    c05 = hasSub(tsCls, "export class OrderService {") && hasSub(tsCls, "id: number;") && hasSub(tsCls, "statusLabel(code: number): string {") && hasSub(tsCls, "switch (code) {")
+    assertTrue("t05TsTypedClass", c05)
+
+    // 6. PHP PSR-12: strict_types, next-line braces, typed params & return
+    phpMod = cdg.module("php", {
+        "namespace": "App\\Services",
+        "classes": [{
+            "name": "UserService",
+            "fields": [{"name": "name", "type": "string"}],
+            "methods": [{
+                "name": "greet",
+                "params": [{"name": "target", "type": "string"}],
+                "ret": "string",
+                "body": [{"kind": "return", "value": "$this->name . ':' . $target"}]
+            }]
+        }]
+    })
+    c06 = hasSub(phpMod, "declare(strict_types=1);") && hasSub(phpMod, "class UserService\n{") && hasSub(phpMod, "public function greet(string $target): string\n    {") && hasSub(phpMod, "public string $name;")
+    assertTrue("t06PhpPsr12", c06)
+
+    // 7. Python PEP 8: 2 blank lines, type hints, pass on empty body, match/case
+    pyMod = cdg.module("py", {
+        "classes": [{"name": "Empty", "fields": [], "methods": []}],
+        "functions": [{
+            "name": "route",
+            "params": [{"name": "cmd", "type": "string"}],
+            "ret": "int",
+            "body": [{
+                "kind": "match",
+                "expr": "cmd",
+                "cases": [{"when": "'ok'", "body": [{"kind": "return", "value": "1"}]}],
+                "default": [{"kind": "return", "value": "0"}]
+            }]
+        }]
+    })
+    c07 = hasSub(pyMod, "class Empty:\n    pass\n\n\ndef route(cmd: str) -> int:") && hasSub(pyMod, "match cmd:")
+    assertTrue("t07PyPep8", c07)
+
+    // 8. Go gofmt: package, tabs, no parens on if, no break in switch
+    goMod = cdg.module("go", {
+        "package": "worker",
+        "functions": [{
+            "name": "Check",
+            "params": [{"name": "n", "type": "int"}],
+            "ret": "bool",
+            "body": [{
+                "kind": "if",
+                "cond": "n > 0",
+                "then": [{"kind": "return", "value": "true"}],
+                "else": [{"kind": "return", "value": "false"}]
+            }]
+        }]
+    })
+    c08 = hasSub(goMod, "package worker") && hasSub(goMod, "if n > 0 {") && hasSub(goMod, "\t\treturn true")
+    assertTrue("t08GoGofmt", c08)
+
+    // 9. Rust rustfmt: pub struct + impl + typed return
+    rsCls = cdg.class("rust", {
+        "name": "Task",
+        "export": true,
+        "fields": [{"name": "id", "type": "int"}, {"name": "title", "type": "string"}],
+        "methods": [{
+            "name": "isReady",
+            "export": true,
+            "ret": "bool",
+            "body": [{"kind": "return", "value": "true"}]
+        }]
+    })
+    c09 = hasSub(rsCls, "pub struct Task {") && hasSub(rsCls, "pub id: i64,") && hasSub(rsCls, "pub title: String,") && hasSub(rsCls, "impl Task {") && hasSub(rsCls, "pub fn isReady() -> bool {")
+    assertTrue("t09RustIdiomatic", c09)
+
+    // 10. C clean code: typedef struct, int64_t, const char*
+    cCls = cdg.class("c", {
+        "name": "Record",
+        "fields": [{"name": "id", "type": "int"}, {"name": "label", "type": "string"}]
+    })
+    c10 = hasSub(cCls, "typedef struct {") && hasSub(cCls, "int64_t id;") && hasSub(cCls, "const char* label;") && hasSub(cCls, "} Record;")
+    assertTrue("t10CTypedefStruct", c10)
+
+    // 11. C++26 clean code: class, const auto&, std::exception
+    cppTry = cdg.tryCatch("cpp", {
+        "catchVar": "ex",
+        "body": [{"kind": "loop", "mode": "foreach", "item": "x", "iter": "items", "body": [{"kind": "raw", "code": "process(x);"}]}],
+        "catch": [{"kind": "raw", "code": "return 1;"}]
+    })
+    c11 = hasSub(cppTry, "for (const auto& x : items) {") && hasSub(cppTry, "catch (const std::exception& ex) {")
+    assertTrue("t11CppCleanTryLoop", c11)
+
+    // 12. Zig clean code: pub const struct, []const u8, |item| loop
+    zigCls = cdg.class("zig", {
+        "name": "Item",
+        "fields": [{"name": "name", "type": "string"}]
+    })
+    zigLoop = cdg.loop("zig", {
+        "mode": "foreach",
+        "item": "entry",
+        "iter": "entries",
+        "body": [{"kind": "raw", "code": "_ = entry;"}]
+    })
+    c12 = hasSub(zigCls, "pub const Item = struct {") && hasSub(zigCls, "name: []const u8,") && hasSub(zigLoop, "for (entries) |entry| {")
+    assertTrue("t12ZigIdiomatic", c12)
+
+    // 13. Bash clean code: shebang, set -euo pipefail, case..esac
+    shMod = cdg.module("bash", {
+        "functions": [{
+            "name": "dispatch",
+            "body": [{
+                "kind": "match",
+                "expr": "\"$1\"",
+                "cases": [{"when": "start", "body": [{"kind": "raw", "code": "echo ok"}]}]
+            }]
+        }]
+    })
+    c13 = hasSub(shMod, "#!/usr/bin/env bash") && hasSub(shMod, "set -euo pipefail") && hasSub(shMod, "esac")
+    assertTrue("t13BashClean", c13)
+
+    // 14. Java clean code: public class, typed fields, try/catch/finally
+    javaTry = cdg.tryCatch("java", {
+        "catchVar": "e",
+        "body": [{"kind": "raw", "code": "run();"}],
+        "catch": [{"kind": "raw", "code": "log(e);"}],
+        "finally": [{"kind": "raw", "code": "close();"}]
+    })
+    c14 = hasSub(javaTry, "catch (Exception e) {") && hasSub(javaTry, "} finally {")
+    assertTrue("t14JavaTryFinally", c14)
+
+    // 15. Lua clean code: local function, metatable class, ipairs, elseif
+    luaCls = cdg.class("lua", {
+        "name": "Store",
+        "methods": [{
+            "name": "scan",
+            "body": [{
+                "kind": "if",
+                "cond": "ok",
+                "then": [{"kind": "raw", "code": "return 1"}],
+                "elif": [{"cond": "retry", "then": [{"kind": "raw", "code": "return 2"}]}],
+                "else": [{"kind": "raw", "code": "return 0"}]
+            }]
+        }]
+    })
+    c15 = hasSub(luaCls, "local Store = {}") && hasSub(luaCls, "Store.__index = Store") && hasSub(luaCls, "elseif retry then")
+    assertTrue("t15LuaClean", c15)
+
+    // 16. Nevaarize clean code: struct, typed camelCase, elif, main(): void
+    nvaMod = cdg.module("nva", {
+        "classes": [{"name": "Config", "fields": [{"name": "port", "type": "int"}]}],
+        "functions": [{
+            "name": "main",
+            "ret": "void",
+            "body": [{
+                "kind": "if",
+                "cond": "ok",
+                "then": [{"kind": "call", "expr": "print(\"ok\")"}],
+                "elif": [{"cond": "warn", "then": [{"kind": "call", "expr": "print(\"warn\")"}]}]
+            }]
+        }]
+    })
+    c16 = hasSub(nvaMod, "struct Config {") && hasSub(nvaMod, "port: int") && hasSub(nvaMod, "function main(): void {") && hasSub(nvaMod, "} elif (warn) {")
+    assertTrue("t16NvaClean", c16)
+
+    // 17. HTML5 DOM tree: DOCTYPE, void tag, XSS escaping
+    htmlDoc = cdg.module("html", {
+        "tag": "html",
+        "children": [
+            {"tag": "head", "children": [{"tag": "meta", "attrs": {"charset": "utf-8"}}]},
+            {"tag": "body", "children": [{"tag": "p", "attrs": {"title": "a\"b"}, "text": "<script>&x"}]}
+        ]
+    })
+    c17 = hasSub(htmlDoc, "<!DOCTYPE html>") && hasSub(htmlDoc, "<meta charset=\"utf-8\">") && hasSub(htmlDoc, "title=\"a&quot;b\"") && hasSub(htmlDoc, "&lt;script&gt;&amp;x")
+    assertTrue("t17HtmlEscaped", c17)
+
+    // 18. All 6 MVP presets generate expected key files
+    laravelM = cdg.project("laravel-mvp", {"name": "shop", "entity": "Product"})
+    nextM = cdg.project("nextjs-mvp", {"name": "webApp"})
+    goM = cdg.project("go-api", {"name": "demoApi", "entity": "Task"})
+    rustM = cdg.project("rust-cli", {"name": "tool"})
+    cppM = cdg.project("cpp-app", {"name": "engine"})
+    nvaM = cdg.project("nva-cli", {"name": "cli"})
+    c18a = hasSub(laravelM["routes/api.php"], "declare(strict_types=1);") && hasSub(nextM["src/app/layout.tsx"], "export default function RootLayout")
+    c18b = hasSub(goM["cmd/server/main.go"], "log.Fatal(") && hasSub(rustM["src/lib.rs"], "pub fn greeting()")
+    c18c = hasSub(cppM["Makefile"], "-std=c++26") && hasSub(nvaM["main.nva"], "function main(): void")
+    assertTrue("t18AllSixPresets", c18a && c18b && c18c)
+
+    // 19. cdg.tree dryRun, real write, overwrite:false skip
+    tmpRoot = "/tmp/nvaCodegenTreeTest"
+    dryRes = cdg.tree(tmpRoot, nvaM, {"dryRun": true})
+    writeRes = cdg.tree(tmpRoot, nvaM, {"dryRun": false, "overwrite": true})
+    skipRes = cdg.tree(tmpRoot, nvaM, {"dryRun": false, "overwrite": false})
+    c19a = dryRes["ok"] == true && dryRes["dryRun"] == true && len(dryRes["created"]) == 3
+    c19b = writeRes["ok"] == true && len(writeRes["created"]) == 3
+    c19c = skipRes["ok"] == true && len(skipRes["skipped"]) == 3 && io.FileExists(tmpRoot + "/main.nva") == 1
+    assertTrue("t19TreeDryWriteSkip", c19a && c19b && c19c)
+
+    // 20. cdg.tree fail-closed rejects traversal & absolute paths
+    badTrav = cdg.tree(tmpRoot, {"../escape.txt": "bad"}, {"dryRun": false})
+    badAbs = cdg.tree(tmpRoot, {"/etc/escape.txt": "bad"}, {"dryRun": false})
+    badEmpty = cdg.tree(tmpRoot, {"": "bad"}, {"dryRun": false})
+    c20 = badTrav["ok"] == false && badAbs["ok"] == false && badEmpty["ok"] == false && hasSub(badTrav["error"], "Unsafe path") && hasSub(badAbs["error"], "Unsafe path")
+    assertTrue("t20TreeFailClosed", c20)
+
+    print("SUMMARY:", passed, "passed,", failed, "failed")
+    if (failed > 0) {
+        print("CODEGEN_TEST_FAILED")
+    } else {
+        print("CODEGEN_20_OF_20_OK")
+    }
+}
+
+main()

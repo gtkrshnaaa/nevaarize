@@ -40,6 +40,7 @@
 #include "sync.hpp"
 #include "orchestrator.hpp"
 #include "edit.hpp"
+#include "codegen.hpp"
 #include "regex_engine.hpp"
 #include "simd.hpp"
 #include "crypto.hpp"

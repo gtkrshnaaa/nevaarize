@@ -218,6 +218,84 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         throw RuntimeError("Unknown edit method: " + method);
     }
 
+    if (moduleName == "codegen") {
+        using nevaarize::stdlib::CodegenTreeResult;
+        using nevaarize::stdlib::CodegenValKind;
+        using nevaarize::stdlib::CodegenValue;
+        std::function<CodegenValue(const Value&, int)> valToCg = [&](const Value& v, int depth) -> CodegenValue {
+            if (depth > 64) return CodegenValue::makeNil();
+            if (v.type == ValueType::BOOL) return CodegenValue::makeBool(v.boolVal);
+            if (v.type == ValueType::INT) return CodegenValue::makeInt(v.intVal);
+            if (v.type == ValueType::STRING && v.stringVal) return CodegenValue::makeStr(*v.stringVal);
+            if (v.type == ValueType::ARRAY && v.arrayVal) {
+                std::vector<CodegenValue> arr;
+                arr.reserve(v.arrayVal->size());
+                for (const auto& item : *v.arrayVal) arr.push_back(valToCg(item, depth + 1));
+                return CodegenValue::makeArr(std::move(arr));
+            }
+            if (v.type == ValueType::MAP && v.mapVal) {
+                std::map<std::string, CodegenValue> mp;
+                for (const auto& kv : v.mapVal->entries) {
+                    std::string key;
+                    if (kv.first.type == ValueType::STRING && kv.first.stringVal) key = *kv.first.stringVal;
+                    else if (kv.first.type == ValueType::INT) key = std::to_string(kv.first.intVal);
+                    else continue;
+                    mp[std::move(key)] = valToCg(kv.second, depth + 1);
+                }
+                return CodegenValue::makeMap(std::move(mp));
+            }
+            return CodegenValue::makeNil();
+        };
+        auto vecToArr = [](const std::vector<std::string>& items) -> Value {
+            std::vector<Value> arr;
+            arr.reserve(items.size());
+            for (const auto& s : items) arr.push_back(Value::fromString(s));
+            return Value::fromArray(std::move(arr));
+        };
+        auto emitOrThrow = [](const std::string& out, const std::string& err) -> Value {
+            if (!err.empty()) throw RuntimeError(err);
+            return Value::fromString(out);
+        };
+        auto cgArg = [&](size_t idx) -> CodegenValue {
+            return (idx < args.size()) ? valToCg(args[idx], 0) : CodegenValue::makeMap({});
+        };
+        if (lowerMethod == "languages") return vecToArr(nevaarize::stdlib::codegenLanguages());
+        if (lowerMethod == "haslanguage") return Value::fromInt(nevaarize::stdlib::codegenHasLanguage(argString(0)));
+        if (lowerMethod == "presets") return vecToArr(nevaarize::stdlib::codegenPresets());
+        if (lowerMethod == "module") { std::string e; auto s = nevaarize::stdlib::codegenModule(argString(0), cgArg(1), e); return emitOrThrow(s, e); }
+        if (lowerMethod == "class") { std::string e; auto s = nevaarize::stdlib::codegenClass(argString(0), cgArg(1), e); return emitOrThrow(s, e); }
+        if (lowerMethod == "fn") { std::string e; auto s = nevaarize::stdlib::codegenFn(argString(0), cgArg(1), e); return emitOrThrow(s, e); }
+        if (lowerMethod == "ifelse") { std::string e; auto s = nevaarize::stdlib::codegenIfElse(argString(0), cgArg(1), e); return emitOrThrow(s, e); }
+        if (lowerMethod == "match") { std::string e; auto s = nevaarize::stdlib::codegenMatch(argString(0), cgArg(1), e); return emitOrThrow(s, e); }
+        if (lowerMethod == "loop") { std::string e; auto s = nevaarize::stdlib::codegenLoop(argString(0), cgArg(1), e); return emitOrThrow(s, e); }
+        if (lowerMethod == "trycatch") { std::string e; auto s = nevaarize::stdlib::codegenTryCatch(argString(0), cgArg(1), e); return emitOrThrow(s, e); }
+        if (lowerMethod == "html") { std::string e; auto s = nevaarize::stdlib::codegenHtml(cgArg(0), e); return emitOrThrow(s, e); }
+        if (lowerMethod == "project") {
+            std::string e;
+            CodegenValue manifest;
+            if (!nevaarize::stdlib::codegenProject(argString(0), cgArg(1), manifest, e)) throw RuntimeError(e);
+            auto map = makeValueMap();
+            for (const auto& kv : manifest.mapVal) {
+                if (kv.second.kind == CodegenValKind::STRING) {
+                    map->entries[Value::fromString(kv.first)] = Value::fromString(kv.second.strVal);
+                }
+            }
+            return Value::fromMap(std::move(map));
+        }
+        if (lowerMethod == "tree") {
+            CodegenTreeResult r = nevaarize::stdlib::codegenTree(argString(0), cgArg(1), cgArg(2));
+            auto map = makeValueMap();
+            map->entries[Value::fromString("ok")] = Value::fromBool(r.ok);
+            map->entries[Value::fromString("dryRun")] = Value::fromBool(r.dryRun);
+            map->entries[Value::fromString("dirs")] = vecToArr(r.dirs);
+            map->entries[Value::fromString("created")] = vecToArr(r.created);
+            map->entries[Value::fromString("skipped")] = vecToArr(r.skipped);
+            map->entries[Value::fromString("error")] = Value::fromString(r.error);
+            return Value::fromMap(std::move(map));
+        }
+        throw RuntimeError("Unknown codegen method: " + method);
+    }
+
     if (moduleName == "regex") {
         std::string pattern = argString(0);
         std::string subject = argString(1);
