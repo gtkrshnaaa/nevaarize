@@ -58,7 +58,13 @@ void emitHtmlNode(const CodegenValue& node, int depth, std::string& out, std::st
     const CodegenValue* attrs = node.get("attrs");
     if (attrs && attrs->kind == CodegenValKind::MAP) {
         for (const auto& kv : attrs->mapVal) {
-            out += " " + kv.first + "=\"" + codegenHtmlEscape(kv.second.kind == CodegenValKind::STRING ? kv.second.strVal : "") + "\"";
+            if (kv.second.kind == CodegenValKind::BOOL) {
+                if (kv.second.boolVal) out += " " + kv.first;
+            } else if (kv.second.kind == CodegenValKind::INT) {
+                out += " " + kv.first + "=\"" + std::to_string(kv.second.intVal) + "\"";
+            } else {
+                out += " " + kv.first + "=\"" + codegenHtmlEscape(kv.second.kind == CodegenValKind::STRING ? kv.second.strVal : "") + "\"";
+            }
         }
     }
     if (codegenIsVoidTag(tag)) {
@@ -759,7 +765,7 @@ void emitClassImpl(const LanguageDialect& d, const CodegenValue& spec, int depth
         return;
     }
     if (id == "go") {
-        out += pad + "type " + name + " struct {\n";
+        out += pad + "type " + name + clsGen + " struct {\n";
         if (fields) {
             size_t maxLen = 0;
             for (const auto& f : *fields) {
@@ -782,7 +788,7 @@ void emitClassImpl(const LanguageDialect& d, const CodegenValue& spec, int depth
         return;
     }
     if (id == "rust") {
-        out += pad + (isExport ? "pub " : "") + "struct " + name + " {\n";
+        out += pad + (isExport ? "pub " : "") + "struct " + name + clsGen + " {\n";
         if (fields) {
             for (const auto& f : *fields) {
                 out += pad + d.indent + "pub " + formatIdent(d, f.getStr("name", "field")) + ": " + mapCodegenType(d, f.getStr("type", "int")) + ",\n";
@@ -790,7 +796,14 @@ void emitClassImpl(const LanguageDialect& d, const CodegenValue& spec, int depth
         }
         out += pad + "}\n";
         if (methods && !methods->empty()) {
-            out += "\n" + pad + "impl " + name + " {\n";
+            std::string implTargetGen;
+            if (!generics.empty()) {
+                size_t colon = generics.find(':');
+                std::string tname = (colon == std::string::npos) ? generics : generics.substr(0, colon);
+                while (!tname.empty() && tname.back() == ' ') tname.pop_back();
+                implTargetGen = "<" + tname + ">";
+            }
+            out += "\n" + pad + "impl" + clsGen + " " + name + implTargetGen + " {\n";
             for (size_t i = 0; i < methods->size(); ++i) {
                 if (i > 0) out += "\n";
                 emitFnImpl(d, (*methods)[i], depth + 1, out, err, true, name);

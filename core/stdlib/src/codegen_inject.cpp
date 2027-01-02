@@ -350,7 +350,8 @@ CodegenInjectResult codegenInject(const std::string& path,
                     unsigned char nc = static_cast<unsigned char>(ln[after]);
                     if (std::isalnum(nc) || nc == '_') return false;
                 }
-                return ln.find(';') == std::string::npos;
+                if (ln.find(';') != std::string::npos && ln.find('{') == std::string::npos) return false;
+                return true;
             };
             int startLine = -1;
             for (size_t i = 0; i < lines.size(); ++i) {
