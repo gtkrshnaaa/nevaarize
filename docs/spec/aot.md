@@ -42,7 +42,7 @@ Across the `1,748`-file `examples/` corpus, true AOT compiles **`1,748 / 1,748` 
 - `try`/`catch`/`finally`/`throw` via RW BSS exception frame stack (`0x601000`), including inner `finally` execution on rethrow inside `catch`.
 - Synchronous `async`/`await` lowering (plus low-level `SYS_clone` + `SYS_futex` primitives).
 
-### Freestanding Standard Library Highlights (21/22 Modules Lowered; `edit` is JIT/Evaluator)
+### Freestanding Standard Library Highlights (21/23 Modules Lowered; `edit` and `codegen` are JIT/Evaluator)
 - **`math`**: SSE2/SSE4.1/x87 math including `Sqrt`, `Abs`, `Floor`, `Ceil`, `Round`, `Pow`, `Cbrt`, `Hypot`, `IsNaN`, `IsInf`, `IsFinite`, `Gamma`, `Det`, `Solve`, `Dot`, `Integrate`, `Root`, `Fft`/`Ifft`, `Sum`, `Mean`, `StdDev`, `Gcd`, `IsPrime`, `Popcnt`, `Random`/`RandomInt` (`SYS_getrandom`).
 - **`string`**: `substring`, `indexOf`, `contains`, `startsWith`, `endsWith`, `toUpperCase`, `toLowerCase`, `trim`, `replace`, `split`, `template`, `format`, `charCodeAt`.
 - **`time`**: `SYS_clock_gettime`, `SYS_nanosleep`, UTC `format`.

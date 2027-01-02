@@ -329,7 +329,7 @@ import stdlib json as j
 import stdlib orchestrator as orch
 ```
 
-Supported module names are validated against the runtime registry of 22 modules. Module/method metadata is validated case-insensitively by `-grammar`; prefer the documented method capitalization.
+Supported module names are validated against the runtime registry of 23 modules. Module/method metadata is validated case-insensitively by `-grammar`; prefer the documented method capitalization.
 
 ### Local File Imports
 
@@ -347,16 +347,18 @@ import "../shared/config.nva" as cfg
 
 ## 10. Standard Library
 
-All 22 modules are available with `import stdlib <module> as <alias>`. Use `nevaarize docs stdlib` for the module directory and `nevaarize docs module <name>` for detailed references. Full Markdown pages live in `docs/stdlib/`.
+All 23 modules are available with `import stdlib <module> as <alias>`. Use `nevaarize docs stdlib` for the module directory and `nevaarize docs module <name>` for detailed references. Full Markdown pages live in `docs/stdlib/`.
 
 | Module | Purpose | Representative Methods |
 |:---|:---|:---|
 | `ai` | Tensors, models, training, inference | `Zeros`, `Ones`, `Add`, `MatMul`, `Linear`, `ReLU`, `Softmax`, `MSELoss`, `Sequential`, `train`, `predict`, `saveModel`, `loadModel` |
-| `async` | Task handles from async functions | `spawn`, `await`, `status`, `isTask`, `free` |
+| `task` | Task handles from async functions | `spawn`, `await`, `status`, `isTask`, `free` |
 | `buffer` | Mutable byte buffers | `create`, `free`, `clear`, `reserve`, `append`, `appendInt`, `appendChar`, `appendLine`, `length`, `capacity`, `toString` |
 | `claw` | HTML parsing and extraction | `CrawlFile`, `CrawlString`, `Select`, `SaveCSV`, `SaveJSON` |
+| `codegen` | Polyglot codegen, MVP presets, CRUD, atomic tree, inject, lifecycle (20 languages, 21 methods) | `languages`, `hasLanguage`, `presets`, `module`, `class`, `fn`, `ifElse`, `match`, `loop`, `tryCatch`, `html`, `css`, `project`, `tree`, `remove`, `ephemeral`, `sweep`, `plan`, `rollback`, `inject`, `crud` |
 | `crypto` | Secure crypto primitives | `RandomBytes`, `SHA256`, `SHA256Hex`, `SHA512`, `SHA512Hex`, `HMACSHA256`, `HMACSHA256Hex`, `HMACSHA512`, `HMACSHA512Hex`, `PBKDF2HMACSHA256`, `PBKDF2HMACSHA512`, `HKDFSHA256`, `ConstantTimeEqual`, `ChaCha20Poly1305Encrypt`, `ChaCha20Poly1305Decrypt`, `HexEncode`, `HexDecode`, `Base64Encode`, `Base64Decode`, `Base64UrlEncode`, `Base64UrlDecode` |
 | `csv` | RFC 4180 CSV | `ParseCSV`, `ParseCSVString`, `WriteCSV`, `WriteFile`, `SaveCSV` |
+| `edit` | Atomic surgical file editing, ranges, batch transactions, diffs, directory fsync (18 methods) | `replaceUnique`, `replaceBatch`, `replaceInRange`, `previewReplace`, `findLines`, `diffText` |
 | `harness` | JSON transport, capabilities, metrics, workers, durable job store | `readLine`, `writeLine`, `logEvent`, `metricAdd`, `metricRender`, `env`, `setCapabilities`, `capabilities`, `jobOpen`, `sessionOpen`, `runWorker`, `jobStoreInit`, `jobStoreSubmit`, `jobStoreGet`, `jobStoreList`, `jobStoreCancel`, `jobStoreHealth` |
 | `http` | HTTP/1.1 server and client | `Server`, `Route`, `Listen`, `ListenAsync`, `Port`, `Stop`, `Stats`, `Response`, `Request`, `Get`, `Post`, `Parse`, `Stringify` |
 | `io` | Console and file I/O | `Println`, `Write`, `Input`, `ReadLine`, `ReadFile`, `WriteFile`, `AppendFile`, `WriteFileAtomic`, `FileExists` |
@@ -367,7 +369,7 @@ All 22 modules are available with `import stdlib <module> as <alias>`. Use `neva
 | `regex` | Bounded byte-oriented regular expressions with explicit step budgets | `IsValid`, `IsMatch`, `FullMatch`, `Find`, `ReplaceAll` |
 | `simd` | Feature detection and vector math | `detect`, `level`, `add`, `sub`, `mul`, `dot`, `sum`, `min`, `max`, `scale`, `sumLoop`, `Vector*` aliases |
 | `string` | String transforms, formatting, templates, UTF-8, views | `toUpperCase`, `toLowerCase`, `trim`, `split`, `splitJoin`, `replace`, `substring`, `contains`, `indexOf`, `startsWith`, `endsWith`, `length`, `byteLength`, `join`, `repeat`, `format`, `template`, `charAt`, `charCodeAt`, `codePointCount`, `codePointAt`, `fromCodePoint`, `isValidUtf8`, `viewRoot`, `viewSlice`, `viewLength`, `viewByteAt`, `viewToString`, `viewFree`, `viewActiveCount` |
-| `sync` | Locks, wait groups, channels, cancel tokens, atomics | `mutexCreate`, `mutexLock`, `mutexUnlock`, `mutexFree`, `mutexIsLocked`, `rwlockCreate`, `rwlockLockRead`, `rwlockLockWrite`, `rwlockUnlockRead`, `rwlockUnlockWrite`, `rwlockFree`, `rwlockIsLocked`, `waitGroupCreate`, `waitGroupAdd`, `waitGroupDone`, `waitGroupWait`, `waitGroupCount`, `waitGroupFree`, `semCreate`, `semWait`, `semPost`, `semFree`, `channelCreate`, `channelSend`, `channelRecv`, `channelTryRecv`, `channelClose`, `channelFree`, `channelSize`, `cancelCreate`, `cancel`, `isCancelled`, `isset`, `cancelFree`, `atomicCreate`, `atomicAdd`, `atomicGet`, `atomicSet`, `atomicCas` |
+| `lock` | Locks, wait groups, channels, cancel tokens, atomics | `mutexCreate`, `mutexLock`, `mutexUnlock`, `mutexFree`, `mutexIsLocked`, `rwlockCreate`, `rwlockLockRead`, `rwlockLockWrite`, `rwlockUnlockRead`, `rwlockUnlockWrite`, `rwlockFree`, `rwlockIsLocked`, `waitGroupCreate`, `waitGroupAdd`, `waitGroupDone`, `waitGroupWait`, `waitGroupCount`, `waitGroupFree`, `semCreate`, `semWait`, `semPost`, `semFree`, `channelCreate`, `channelSend`, `channelRecv`, `channelTryRecv`, `channelClose`, `channelFree`, `channelSize`, `cancelCreate`, `cancel`, `isCancelled`, `isset`, `cancelFree`, `atomicCreate`, `atomicAdd`, `atomicGet`, `atomicSet`, `atomicCas` |
 | `system` | Files, paths, env, args, CLI parsing, processes | `fileOpen`, `fileRead`, `fileWrite`, `fileSeek`, `fileClose`, `fileFlush`, `fileSize`, `fileExists`, `exists`, `isDir`, `isFile`, `listDir`, `mkdir`, `mkdirAll`, `remove`, `removeAll`, `rename`, `copy`, `move`, `tempDir`, `tempFile`, `readLines`, `writeAtomic`, `walk`, `glob`, `join`, `dirname`, `basename`, `ext`, `normalize`, `abs`, `cwd`, `chdir`, `args`, `argv`, `parseArgs`, `env`, `getEnv`, `setEnv`, `pid`, `waitSignal`, `runProcess`, `capture`, `exit` |
 | `baremetal` | Linux x86-64 VM, raw regions, CPU, kernel events, zero-copy I/O | `mmap`, `munmap`, `mprotect`, `madvise`, `memfdCreate`, `regionSize`, `zeroRegion`, `fillRegion`, `copyRegion`, `writeBytes`, `readBytes`, `readByte`, `writeByte`, `readI32`, `writeI32`, `readU32`, `writeU32`, `readU64`, `writeU64`, `readI64`, `writeI64`, `readF32`, `writeF32`, `readF64`, `writeF64`, `pageSize`, `cpuCount`, `cpuCacheLine`, `numaNodes`, `getAffinity`, `setAffinity`, `yieldCpu`, `monotonicNs`, `monotonicRawNs`, `realtimeNs`, `sleepNs`, `getRlimit`, `setRlimit`, `lastErrno`, `errnoName`, `eventfd`, `eventfdWrite`, `eventfdRead`, `timerfd`, `timerfdDrain`, `signalfd`, `epollCreate`, `epollCtl`, `epollWait`, `pipePair`, `writeFd`, `readFd`, `sendfile`, `splice`, `ftruncateFd`, `lseekFd`, `closeFd`, `activeRegions`, `activeFds` |
 | `time` | Monotonic clocks, timestamps, sleep, ISO-8601 | `nanos`/`nano`, `micros`, `millis`, `timestamp`, `clock`, `sleep`, `format`, `parseIso8601`, `formatIso8601`, `year`, `month`, `day`, `hour`, `minute`, `second` |

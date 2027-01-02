@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Nevaarize Programming Language - Clean, AI-Agent Friendly JIT &amp; AOT</title>
-    <meta name="description" content="Nevaarize is a programming language built for AI agents and humans on Linux x86-64. The Nevaarize programming language features a dual-engine compiler (native JIT and freestanding ELF64 AOT), complete one-liner scripting, opt-in static typing, smart hybrid pointers, 22 native stdlib modules, and zero external dependencies.">
+    <meta name="description" content="Nevaarize is a programming language built for AI agents and humans on Linux x86-64. The Nevaarize programming language features a dual-engine compiler (native JIT and freestanding ELF64 AOT), complete one-liner scripting, opt-in static typing, smart hybrid pointers, 23 native stdlib modules, and zero external dependencies.">
     <meta name="keywords" content="Nevaarize programming language, Nevaarize, AI agent programming language, agent friendly programming language, human friendly high performance language, dual engine compiler, JIT and AOT compiler, Linux x86-64 one-liner scripting, Nevaarize benchmark, ELF64 AOT, smart hybrid pointers, zero dependencies, built from scratch C++26, latest C++ standard, pure C++ stdlib, no LLVM, Gilang Teja Krishna, PT Mayastra Nawaloka Nusantara">
     <meta name="author" content="Gilang Teja Krishna">
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
@@ -36,7 +36,7 @@
       "name": "Nevaarize",
       "alternateName": ["Nevaarize Programming Language", "nva"],
       "url": "https://www.nevaarize.com/",
-      "description": "Nevaarize is a simple, clean, high-performance programming language built for AI agents and humans on Linux x86-64, featuring a dual-engine compiler (native JIT and freestanding static ELF64 AOT), complete one-liner scripting, opt-in static typing, smart hybrid pointers, 22 native stdlib modules, and zero external dependencies.",
+      "description": "Nevaarize is a simple, clean, high-performance programming language built for AI agents and humans on Linux x86-64, featuring a dual-engine compiler (native JIT and freestanding static ELF64 AOT), complete one-liner scripting, opt-in static typing, smart hybrid pointers, 23 native stdlib modules, and zero external dependencies.",
       "applicationCategory": "DeveloperApplication",
       "operatingSystem": "Linux x86-64",
       "programmingLanguage": "C++26",
@@ -86,7 +86,7 @@
           "name": "Can Nevaarize be used for Linux x86-64 one-liner scripting?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Yes. Using a single nevaarize binary (nevaarize -e or stdin heredoc), you get f-strings, raw and triple-quoted strings, hex byte escapes, slicing, negative indexing, ternary expressions, compound assignment, in/not in checks, destructuring, spread, default arguments, arrow lambdas, stdinLines(), and 22 built-in stdlib modules including json, csv, regex, system, http, and edit."
+            "text": "Yes. Using a single nevaarize binary (nevaarize -e or stdin heredoc), you get f-strings, raw and triple-quoted strings, hex byte escapes, slicing, negative indexing, ternary expressions, compound assignment, in/not in checks, destructuring, spread, default arguments, arrow lambdas, stdinLines(), and 23 built-in stdlib modules including json, csv, regex, system, http, edit, and codegen."
           }
         },
         {
@@ -424,7 +424,7 @@ main()</code></pre>
 nevaarize build app.nva -o app
 ./app
 
-# Browse topics, aliases, and all 22 stdlib module references (or --json)
+# Browse topics, aliases, and all 23 stdlib module references (or --json)
 nevaarize docs
 nevaarize docs aot --json
 nevaarize docs module baremetal

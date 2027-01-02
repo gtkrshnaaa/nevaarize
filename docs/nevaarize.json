@@ -837,7 +837,7 @@
         "ai"
       ],
       "section": "Language Guide",
-      "summary": "Import syntax, 22 built-in native stdlib modules, and local .nva file imports.",
+      "summary": "Import syntax, 23 built-in native stdlib modules, and local .nva file imports.",
       "title": "Modules",
       "url": "https://www.nevaarize.com/pages/modules.html"
     },
@@ -898,7 +898,7 @@
         "ai"
       ],
       "section": "Advanced",
-      "summary": "Directory and capability model for all 22 native stdlib modules and global built-ins.",
+      "summary": "Directory and capability model for all 23 native stdlib modules and global built-ins.",
       "title": "Standard Library",
       "url": "https://www.nevaarize.com/pages/stdlib.html"
     },
@@ -1019,7 +1019,7 @@
     "name": "Nevaarize",
     "releaseTrack": "v0.x",
     "repository": "https://github.com/gtkrshnaaa/nevaarize",
-    "summary": "A clean, high-performance programming language for Linux x86-64 designed to be both AI-agent friendly and human-friendly, with a dual-engine compiler (native JIT and freestanding static ELF64 AOT), complete one-liner scripting, opt-in static typing, smart hybrid pointers, 22 native stdlib modules, and zero external dependencies.",
+    "summary": "A clean, high-performance programming language for Linux x86-64 designed to be both AI-agent friendly and human-friendly, with a dual-engine compiler (native JIT and freestanding static ELF64 AOT), complete one-liner scripting, opt-in static typing, smart hybrid pointers, 23 native stdlib modules, and zero external dependencies.",
     "targetPlatform": "Linux x86-64 (x86-64-v2 baseline)",
     "version": "0.11.1",
     "wiki": "https://github.com/gtkrshnaaa/nevaarize/wiki"
@@ -1039,6 +1039,7 @@
     "baremetal",
     "buffer",
     "claw",
+    "codegen",
     "crypto",
     "csv",
     "edit",

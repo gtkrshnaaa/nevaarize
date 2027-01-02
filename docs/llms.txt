@@ -10,7 +10,7 @@ Nevaarize combines concise, readable syntax (brace blocks, optional static typin
 - **Dual-Engine Compiler (JIT + True AOT)**: Execute scripts instantly with the native Linux x86-64 JIT compiler, or emit tiny freestanding static ELF64 binaries with `nevaarize build` (zero embedded engine, zero libc).
 - **Complete Linux x86-64 One-Liner Scripting**: Built-in `stdinLines()`, `f`-strings, raw `r`-strings, `\xNN` hex escapes, `in`/`not in`, ternary, slicing, negative indexing, destructuring, spread, `m.get(key, default)`, and default `30000` ms process timeouts in `stdlib system`.
 - **Optional Systems Power**: Opt-in static typing (`int`, `float`, `string`, `bool`, structs, tuples, tagged enums, `result<T, E>`), smart hybrid pointers (`*T`, `&T`) with deterministic auto-free and static ownership checks (`mem.*`), hex literals (`0x...`), and `stdlib baremetal` W^X helpers (`mmapExec`, `protectRx`, `protectRw`, `munmapExec`, `callFn0`..`callFn4`).
-- **Built from Scratch, Zero External Dependencies**: Written purely against the C++ standard library with no LLVM and no third-party packages. Continuously targets the latest C++ standard (currently C++26) across its compiler, JIT, freestanding ELF64 AOT backend, and 22 native stdlib modules (`ai`, `baremetal`, `buffer`, `claw`, `crypto`, `csv`, `edit`, `harness`, `http`, `io`, `json`, `lock`, `math`, `net`, `orchestrator`, `regex`, `simd`, `string`, `system`, `task`, `time`, `websocket`).
+- **Built from Scratch, Zero External Dependencies**: Written purely against the C++ standard library with no LLVM and no third-party packages. Continuously targets the latest C++ standard (currently C++26) across its compiler, JIT, freestanding ELF64 AOT backend, and 23 native stdlib modules (`ai`, `baremetal`, `buffer`, `claw`, `codegen`, `crypto`, `csv`, `edit`, `harness`, `http`, `io`, `json`, `lock`, `math`, `net`, `orchestrator`, `regex`, `simd`, `string`, `system`, `task`, `time`, `websocket`).
 
 ## Benchmarks (v0.11.1, Linux 6.8 x86-64, 2 vCPU)
 
@@ -46,6 +46,6 @@ curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/i
 - [JIT Compilation](https://www.nevaarize.com/pages/jit.html)
 - [AOT Compiler](https://www.nevaarize.com/pages/aot.html)
 - [Baremetal Stdlib & W^X](https://www.nevaarize.com/pages/baremetal.html)
-- [Standard Library (22 Modules)](https://www.nevaarize.com/pages/modules.html)
+- [Standard Library (23 Modules)](https://www.nevaarize.com/pages/modules.html)
 - [CLI Reference](https://www.nevaarize.com/pages/cli.html)
 - [GitHub Repository](https://github.com/gtkrshnaaa/nevaarize)

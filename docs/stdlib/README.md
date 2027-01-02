@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Nevaarize standard library provides 22 native modules implemented in optimized C++26. Standard library modules require zero external package installations and are imported using the `stdlib` keyword. User modules use relative local file imports only; package managers, manifest-based acquisition, and external dependency resolution stay outside the zero-dependency core boundary.
+The Nevaarize standard library provides 23 native modules implemented in optimized C++26. Standard library modules require zero external package installations and are imported using the `stdlib` keyword. User modules use relative local file imports only; package managers, manifest-based acquisition, and external dependency resolution stay outside the zero-dependency core boundary.
 
 ```nva
 import stdlib <moduleName> as <alias>
@@ -39,6 +39,7 @@ nevaarize docs search <query>
 | `csv` | High-throughput delimiter-separated tabular data parser and formatter | [csv.md](./csv.md) |
 | `edit` | Atomic surgical file editing, line ranges, batch transactions, unified diffs, and directory fsync | [edit.md](./edit.md) |
 | `claw` | Web data crawling, HTML tag extraction, CSS selection, and export pipelines | [claw.md](./claw.md) |
+| `codegen` | Polyglot code generation, MVP presets, CRUD builders, atomic tree scaffolding, safe `inject`, `plan`, `rollback`, `remove`, `ephemeral`, and `sweep` across 20 languages | [codegen.md](./codegen.md) ([standards](./codegenStandards.md)) |
 | `string` | String manipulation, splitting, joining, repeat, UTF-8 validation, and character encoding operations | [string.md](./string.md) |
 | `buffer` | Mutable byte/string buffers with reserved capacity, UTF-8 code point appends, limits, and deterministic release | [buffer.md](./buffer.md) |
 | `harness` | Headless JSON transport, line framing, locked logs, structured JSON logs, metrics, and worker isolation | [harness.md](./harness.md) |
