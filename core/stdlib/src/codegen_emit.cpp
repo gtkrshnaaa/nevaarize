@@ -453,7 +453,7 @@ void emitTryNode(const LanguageDialect& d, const CodegenValue& spec, int depth, 
     }
     if (id == "go") {
         emitBody(d, tryBody, depth, out, err);
-        if (catchBody && !catchBody->empty()) {
+        if ((catchBody && !catchBody->empty()) || ((!tryBody || tryBody->empty()) && (!finBody || finBody->empty()))) {
             out += pad + "if " + cv + " != nil {\n";
             emitBody(d, catchBody, depth + 1, out, err);
             out += pad + "}\n";
