@@ -133,7 +133,9 @@ void updateBraceDepth(const std::string& line, ScanState& st) {
                 continue;
             }
             if (c == '`') { st.inBacktick = true; continue; }
-            if (c == 'r' && i + 1 < line.size() && (line[i + 1] == '"' || line[i + 1] == '\'')) {
+            bool rawBoundary = (i == 0) ||
+                (!std::isalnum(static_cast<unsigned char>(line[i - 1])) && line[i - 1] != '_');
+            if (rawBoundary && c == 'r' && i + 1 < line.size() && (line[i + 1] == '"' || line[i + 1] == '\'')) {
                 isRaw = true;
                 if (line[i + 1] == '"') inDouble = true;
                 else inSingle = true;
@@ -320,13 +322,21 @@ CodegenInjectResult codegenInject(const std::string& path,
             }
             found = true;
         } else {
+            auto hasDeclTarget = [&](const std::string& ln, const std::string& kw) -> bool {
+                std::string prefix = kw + " " + target;
+                size_t p = ln.find(prefix);
+                if (p == std::string::npos) return false;
+                size_t after = p + prefix.size();
+                if (after < ln.size()) {
+                    unsigned char nc = static_cast<unsigned char>(ln[after]);
+                    if (std::isalnum(nc) || nc == '_') return false;
+                }
+                return ln.find(';') == std::string::npos;
+            };
             int startLine = -1;
             for (size_t i = 0; i < lines.size(); ++i) {
                 const std::string& ln = lines[i];
-                if ((ln.find("class " + target) != std::string::npos ||
-                     ln.find("struct " + target) != std::string::npos ||
-                     ln.find("impl " + target) != std::string::npos) &&
-                    ln.find(';') == std::string::npos) {
+                if (hasDeclTarget(ln, "class") || hasDeclTarget(ln, "struct") || hasDeclTarget(ln, "impl")) {
                     startLine = static_cast<int>(i);
                     break;
                 }

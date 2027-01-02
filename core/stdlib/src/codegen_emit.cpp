@@ -18,12 +18,6 @@ namespace {
 
 constexpr int kMaxEmitDepth = 64;
 
-std::string ensureSingleTrailingNewline(std::string s) {
-    while (!s.empty() && s.back() == '\n') s.pop_back();
-    if (!s.empty()) s.push_back('\n');
-    return s;
-}
-
 std::string toSnakeCase(const std::string& input) {
     if (input.empty()) return input;
     std::string out;
@@ -66,19 +60,6 @@ std::string ind(const LanguageDialect& d, int depth) {
     return out;
 }
 
-std::string htmlEscape(const std::string& s) {
-    std::string out;
-    out.reserve(s.size());
-    for (char c : s) {
-        if (c == '&') out += "&amp;";
-        else if (c == '<') out += "&lt;";
-        else if (c == '>') out += "&gt;";
-        else if (c == '"') out += "&quot;";
-        else out += c;
-    }
-    return out;
-}
-
 bool isVoidHtmlTag(const std::string& tag) {
     return tag == "meta" || tag == "link" || tag == "input" ||
            tag == "img" || tag == "br" || tag == "hr" || tag == "source";
@@ -90,7 +71,7 @@ void emitHtmlNode(const CodegenValue& node, int depth, std::string& out, std::st
         return;
     }
     if (node.kind == CodegenValKind::STRING) {
-        out += ind(*findCodegenDialect("html"), depth) + htmlEscape(node.strVal) + "\n";
+        out += ind(*findCodegenDialect("html"), depth) + codegenHtmlEscape(node.strVal) + "\n";
         return;
     }
     if (node.kind != CodegenValKind::MAP) {
@@ -103,7 +84,7 @@ void emitHtmlNode(const CodegenValue& node, int depth, std::string& out, std::st
     const CodegenValue* attrs = node.get("attrs");
     if (attrs && attrs->kind == CodegenValKind::MAP) {
         for (const auto& kv : attrs->mapVal) {
-            out += " " + kv.first + "=\"" + htmlEscape(kv.second.kind == CodegenValKind::STRING ? kv.second.strVal : "") + "\"";
+            out += " " + kv.first + "=\"" + codegenHtmlEscape(kv.second.kind == CodegenValKind::STRING ? kv.second.strVal : "") + "\"";
         }
     }
     if (isVoidHtmlTag(tag)) {
@@ -114,12 +95,12 @@ void emitHtmlNode(const CodegenValue& node, int depth, std::string& out, std::st
     std::string text = node.getStr("text", "");
     const auto* children = node.getArr("children");
     if (!children || children->empty()) {
-        out += htmlEscape(text) + "</" + tag + ">\n";
+        out += codegenHtmlEscape(text) + "</" + tag + ">\n";
         return;
     }
     out += "\n";
     if (!text.empty()) {
-        out += ind(*findCodegenDialect("html"), depth + 1) + htmlEscape(text) + "\n";
+        out += ind(*findCodegenDialect("html"), depth + 1) + codegenHtmlEscape(text) + "\n";
     }
     for (const auto& ch : *children) {
         emitHtmlNode(ch, depth + 1, out, err);
@@ -1101,7 +1082,7 @@ std::string codegenModule(const std::string& lang, const CodegenValue& spec, std
     }
 
     out += bodyOut;
-    return ensureSingleTrailingNewline(out);
+    return codegenSingleNewline(out);
 }
 
 } // namespace stdlib

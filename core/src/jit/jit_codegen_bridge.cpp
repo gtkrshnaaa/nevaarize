@@ -91,8 +91,12 @@ CodegenValue jitSlotToCodegen(int64_t raw, int64_t type, int depth);
 
 CodegenValue jitArrayToCodegen(void* arrayPtr, int depth) {
     if (!arrayPtr || depth > kMaxBridgeDepth) return CodegenValue::makeArr({});
+    uintptr_t raw = reinterpret_cast<uintptr_t>(arrayPtr);
+    if (raw < 0x400000 || (raw & 0x7) != 0 || raw > 0x7fffffffffff) return CodegenValue::makeArr({});
     JITArray* arr = jit_array_from_data(arrayPtr);
-    if (!arr || arr->magic != JIT_ARRAY_MAGIC) return CodegenValue::makeArr({});
+    if (!arr || !jit_is_tracked_header(reinterpret_cast<uintptr_t>(arr)) || arr->magic != JIT_ARRAY_MAGIC) {
+        return CodegenValue::makeArr({});
+    }
     std::vector<CodegenValue> items;
     items.reserve(static_cast<size_t>(arr->size > 0 ? arr->size : 0));
     for (int64_t i = 0; i < arr->size; ++i) {
@@ -105,7 +109,7 @@ CodegenValue jitArrayToCodegen(void* arrayPtr, int depth) {
 
 CodegenValue jitMapToCodegen(void* mapPtr, int depth) {
     if (!mapPtr || depth > kMaxBridgeDepth) return CodegenValue::makeMap({});
-    JITMap* map = jit_map_from_entries(mapPtr);
+    JITMap* map = jit_map_from_entries_checked(mapPtr);
     if (!map || map->magic != JIT_MAP_MAGIC || map->capacity <= 0) {
         return CodegenValue::makeMap({});
     }

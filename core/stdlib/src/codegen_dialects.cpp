@@ -75,6 +75,26 @@ bool codegenIsValidIdent(const std::string& name) {
     return true;
 }
 
+std::string codegenHtmlEscape(const std::string& input) {
+    std::string out;
+    out.reserve(input.size());
+    for (char c : input) {
+        if (c == '&') out += "&amp;";
+        else if (c == '<') out += "&lt;";
+        else if (c == '>') out += "&gt;";
+        else if (c == '"') out += "&quot;";
+        else if (c == '\'') out += "&#39;";
+        else out += c;
+    }
+    return out;
+}
+
+std::string codegenSingleNewline(std::string input) {
+    while (!input.empty() && input.back() == '\n') input.pop_back();
+    if (!input.empty()) input.push_back('\n');
+    return input;
+}
+
 std::string codegenPluralize(const std::string& entity) {
     std::string low = toLowerAscii(entity);
     if (low.empty()) return "items";

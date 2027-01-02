@@ -169,14 +169,29 @@ function main(): void {
     r25 = cdg.inject(f25, {"mode": "route", "code": "foo"}, {"dryRun": false})
     assertTrue("a25InjectExactLineIdempotency", r25["ok"] == true && r25["changed"] == true)
 
+    // 26. HTML escaping includes single quote ' -> &#39;
+    hq = cdg.html({"tag": "span", "attrs": {"data-x": "it's"}, "text": "a'b"})
+    assertTrue("a26HtmlEscapesSingleQuote", hasSub(hq, "data-x=\"it&#39;s\"") && hasSub(hq, "a&#39;b"))
+
+    // 27. inject member respects word boundary (Target must not match TargetHelper)
+    f27 = root + "/bound.ts"
+    cdg.tree(root, {"bound.ts": "class TargetHelper {\n  skip(): void {}\n}\nclass Target {\n  keep(): void {}\n}\n"}, {"overwrite": true})
+    r27 = cdg.inject(f27, {"mode": "member", "target": "Target", "code": "  added(): void {}"}, {"dryRun": false})
+    c27 = io.ReadFile(f27)
+    assertTrue("a27InjectMemberExactClassBoundary", r27["ok"] == true && hasSub(c27, "keep(): void {}\n  added(): void {}"))
+
+    // 28. invalid non-map spec fails safely without crashing JIT/eval
+    r28 = cdg.module("js", 42)
+    assertTrue("a28BridgeInvalidNonMapNoCrash", len(r28) == 0)
+
     // Cleanup all test files
-    cdg.remove(root, ["nested.ts", "noUse.php", "dup.txt", "crlf.txt", "noidem.txt", "validSibling.txt", "tricky.ts", "model.py", "store.lua", "ops.sh", "sub.txt"], {"dryRun": false, "pruneEmptyDirs": true})
+    cdg.remove(root, ["nested.ts", "noUse.php", "dup.txt", "crlf.txt", "noidem.txt", "validSibling.txt", "tricky.ts", "model.py", "store.lua", "ops.sh", "sub.txt", "bound.ts"], {"dryRun": false, "pruneEmptyDirs": true})
 
     print("SUMMARY:", passed, "passed,", failed, "failed")
     if (failed > 0) {
         print("ADVERSARIAL_FAILED")
     } else {
-        print("ADVERSARIAL_25_OF_25_OK")
+        print("ADVERSARIAL_28_OF_28_OK")
     }
 }
 

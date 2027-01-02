@@ -17,27 +17,8 @@ namespace {
 
 constexpr int kMaxFrontendDepth = 64;
 
-std::string trimSingleNewline(std::string s) {
-    while (!s.empty() && s.back() == '\n') s.pop_back();
-    if (!s.empty()) s.push_back('\n');
-    return s;
-}
-
 std::string padSpaces(int depth, int width = 2) {
     return std::string(static_cast<size_t>(depth * width), ' ');
-}
-
-std::string escHtmlText(const std::string& s) {
-    std::string out;
-    out.reserve(s.size());
-    for (char c : s) {
-        if (c == '&') out += "&amp;";
-        else if (c == '<') out += "&lt;";
-        else if (c == '>') out += "&gt;";
-        else if (c == '"') out += "&quot;";
-        else out += c;
-    }
-    return out;
 }
 
 bool isVoidElement(const std::string& tag) {
@@ -176,7 +157,7 @@ void emitJsxNode(const CodegenValue& node, int depth, std::string& out, std::str
                     if (v.size() >= 2 && v.front() == '{' && v.back() == '}') {
                         out += " " + k + "=" + v;
                     } else {
-                        out += " " + k + "=\"" + escHtmlText(v) + "\"";
+                        out += " " + k + "=\"" + codegenHtmlEscape(v) + "\"";
                     }
                 } else if (kv.second.kind == CodegenValKind::BOOL) {
                     out += " " + k + "={" + (kv.second.boolVal ? "true" : "false") + "}";
@@ -278,7 +259,7 @@ void emitBladeNode(const CodegenValue& node, int depth, std::string& out, std::s
         if (attrs->kind == CodegenValKind::MAP) {
             for (const auto& kv : attrs->mapVal) {
                 std::string v = (kv.second.kind == CodegenValKind::STRING) ? kv.second.strVal : "";
-                out += " " + kv.first + "=\"" + escHtmlText(v) + "\"";
+                out += " " + kv.first + "=\"" + codegenHtmlEscape(v) + "\"";
             }
         }
     }
@@ -345,7 +326,7 @@ void emitMarkupNode(const std::string& dialect, const CodegenValue& node, int de
         if (attrs->kind == CodegenValKind::MAP) {
             for (const auto& kv : attrs->mapVal) {
                 std::string v = (kv.second.kind == CodegenValKind::STRING) ? kv.second.strVal : "";
-                out += " " + kv.first + "=\"" + escHtmlText(v) + "\"";
+                out += " " + kv.first + "=\"" + codegenHtmlEscape(v) + "\"";
             }
         }
     }
@@ -379,7 +360,7 @@ std::string codegenCss(const CodegenValue& spec, std::string& error) {
     }
     std::string out;
     emitCssInternal(spec, 0, out, error);
-    return error.empty() ? trimSingleNewline(out) : "";
+    return error.empty() ? codegenSingleNewline(out) : "";
 }
 
 std::string codegenBladeModule(const CodegenValue& spec, std::string& error) {
@@ -406,7 +387,7 @@ std::string codegenBladeModule(const CodegenValue& spec, std::string& error) {
             if (!error.empty()) return "";
         }
     }
-    return trimSingleNewline(out);
+    return codegenSingleNewline(out);
 }
 
 std::string codegenReactModule(bool typed, const CodegenValue& spec, std::string& error) {
@@ -451,7 +432,7 @@ std::string codegenReactModule(bool typed, const CodegenValue& spec, std::string
         out += "    <div />\n";
     }
     out += "  );\n}\n";
-    return trimSingleNewline(out);
+    return codegenSingleNewline(out);
 }
 
 std::string codegenVueModule(const CodegenValue& spec, std::string& error) {
@@ -493,7 +474,7 @@ std::string codegenVueModule(const CodegenValue& spec, std::string& error) {
         if (!error.empty()) return "";
         out += "</style>\n";
     }
-    return trimSingleNewline(out);
+    return codegenSingleNewline(out);
 }
 
 std::string codegenSvelteModule(const CodegenValue& spec, std::string& error) {
@@ -537,7 +518,7 @@ std::string codegenSvelteModule(const CodegenValue& spec, std::string& error) {
         if (!error.empty()) return "";
         out += "</style>\n";
     }
-    return trimSingleNewline(out);
+    return codegenSingleNewline(out);
 }
 
 } // namespace stdlib
