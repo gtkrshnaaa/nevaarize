@@ -1230,6 +1230,7 @@ extern "C" void* jit_codegen_match(const char* lang, void* specPtr);
 extern "C" void* jit_codegen_loop(const char* lang, void* specPtr);
 extern "C" void* jit_codegen_try_catch(const char* lang, void* specPtr);
 extern "C" void* jit_codegen_html(void* nodePtr);
+extern "C" void* jit_codegen_css(void* specPtr);
 extern "C" void* jit_codegen_project(const char* preset, void* specPtr);
 extern "C" void* jit_codegen_tree(const char* rootDir, void* manifestPtr, void* optsPtr);
 

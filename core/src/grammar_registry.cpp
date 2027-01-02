@@ -208,7 +208,7 @@ void GrammarChecker::initBuiltins() {
     addMethods("codegen", {
         "languages", "haslanguage", "presets",
         "module", "class", "fn", "ifelse", "match", "loop", "trycatch",
-        "html", "project", "tree"
+        "html", "css", "project", "tree"
     });
     addMethods("regex", {
         "isvalid", "ismatch", "fullmatch", "find", "findall", "split", "replaceall"

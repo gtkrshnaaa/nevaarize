@@ -117,6 +117,11 @@ std::string codegenMatch(const std::string& lang, const CodegenValue& spec, std:
 std::string codegenLoop(const std::string& lang, const CodegenValue& spec, std::string& error);
 std::string codegenTryCatch(const std::string& lang, const CodegenValue& spec, std::string& error);
 std::string codegenHtml(const CodegenValue& node, std::string& error);
+std::string codegenCss(const CodegenValue& spec, std::string& error);
+std::string codegenBladeModule(const CodegenValue& spec, std::string& error);
+std::string codegenReactModule(bool typed, const CodegenValue& spec, std::string& error);
+std::string codegenVueModule(const CodegenValue& spec, std::string& error);
+std::string codegenSvelteModule(const CodegenValue& spec, std::string& error);
 
 bool codegenProject(const std::string& preset,
                     const CodegenValue& spec,

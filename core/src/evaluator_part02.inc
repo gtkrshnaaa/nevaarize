@@ -270,6 +270,7 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         if (lowerMethod == "loop") { std::string e; auto s = nevaarize::stdlib::codegenLoop(argString(0), cgArg(1), e); return emitOrThrow(s, e); }
         if (lowerMethod == "trycatch") { std::string e; auto s = nevaarize::stdlib::codegenTryCatch(argString(0), cgArg(1), e); return emitOrThrow(s, e); }
         if (lowerMethod == "html") { std::string e; auto s = nevaarize::stdlib::codegenHtml(cgArg(0), e); return emitOrThrow(s, e); }
+        if (lowerMethod == "css") { std::string e; auto s = nevaarize::stdlib::codegenCss(cgArg(0), e); return emitOrThrow(s, e); }
         if (lowerMethod == "project") {
             std::string e;
             CodegenValue manifest;

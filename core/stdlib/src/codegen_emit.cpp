@@ -932,6 +932,12 @@ std::string codegenModule(const std::string& lang, const CodegenValue& spec, std
         out += codegenHtml(spec, error);
         return error.empty() ? out : "";
     }
+    if (id == "css") return codegenCss(spec, error);
+    if (id == "blade") return codegenBladeModule(spec, error);
+    if (id == "jsx") return codegenReactModule(false, spec, error);
+    if (id == "tsx") return codegenReactModule(true, spec, error);
+    if (id == "vue") return codegenVueModule(spec, error);
+    if (id == "svelte") return codegenSvelteModule(spec, error);
     std::string out;
     if (id == "php") {
         out += "<?php\n\ndeclare(strict_types=1);\n\n";

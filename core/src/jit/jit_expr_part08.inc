@@ -557,6 +557,7 @@
                             if (lowerName == "loop") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_loop), 2, 4);
                             if (lowerName == "trycatch") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_try_catch), 2, 4);
                             if (lowerName == "html") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_html), 1, 4);
+                            if (lowerName == "css") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_css), 1, 4);
                             if (lowerName == "project") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_project), 2, 6);
                             if (lowerName == "tree") return dispatch(reinterpret_cast<uint64_t>(jit_codegen_tree), 3, 6);
                             throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'codegen'");

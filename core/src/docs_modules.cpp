@@ -737,9 +737,9 @@ Example:
 ===============
 Import: import stdlib codegen as cdg
 
-Data-driven code generation for 14 target languages (js, ts, php, html, py,
-go, rust, c, cpp, zig, bash, java, lua, nva) plus 6 clean-code MVP presets and
-a safe fail-closed atomic directory tree writer.
+Data-driven code generation for 20 target languages (js, ts, php, html, py,
+go, rust, c, cpp, zig, bash, java, lua, nva, blade, jsx, tsx, vue, svelte, css)
+plus 6 clean-code MVP presets and a safe fail-closed atomic directory tree writer.
 
 Generated code conforms to each target language's idiomatic clean-code rules
 (PSR-12 for PHP, PEP 8 for Python, gofmt tabs for Go, rustfmt style for Rust,
@@ -747,7 +747,7 @@ C++26 core conventions, ESM for JS/TS, ShellCheck-clean Bash, typed camelCase
 for Nevaarize).
 
 Methods:
-- languages(): array of 14 supported language IDs
+- languages(): array of 20 supported language IDs
 - hasLanguage(lang): return 1 if supported, else 0
 - presets(): array of 6 MVP preset IDs
 - module(lang, spec): emit a complete clean-code module/file
@@ -758,11 +758,12 @@ Methods:
 - loop(lang, spec): emit foreach or while loop
 - tryCatch(lang, spec): emit try / catch / finally block
 - html(node): emit escaped HTML5 DOM tree
+- css(spec): emit clean CSS tokens, layers, rules, media queries, and keyframes
 - project(preset, spec): return manifest map (relative path -> content)
 - tree(rootDir, manifest, opts): validate paths and atomically materialize files
 
 Registered method names (case-insensitive):
-class fn haslanguage html ifelse languages loop match module presets project tree trycatch
+class css fn haslanguage html ifelse languages loop match module presets project tree trycatch
 
 Example:
   import stdlib codegen as cdg

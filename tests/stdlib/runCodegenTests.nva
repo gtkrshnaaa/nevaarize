@@ -22,7 +22,7 @@ function hasSub(text: string, needle: string): bool {
 function main(): void {
     // 1. languages() count and completeness
     langs = cdg.languages()
-    assertTrue("t01LanguagesCount", len(langs) == 14)
+    assertTrue("t01LanguagesCount", len(langs) == 20)
 
     // 2. hasLanguage() valid, case-insensitive, invalid
     c02 = cdg.hasLanguage("js") == 1 && cdg.hasLanguage("RUST") == 1 && cdg.hasLanguage("nva") == 1 && cdg.hasLanguage("cobol") == 0
@@ -289,11 +289,90 @@ function main(): void {
     c20 = badTrav["ok"] == false && badAbs["ok"] == false && badEmpty["ok"] == false && hasSub(badTrav["error"], "Unsafe path") && hasSub(badAbs["error"], "Unsafe path")
     assertTrue("t20TreeFailClosed", c20)
 
+    // 21. Blade template: @extends, @section, @csrf, @foreach, {{ $expr }}
+    bladeOut = cdg.module("blade", {
+        "extends": "layouts.app",
+        "sections": [{
+            "name": "content",
+            "body": [
+                {"kind": "csrf"},
+                {"kind": "method", "value": "PUT"},
+                {"kind": "if", "cond": "count($items) > 0", "then": [
+                    {"kind": "foreach", "iter": "items", "item": "item", "body": [
+                        {"kind": "echo", "expr": "$item->name"}
+                    ]}
+                ], "else": [{"kind": "raw", "code": "<p>Empty</p>"}]}
+            ]
+        }]
+    })
+    c21 = hasSub(bladeOut, "@extends('layouts.app')") && hasSub(bladeOut, "@csrf") && hasSub(bladeOut, "@method('PUT')") && hasSub(bladeOut, "@foreach ($items as $item)") && hasSub(bladeOut, "{{ $item->name }}")
+    assertTrue("t21BladeTemplate", c21)
+
+    // 22. JSX component: className, htmlFor, self-closing void tags, expression props
+    jsxOut = cdg.module("jsx", {
+        "name": "SearchBar",
+        "props": [{"name": "onSubmit"}],
+        "view": {
+            "tag": "form",
+            "attrs": {"class": "bar", "onSubmit": "{onSubmit}"},
+            "children": [
+                {"tag": "label", "attrs": {"for": "q"}, "text": "Search"},
+                {"tag": "input", "attrs": {"id": "q", "type": "text"}}
+            ]
+        }
+    })
+    c22 = hasSub(jsxOut, "export default function SearchBar({ onSubmit }) {") && hasSub(jsxOut, "className=\"bar\"") && hasSub(jsxOut, "onSubmit={onSubmit}") && hasSub(jsxOut, "htmlFor=\"q\"") && hasSub(jsxOut, "<input id=\"q\" type=\"text\" />")
+    assertTrue("t22JsxComponent", c22)
+
+    // 23. TSX component: typed interface Props + ReactElement return type
+    tsxOut = cdg.module("tsx", {
+        "name": "Badge",
+        "props": [{"name": "label", "type": "string"}, {"name": "count", "type": "int", "optional": true}],
+        "view": {"tag": "span", "attrs": {"class": "badge"}, "children": [{"kind": "expr", "value": "label"}]}
+    })
+    c23 = hasSub(tsxOut, "import type { ReactElement } from 'react';") && hasSub(tsxOut, "export interface BadgeProps {") && hasSub(tsxOut, "count?: number;") && hasSub(tsxOut, "): ReactElement {") && hasSub(tsxOut, "className=\"badge\"")
+    assertTrue("t23TsxTypedProps", c23)
+
+    // 24. Vue SFC: <script setup lang="ts">, defineProps, ref, <template>, <style scoped>
+    vueOut = cdg.module("vue", {
+        "props": [{"name": "title", "type": "string"}],
+        "state": [{"name": "count", "value": "0"}],
+        "view": {"tag": "button", "attrs": {"type": "button"}, "text": "{{ title }} ({{ count }})"},
+        "style": {"rules": [{"selector": "button", "props": {"padding": "8px 12px"}}]}
+    })
+    c24 = hasSub(vueOut, "<script setup lang=\"ts\">") && hasSub(vueOut, "defineProps<{") && hasSub(vueOut, "const count = ref(0);") && hasSub(vueOut, "<template>") && hasSub(vueOut, "<style scoped>")
+    assertTrue("t24VueSfc", c24)
+
+    // 25. Svelte 5 SFC: $props(), $state(), {#if}, {#each}, <style>
+    svelteOut = cdg.module("svelte", {
+        "props": [{"name": "items", "type": "string[]"}],
+        "state": [{"name": "open", "value": "true"}],
+        "body": [{
+            "kind": "if", "cond": "open", "then": [{
+                "kind": "each", "iter": "items", "item": "item", "body": [{"tag": "li", "text": "{item}"}]
+            }]
+        }],
+        "style": {"rules": [{"selector": "li", "props": {"list-style": "none"}}]}
+    })
+    c25 = hasSub(svelteOut, "$props()") && hasSub(svelteOut, "$state(true)") && hasSub(svelteOut, "{#if open}") && hasSub(svelteOut, "{#each items as item}") && hasSub(svelteOut, "<style>")
+    assertTrue("t25SvelteRunes", c25)
+
+    // 26. CSS clean sheet: :root tokens, @layer, rules, @media, @keyframes
+    cssOut = cdg.css({
+        "tokens": {"bg": "#ffffff", "fg": "#111111"},
+        "layers": [{"name": "base", "rules": [{"selector": "body", "props": {"color": "var(--fg)"}}]}],
+        "rules": [{"selector": ".card", "props": {"display": "grid", "gap": "12px"}}],
+        "media": [{"query": "(max-width: 768px)", "rules": [{"selector": ".card", "props": {"gap": "8px"}}]}],
+        "keyframes": [{"name": "fadeIn", "frames": [{"at": "0%", "props": {"opacity": "0"}}, {"at": "100%", "props": {"opacity": "1"}}]}]
+    })
+    c26 = hasSub(cssOut, ":root {") && hasSub(cssOut, "--bg: #ffffff;") && hasSub(cssOut, "@layer base {") && hasSub(cssOut, "@media (max-width: 768px) {") && hasSub(cssOut, "@keyframes fadeIn {")
+    assertTrue("t26CssCleanSheet", c26)
+
     print("SUMMARY:", passed, "passed,", failed, "failed")
     if (failed > 0) {
         print("CODEGEN_TEST_FAILED")
     } else {
-        print("CODEGEN_20_OF_20_OK")
+        print("CODEGEN_26_OF_26_OK")
     }
 }
 

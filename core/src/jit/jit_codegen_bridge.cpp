@@ -262,6 +262,13 @@ extern "C" void* jit_codegen_html(void* nodePtr) {
     return cgEmitOrThrow(out, err);
 }
 
+extern "C" void* jit_codegen_css(void* specPtr) {
+    JITExecutionGuard guard;
+    std::string err;
+    std::string out = nevaarize::stdlib::codegenCss(jitMapToCodegen(specPtr, 0), err);
+    return cgEmitOrThrow(out, err);
+}
+
 extern "C" void* jit_codegen_project(const char* preset, void* specPtr) {
     JITExecutionGuard guard;
     std::string err;

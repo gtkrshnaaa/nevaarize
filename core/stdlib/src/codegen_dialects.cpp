@@ -35,8 +35,14 @@ const LanguageDialect kDialects[] = {
     {"zig",  "Zig",        "//",   "    ", ";", ".zig",  true,  true},
     {"bash", "Bash",       "#",    "  ",   "",  ".sh",   false, false},
     {"java", "Java",       "//",   "    ", ";", ".java", true,  true},
-    {"lua",  "Lua",        "--",   "  ",   "",  ".lua",  false, false},
-    {"nva",  "Nevaarize",  "//",   "    ", "",  ".nva",  true,  false}
+    {"lua",    "Lua",        "--",   "  ",   "",  ".lua",       false, false},
+    {"nva",    "Nevaarize",  "//",   "    ", "",  ".nva",       true,  false},
+    {"blade",  "Blade",      "{{--", "  ",   "",  ".blade.php", false, false},
+    {"jsx",    "JSX",        "//",   "  ",   ";", ".jsx",       true,  true},
+    {"tsx",    "TSX",        "//",   "  ",   ";", ".tsx",       true,  true},
+    {"vue",    "Vue SFC",    "<!--", "  ",   "",  ".vue",       false, false},
+    {"svelte", "Svelte 5",   "<!--", "  ",   "",  ".svelte",    false, false},
+    {"css",    "CSS",        "/*",   "  ",   ";", ".css",       true,  true}
 };
 
 } // namespace
